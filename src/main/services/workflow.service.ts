@@ -118,8 +118,9 @@ export class WorkflowService {
     return compileWorkflow(cleanGraph(input))
   }
 
-  run({ workflow, checkMode }: WorkflowRunRequest): Promise<RunSummary> {
-    const content = compileWorkflow(cleanGraph(workflow))
+  run({ workflow, checkMode, targets }: WorkflowRunRequest): Promise<RunSummary> {
+    const only = Array.isArray(targets) ? targets.filter((t) => typeof t === 'string') : undefined
+    const content = compileWorkflow(cleanGraph(workflow), only)
     const name = `workflow-${slug(workflow.name || 'tanpa-nama')}.yml`
     return this.runs.startWithPlaybook(
       { name, content },

@@ -1,4 +1,5 @@
 import type { WorkflowGraph, WorkflowNode } from '@shared/types'
+import { reachableFrom } from '@shared/workflow-chains'
 import { buildRecipeTasks, renderPlaybook } from '../provisioning/composer'
 
 /**
@@ -16,11 +17,18 @@ const nodeName = (node: WorkflowNode): string => node.data.label || node.id
  * Ubah graf canvas menjadi playbook:
  * - Setiap node Server menjadi satu play dengan `hosts` sesuai pilihannya.
  * - Node langkah yang terhubung dari node Server itu menjadi task, berurutan mengikuti arah panah.
+ *
+ * `only` berisi ID node Server yang dijalankan. Kosong atau tidak diisi berarti semua jalur,
+ * dan hanya saat itu node yang belum tersambung dianggap kesalahan.
  */
-export function compileWorkflow({ nodes, edges }: WorkflowGraph): string {
+export function compileWorkflow({ nodes, edges }: WorkflowGraph, only?: readonly string[]): string {
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const targets = nodes.filter((n) => n.data.kind === 'target').sort(byPosition)
-  if (targets.length === 0) throw new Error('Tambahkan node Server sebagai titik awal workflow.')
+  const allTargets = nodes.filter((n) => n.data.kind === 'target').sort(byPosition)
+  if (allTargets.length === 0) throw new Error('Tambahkan node Server sebagai titik awal workflow.')
+
+  const chosen = only?.length ? new Set(only) : null
+  const targets = chosen ? allTargets.filter((n) => chosen.has(n.id)) : allTargets
+  if (targets.length === 0) throw new Error('Jalur yang dipilih sudah tidak ada di canvas.')
 
   for (const edge of edges) {
     if (!byId.has(edge.source) || !byId.has(edge.target))
@@ -36,15 +44,7 @@ export function compileWorkflow({ nodes, edges }: WorkflowGraph): string {
   const reachedByAny = new Set<string>()
 
   const plays = targets.map((target) => {
-    // Kumpulkan semua node yang bisa dicapai dari node Server ini.
-    const reachable = new Set<string>()
-    const queue = [...(outgoing.get(target.id) ?? [])]
-    while (queue.length > 0) {
-      const id = queue.shift()!
-      if (reachable.has(id)) continue
-      reachable.add(id)
-      queue.push(...(outgoing.get(id) ?? []))
-    }
+    const reachable = reachableFrom(target.id, edges)
     if (reachable.size === 0)
       throw new Error(`Server "${nodeName(target)}" belum tersambung ke langkah apa pun.`)
     reachable.forEach((id) => reachedByAny.add(id))
@@ -89,7 +89,9 @@ export function compileWorkflow({ nodes, edges }: WorkflowGraph): string {
     }
   })
 
-  const orphan = nodes.find((n) => n.data.kind === 'recipe' && !reachedByAny.has(n.id))
+  const orphan = chosen
+    ? undefined
+    : nodes.find((n) => n.data.kind === 'recipe' && !reachedByAny.has(n.id))
   if (orphan) throw new Error(`Node "${nodeName(orphan)}" belum tersambung ke node Server.`)
 
   return renderPlaybook(plays)

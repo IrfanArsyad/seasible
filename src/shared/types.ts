@@ -521,6 +521,8 @@ export interface WorkflowRunRequest {
   /** Boleh belum disimpan: yang dijalankan adalah isi canvas saat ini. */
   workflow: WorkflowInput
   checkMode: boolean
+  /** ID node Server yang dijalankan. Tidak diisi berarti semua jalur. */
+  targets?: string[]
 }
 
 /* ---------- Database: user dan database di server ---------- */

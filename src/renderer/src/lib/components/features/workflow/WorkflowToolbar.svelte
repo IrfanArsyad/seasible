@@ -9,10 +9,13 @@
   import ThemeToggle from '../../layout/ThemeToggle.svelte'
   import YamlPreviewModal from '../provisioning/YamlPreviewModal.svelte'
   import RunStatusBadge from '../runs/RunStatusBadge.svelte'
+  import RunChainsModal from './RunChainsModal.svelte'
   import WorkflowSwitcher from './WorkflowSwitcher.svelte'
 
   let previewYaml = $state<string | null>(null)
   let busy = $state<'save' | 'preview' | 'run' | null>(null)
+  let picking = $state(false)
+  let pickInitial = $state<string[]>([])
 
   async function confirmLeave(): Promise<boolean> {
     if (!workflows.dirty) return true
@@ -38,14 +41,25 @@
   }
 
   async function run(): Promise<void> {
+    // Lebih dari satu jalur: pengguna memilih jalur mana yang dijalankan.
+    if (workflows.chains.length > 1) {
+      pickInitial = workflows.chainsOfSelection()
+      picking = true
+      return
+    }
     const ok = await confirmDialog.ask({
       title: 'Jalankan workflow?',
       message: `Workflow "${workflows.name}" akan dijalankan${workflows.checkMode ? ' dalam check mode (simulasi)' : ''}.`,
       confirmLabel: 'Jalankan'
     })
     if (!ok) return
+    await start()
+  }
+
+  async function start(targets?: string[]): Promise<void> {
     busy = 'run'
-    await attempt(() => workflows.run(), 'Workflow dijalankan.')
+    const label = targets && targets.length > 1 ? `${targets.length} jalur` : 'Workflow'
+    await attempt(() => workflows.run(targets), `${label} dijalankan.`)
     busy = null
   }
 
@@ -149,6 +163,12 @@
       void save()
     }
   }}
+/>
+
+<RunChainsModal
+  bind:open={picking}
+  initial={pickInitial}
+  onrun={(targets) => void start(targets)}
 />
 
 {#if previewYaml !== null}

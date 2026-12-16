@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import type { RecipeOption, RecipeOptionValue } from '@shared/types'
   import { Input, Select, Switch, Textarea } from '../../ui'
 
@@ -8,6 +9,12 @@
   }
 
   let { option, value = $bindable() }: Props = $props()
+
+  // Workflow lama atau buatan AI bisa tidak menyimpan opsi ini: isi dengan nilai bawaan resep,
+  // karena Switch dan Textarea menolak bind ke `undefined`.
+  untrack(() => {
+    if (value === undefined) value = option.default ?? (option.type === 'boolean' ? false : '')
+  })
 
   const error = $derived.by(() => {
     if ((option.type !== 'text' && option.type !== 'textarea') || !option.pattern) return undefined

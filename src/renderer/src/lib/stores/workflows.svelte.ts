@@ -8,6 +8,7 @@ import type {
   WorkflowNodeData,
   WorkflowSummary
 } from '@shared/types'
+import { reachableFrom } from '@shared/workflow-chains'
 import { layoutWorkflow, tidyPositions } from '@shared/workflow-layout'
 import { api } from '../api/client'
 import type { WorkflowTemplate } from '../utils/workflow-templates'
@@ -34,6 +35,16 @@ function starterNodes(): FlowNode[] {
       data: { kind: 'target', label: 'Server', limit: '' }
     }
   ]
+}
+
+/** Satu jalur di canvas: node Server dan langkah yang tersambung darinya. */
+export interface WorkflowChain {
+  id: string
+  label: string
+  /** Pola host node Server; kosong berarti semua server. */
+  limit: string
+  /** Node langkah berurutan kiri ke kanan. */
+  steps: FlowNode[]
 }
 
 /** State editor canvas Workflow: graf, pilihan node, dan status run per node. */
@@ -77,6 +88,23 @@ class WorkflowStore {
   )
   selectedNode = $derived(this.nodes.find((n) => n.id === this.selectedId) ?? null)
   running = $derived(this.activeRun?.status === 'running')
+  /** Jalur yang punya minimal satu langkah, urut dari atas ke bawah. */
+  chains = $derived.by((): WorkflowChain[] => {
+    const byId = new Map(this.nodes.map((n) => [n.id, n]))
+    return this.nodes
+      .filter((n) => n.data.kind === 'target')
+      .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+      .map((n) => ({
+        id: n.id,
+        label: n.data.label || 'Server',
+        limit: n.data.limit?.trim() ?? '',
+        steps: [...reachableFrom(n.id, this.edges)]
+          .map((id) => byId.get(id))
+          .filter((step): step is FlowNode => step?.data.kind === 'recipe')
+          .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)
+      }))
+      .filter((chain) => chain.steps.length > 0)
+  })
 
   /* ---------- Daftar & persistensi ---------- */
 
@@ -272,12 +300,31 @@ class WorkflowStore {
     return api.workflows.preview(this.toInput())
   }
 
-  async run(): Promise<RunSummary> {
+  /** ID node Server dari jalur yang memuat node terpilih di canvas. */
+  chainsOfSelection(): string[] {
+    const picked = new Set(
+      this.nodes.filter((n) => n.selected || n.id === this.selectedId).map((n) => n.id)
+    )
+    return this.chains
+      .filter((c) => picked.has(c.id) || c.steps.some((s) => picked.has(s.id)))
+      .map((c) => c.id)
+  }
+
+  /** Jalankan jalur tertentu (ID node Server), atau semua jalur bila `targets` tidak diisi. */
+  async run(targets?: string[]): Promise<RunSummary> {
     this.subscribe()
-    this.tracker = new WorkflowRunTracker(this.nodes.map((n) => n.id))
+    const chosen = targets ? this.chains.filter((c) => targets.includes(c.id)) : this.chains
+    const nodeIds = targets
+      ? chosen.flatMap((c) => [c.id, ...c.steps.map((s) => s.id)])
+      : this.nodes.map((n) => n.id)
+    this.tracker = new WorkflowRunTracker(nodeIds)
     this.statuses = { ...this.tracker.statuses }
     this.early = []
-    const run = await api.workflows.run({ workflow: this.toInput(), checkMode: this.checkMode })
+    const run = await api.workflows.run({
+      workflow: this.toInput(),
+      checkMode: this.checkMode,
+      targets
+    })
     this.activeRun = run
     for (const e of this.early) if (e.runId === run.id) this.tracker.push(e.chunk)
     this.early = []
