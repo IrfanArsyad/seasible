@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { parse as parseYaml } from 'yaml'
 import { dangerReason } from '@shared/dangerous-command'
+import { PLAYBOOK_FILENAME } from '@shared/validation'
 import { toMessage } from '@shared/errors'
 import { IpcChannels } from '@shared/ipc'
 import type {
@@ -23,12 +25,14 @@ import type { EventBus } from '../app/event-bus'
 import type { CommandService } from './command.service'
 import type { InventoryService } from './inventory.service'
 import type { MonitoringService } from './monitoring.service'
+import type { PlaybookService } from './playbook.service'
 import type { RunService } from './run.service'
 import type { SettingsService } from './settings.service'
 import type { WorkflowService } from './workflow.service'
 
 const MAX_STEPS = 10
 const MAX_TOOL_OUTPUT = 6_000
+const MAX_PLAYBOOK_READ = 20_000
 // eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g
 
@@ -52,6 +56,14 @@ Workflow:
 - Urutkan langkah dengan logis: update dasar dulu, firewall sebelum web server, Nginx sebelum Certbot, runtime sebelum aplikasinya.
 - Hanya panggil run_workflow bila pengguna meminta dijalankan; sarankan check mode (simulasi) untuk percobaan pertama.
 - Paket "nginx-site" punya opsi mode sesuai jenis aplikasi: proxy (Node.js/Go/Python/Java di port), php (Laravel/WordPress lewat PHP-FPM; Laravel memakai folder public), spa (hasil build React/Vue), static. Pilih mode yang cocok dengan aplikasi pengguna.
+
+Playbook:
+- Playbook adalah file YAML Ansible di halaman Playbooks. Kamu BISA membuat dan mengubahnya sendiri dengan save_playbook; jangan menyuruh pengguna menyalin YAML manual.
+- Bila pengguna minta beberapa playbook, simpan semuanya satu per satu, lalu sebutkan nama file yang dibuat.
+- Tulis playbook yang idempoten dan non-interaktif: modul ansible.builtin (apt, service, copy, lineinfile, shell dengan changed_when), become: true bila butuh root, hosts dari list_hosts atau all.
+- Sebelum mengubah playbook yang ada, baca dulu dengan read_playbook. Mengganti isi playbook yang ada butuh persetujuan pengguna.
+- Untuk hal yang ada di katalog paket (Nginx, Docker, database, monitoring, dll), workflow lebih cocok; playbook untuk kebutuhan custom.
+- Hanya panggil run_playbook bila pengguna meminta dijalankan; sarankan check mode untuk percobaan pertama.
 
 Cloudflare:
 - Halaman Cloudflare di aplikasi terhubung ke API Cloudflare: membuat tunnel, menambah rute domain ke layanan di server (DNS dibuat otomatis), dan memasang cloudflared di server. Arahkan pengguna ke halaman itu bila ingin online-kan aplikasi tanpa membuka port atau tanpa IP publik.`
@@ -195,6 +207,67 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_playbooks',
+      description: 'Daftar file playbook di halaman Playbooks (nama, ukuran, waktu diubah).',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_playbook',
+      description: 'Isi satu file playbook.',
+      parameters: {
+        type: 'object',
+        properties: { name: { type: 'string', description: 'Nama file, misalnya cek.yml.' } },
+        required: ['name']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_playbook',
+      description:
+        'Simpan playbook Ansible (YAML) ke halaman Playbooks. File baru langsung tersimpan; mengganti file yang sudah ada butuh persetujuan pengguna. Tidak mengubah server.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: {
+            type: 'string',
+            description:
+              'Nama file diakhiri .yml, hanya huruf, angka, titik, garis bawah, tanda hubung. Contoh: cek-kesehatan.yml'
+          },
+          content: { type: 'string', description: 'Isi YAML lengkap: daftar play.' }
+        },
+        required: ['name', 'content']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'run_playbook',
+      description:
+        'Jalankan playbook dari halaman Playbooks. Pengguna harus menyetujui dulu. Mengembalikan hasil dan log.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          target: {
+            type: 'string',
+            description:
+              'Batasi ke host atau group (--limit). Kosong berarti sesuai hosts di playbook.'
+          },
+          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' }
+        },
+        required: ['name', 'target', 'check_mode']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'run_command',
       description:
         'Jalankan perintah bash di server lewat Ansible. Pengguna harus menyetujui dulu. Mengembalikan output per host.',
@@ -289,6 +362,7 @@ export class AiService {
       monitoring: MonitoringService
       runs: RunService
       commands: CommandService
+      playbooks: PlaybookService
       events: EventBus
     }
   ) {}
@@ -664,6 +738,26 @@ export class AiService {
             }))
           })
         }
+        case 'list_playbooks': {
+          this.emit({ ...base, summary: 'Melihat daftar playbook', status: 'done' })
+          return JSON.stringify(await this.deps.playbooks.list())
+        }
+        case 'read_playbook': {
+          const file = await this.deps.playbooks.read(String(args.name ?? '').trim())
+          this.emit({
+            ...base,
+            summary: `Membaca playbook ${file.name}`,
+            status: 'done',
+            playbook: file.name
+          })
+          return file.content.length > MAX_PLAYBOOK_READ
+            ? `${file.content.slice(0, MAX_PLAYBOOK_READ)}\n...(dipotong)`
+            : file.content
+        }
+        case 'save_playbook':
+          return await this.savePlaybook(chatId, base, args, signal)
+        case 'run_playbook':
+          return await this.runPlaybook(chatId, call, args, signal)
         case 'save_workflow':
           return await this.saveWorkflow(base, args)
         case 'run_workflow':
@@ -724,6 +818,120 @@ export class AiService {
       })),
       access: done.access,
       output: tail(log)
+    })
+  }
+
+  /** Periksa YAML playbook, lalu simpan. Mengganti file yang ada menunggu persetujuan. */
+  private async savePlaybook(
+    chatId: string,
+    base: { chatId: string; type: 'tool'; callId: string; name: string },
+    args: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<string> {
+    let name = String(args.name ?? '').trim()
+    if (name && !/\.ya?ml$/i.test(name)) name = `${name}.yml`
+    const content = String(args.content ?? '')
+      .replace(/\r\n/g, '\n')
+      .trimEnd()
+    const summary = `Menyimpan playbook ${name}`
+    const fail = (message: string): string => {
+      this.emit({ ...base, summary, status: 'error' })
+      return message
+    }
+    if (!PLAYBOOK_FILENAME.test(name))
+      return fail(
+        'Nama file tidak valid: akhiri .yml dan pakai huruf, angka, titik, garis bawah, atau tanda hubung.'
+      )
+    const problem = playbookProblem(content)
+    if (problem) return fail(`Playbook belum disimpan: ${problem} Perbaiki lalu panggil lagi.`)
+
+    const exists = (await this.deps.playbooks.list()).some((p) => p.name === name)
+    if (exists) {
+      const previous = (await this.deps.playbooks.read(name)).content
+      if (previous.trimEnd() === content) {
+        this.emit({
+          ...base,
+          summary: `Playbook ${name} tidak berubah`,
+          status: 'done',
+          playbook: name
+        })
+        return JSON.stringify({ name, saved: true, unchanged: true })
+      }
+      const allowed = await this.askApproval(chatId, signal, {
+        title: 'AI ingin mengganti isi playbook',
+        command: content,
+        target: name,
+        asRoot: false,
+        reason: ''
+      })
+      if (!allowed) {
+        this.emit({ ...base, summary, status: 'denied', playbook: name })
+        return 'Pengguna MENOLAK mengganti playbook ini. Tawarkan menyimpan dengan nama lain.'
+      }
+    }
+
+    this.emit({ ...base, summary, status: 'running' })
+    await this.deps.playbooks.save({ name, content: `${content}\n` }, exists ? name : undefined)
+    this.emit({
+      ...base,
+      summary: `Playbook ${name} ${exists ? 'diperbarui' : 'dibuat'}`,
+      status: 'done',
+      playbook: name
+    })
+    return JSON.stringify({ name, saved: true, replaced: exists })
+  }
+
+  private async runPlaybook(
+    chatId: string,
+    call: AiToolCall,
+    args: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<string> {
+    const name = String(args.name ?? '').trim()
+    const target = String(args.target ?? '').trim()
+    const checkMode = Boolean(args.check_mode)
+    const base = { chatId, type: 'tool' as const, callId: call.id, name: 'run_playbook' }
+    const summary = `Playbook ${name}${target ? ` · ${target}` : ''}${checkMode ? ' (check mode)' : ''}`
+    const file = await this.deps.playbooks.read(name)
+
+    const allowed = await this.askApproval(chatId, signal, {
+      title: checkMode ? 'AI ingin mensimulasikan playbook di' : 'AI ingin menjalankan playbook di',
+      command: `# ${file.name}${checkMode ? ' (check mode, tidak mengubah server)' : ''}\n${file.content}`,
+      target: target || 'host sesuai playbook',
+      asRoot: /become:\s*(true|yes)/i.test(file.content),
+      reason: ''
+    })
+    if (!allowed) {
+      this.emit({ ...base, summary, status: 'denied', playbook: name })
+      return 'Pengguna MENOLAK menjalankan playbook ini. Jangan jalankan ulang tanpa diminta.'
+    }
+
+    this.emit({ ...base, summary, status: 'running', playbook: name })
+    const run = await this.deps.runs.start({
+      playbook: name,
+      limit: target,
+      checkMode,
+      verbosity: 0,
+      extraVars: ''
+    })
+    this.emit({ ...base, summary, status: 'running', runId: run.id, playbook: name })
+    const done = await this.deps.runs.waitFor(run.id)
+    this.emit({
+      ...base,
+      summary,
+      status: done.status === 'success' ? 'done' : 'error',
+      runId: run.id,
+      playbook: name
+    })
+    return JSON.stringify({
+      status: done.status,
+      hosts: done.hosts?.map((h) => ({
+        host: h.host,
+        failed: h.failed > 0 || h.unreachable > 0,
+        problem: h.problem?.message
+      })),
+      access: done.access,
+      output: tail(await this.deps.runs.log(run.id))
     })
   }
 
@@ -873,6 +1081,31 @@ export class AiService {
     this.approvals.delete(approvalId)
     return allowed
   }
+}
+
+/** Kesalahan struktur playbook yang jelas sebelum disimpan, atau null bila tampak benar. */
+export function playbookProblem(content: string): string | null {
+  if (!content.trim()) return 'isinya kosong.'
+  let data: unknown
+  try {
+    data = parseYaml(content)
+  } catch (error) {
+    return `YAML tidak valid (${toMessage(error).split('\n')[0]}).`
+  }
+  if (!Array.isArray(data) || data.length === 0)
+    return 'playbook harus berupa daftar play (diawali "- name: ..." dengan hosts dan tasks).'
+  for (const [index, play] of data.entries()) {
+    if (!play || typeof play !== 'object' || Array.isArray(play))
+      return `item ke-${index + 1} bukan play.`
+    const keys = play as Record<string, unknown>
+    if ('import_playbook' in keys || 'ansible.builtin.import_playbook' in keys) continue
+    if (!('hosts' in keys)) return `play ke-${index + 1} tidak punya "hosts".`
+    for (const section of ['tasks', 'pre_tasks', 'post_tasks', 'handlers'] as const) {
+      if (section in keys && !Array.isArray(keys[section]))
+        return `"${section}" di play ke-${index + 1} harus berupa daftar task.`
+    }
+  }
+  return null
 }
 
 /**

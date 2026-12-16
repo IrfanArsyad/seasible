@@ -105,6 +105,7 @@ export async function createContainer(): Promise<Container> {
       monitoring,
       runs,
       commands,
+      playbooks,
       events: windowEventBus
     }),
     cloudflare: new CloudflareService(

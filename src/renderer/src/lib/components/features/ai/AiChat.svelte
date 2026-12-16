@@ -3,6 +3,7 @@
   import type { AiImage, RunAccess } from '@shared/types'
   import { ai } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
+  import { playbooks } from '../../../stores/playbooks.svelte'
   import { router } from '../../../stores/router.svelte'
   import { runs } from '../../../stores/runs.svelte'
   import { settings } from '../../../stores/settings.svelte'
@@ -129,6 +130,11 @@
   async function copyText(text: string): Promise<void> {
     await navigator.clipboard.writeText(text)
     toast.success('Jawaban disalin.')
+  }
+
+  function openPlaybook(name: string): void {
+    playbooks.requested = name
+    router.go('playbooks')
   }
 
   function openRun(runId: string): void {
@@ -264,6 +270,15 @@
                   onclick={() => openWorkflow(entry.workflowId!)}
                 >
                   Buka di canvas
+                </button>
+              {/if}
+              {#if entry.playbook && entry.name === 'save_playbook' && entry.status === 'done'}
+                <button
+                  type="button"
+                  class="shrink-0 font-medium text-primary-400 hover:underline"
+                  onclick={() => openPlaybook(entry.playbook!)}
+                >
+                  Buka di Playbooks
                 </button>
               {/if}
               {#if entry.runId}

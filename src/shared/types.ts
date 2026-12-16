@@ -345,6 +345,8 @@ export type AiEvent =
       runId?: string
       /** Id workflow bila aksi membuat atau mengubah workflow, supaya bisa dibuka di canvas. */
       workflowId?: string
+      /** Nama file playbook bila aksi membaca, membuat, atau menjalankan playbook. */
+      playbook?: string
     }
   | {
       chatId: string

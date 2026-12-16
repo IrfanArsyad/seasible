@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import PlaybookList from '../lib/components/features/playbooks/PlaybookList.svelte'
   import PlaybookNameModal from '../lib/components/features/playbooks/PlaybookNameModal.svelte'
@@ -29,7 +29,24 @@
 
   onMount(async () => {
     await attempt(() => playbooks.load())
-    if (!selected && playbooks.items[0]) await open(playbooks.items[0].name)
+    if (!selected && !playbooks.requested && playbooks.items[0]) await open(playbooks.items[0].name)
+  })
+
+  // Buka file yang diminta dari luar halaman ini, misalnya tombol "Buka" di chat AI.
+  $effect(() => {
+    const name = playbooks.requested
+    if (!name) return
+    playbooks.requested = null
+    untrack(() => void open(name))
+  })
+
+  // AI mengubah file yang sedang terbuka: muat ulang bila belum ada perubahan di editor.
+  $effect(() => {
+    const { name, n } = playbooks.externalChange
+    if (!n) return
+    untrack(() => {
+      if (name === selected && !dirty) void open(name)
+    })
   })
 
   async function open(name: string): Promise<void> {

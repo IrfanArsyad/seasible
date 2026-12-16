@@ -10,6 +10,7 @@ import { toMessage } from '@shared/errors'
 import { describeWorkflow } from '@shared/workflow-layout'
 import { api } from '../api/client'
 import { NAV_SECTIONS } from '../components/layout/nav'
+import { playbooks } from './playbooks.svelte'
 import { router } from './router.svelte'
 import { runs } from './runs.svelte'
 import { workflows } from './workflows.svelte'
@@ -27,6 +28,7 @@ export type AiEntry =
       status: AiToolStatus
       runId?: string
       workflowId?: string
+      playbook?: string
     }
   | {
       id: string
@@ -230,6 +232,7 @@ class AiStore {
           existing.summary = event.summary
           existing.runId = event.runId ?? existing.runId
           existing.workflowId = event.workflowId ?? existing.workflowId
+          existing.playbook = event.playbook ?? existing.playbook
         } else {
           this.entries.push({
             id: newId(),
@@ -239,11 +242,14 @@ class AiStore {
             summary: event.summary,
             status: event.status,
             runId: event.runId,
-            workflowId: event.workflowId
+            workflowId: event.workflowId,
+            playbook: event.playbook
           })
         }
         if (event.name === 'save_workflow' && event.status === 'done' && event.workflowId)
           void workflowSaved(event.workflowId)
+        if (event.name === 'save_playbook' && event.status === 'done' && event.playbook)
+          void playbooks.changedOutside(event.playbook)
         break
       }
       case 'approval':

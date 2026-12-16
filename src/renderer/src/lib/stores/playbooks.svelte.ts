@@ -4,6 +4,16 @@ import { api } from '../api/client'
 class PlaybookStore {
   items = $state<PlaybookMeta[]>([])
   loading = $state(false)
+  /** File yang diminta dibuka di halaman Playbooks, misalnya dari chat AI. */
+  requested = $state<string | null>(null)
+  /** Naik setiap file diubah dari luar editor (oleh AI), dengan nama file-nya. */
+  externalChange = $state<{ name: string; n: number }>({ name: '', n: 0 })
+
+  /** Catat bahwa AI membuat atau mengubah file, supaya daftar dan editor ikut diperbarui. */
+  async changedOutside(name: string): Promise<void> {
+    await this.load().catch(() => undefined)
+    this.externalChange = { name, n: this.externalChange.n + 1 }
+  }
 
   async load(): Promise<void> {
     this.loading = true
