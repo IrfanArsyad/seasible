@@ -152,7 +152,7 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
-  <div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto">
+  <div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto select-text">
     <div class={['mx-auto flex flex-col gap-5', compact ? 'px-4 py-4' : 'max-w-3xl px-6 py-8']}>
       {#if settings.current && !configured}
         <Alert tone="info" icon="bot" title="Asisten belum diatur">

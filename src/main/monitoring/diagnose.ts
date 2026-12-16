@@ -201,6 +201,19 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
     }
   }
 
+  // IPv6 dimatikan di kernel, tetapi konfigurasi masih mendengarkan [::]:port.
+  const ipv6 = [...s.journal, ...s.configtest].filter((l) =>
+    /\(97: Address family not supported|address family not supported/i.test(l)
+  )
+  if (ipv6.length) {
+    const listen = /\[::\]:(\d+)/.exec(ipv6.join('\n'))?.[1]
+    return {
+      unit,
+      cause: `IPv6 dimatikan di server ini, tetapi konfigurasi ${name} masih mendengarkan alamat IPv6${listen ? ` [::]:${listen}` : ''}. Jadikan baris "listen [::]:..." sebagai komentar (atau aktifkan lagi IPv6), lalu jalankan ${name} lagi. Minta Asisten AI bila ingin dikerjakan otomatis.`,
+      evidence: [...new Set(ipv6)].slice(-3)
+    }
+  }
+
   const configErrors = s.configtest.filter((l) =>
     /\[emerg\]|test failed|syntax error|error|invalid|AH\d+:/i.test(l)
   )
