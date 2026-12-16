@@ -1,0 +1,32 @@
+import type { Container } from '../app/container'
+import { registerAiIpc } from './ai.ipc'
+import { registerAppIpc } from './app.ipc'
+import { registerCloudflareIpc } from './cloudflare.ipc'
+import { registerCommandIpc } from './commands.ipc'
+import { registerDatabaseIpc } from './database.ipc'
+import { registerInventoryIpc } from './inventory.ipc'
+import { registerMonitoringIpc } from './monitoring.ipc'
+import { registerPlaybookIpc } from './playbooks.ipc'
+import { registerProvisioningIpc } from './provisioning.ipc'
+import { registerRunIpc } from './runs.ipc'
+import { registerSettingsIpc } from './settings.ipc'
+import { registerSshIpc } from './ssh.ipc'
+import { registerTerminalIpc } from './terminal.ipc'
+import { registerWorkflowIpc } from './workflows.ipc'
+
+export function registerIpc(container: Container): void {
+  registerInventoryIpc(container.inventory)
+  registerPlaybookIpc(container.playbooks)
+  registerRunIpc(container.runs)
+  registerProvisioningIpc(container.provisioning)
+  registerSettingsIpc(container.settings, container.executors, container.inventory)
+  registerSshIpc(container.ssh)
+  registerWorkflowIpc(container.workflows)
+  registerDatabaseIpc(container.database)
+  registerMonitoringIpc(container.monitoring)
+  registerCommandIpc(container.commands)
+  registerTerminalIpc(container.terminal)
+  registerAiIpc(container.ai)
+  registerCloudflareIpc(container.cloudflare)
+  registerAppIpc()
+}

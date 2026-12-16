@@ -1,0 +1,110 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import type { RecipeCategory } from '@shared/types'
+  import Page from '../lib/components/layout/Page.svelte'
+  import ProvisionPanel from '../lib/components/features/provisioning/ProvisionPanel.svelte'
+  import RecipeRow from '../lib/components/features/provisioning/RecipeRow.svelte'
+  import { Card, EmptyState, Input, Select } from '../lib/components/ui'
+  import { inventory } from '../lib/stores/inventory.svelte'
+  import { provisioning } from '../lib/stores/provisioning.svelte'
+  import { attempt } from '../lib/utils/action'
+  import { CATEGORY_LABELS } from '../lib/utils/recipe-visuals'
+
+  /** Resep kategori "actions" hanya untuk canvas Workflow. */
+  const CATEGORIES: RecipeCategory[] = [
+    'system',
+    'security',
+    'webserver',
+    'runtime',
+    'database',
+    'tools',
+    'network'
+  ]
+
+  let query = $state('')
+  let category = $state<RecipeCategory | 'all' | 'selected'>('all')
+
+  const recipes = $derived(provisioning.catalog.filter((r) => r.category !== 'actions'))
+  const filtered = $derived.by(() => {
+    const q = query.trim().toLowerCase()
+    const order = (r: (typeof recipes)[number]): number => CATEGORIES.indexOf(r.category)
+    // Dikelompokkan per kategori; urutan di dalam kategori mengikuti katalog.
+    const sorted = [...recipes].sort((a, b) => order(a) - order(b))
+    return sorted.filter((r) => {
+      if (category === 'selected' && !provisioning.isSelected(r.id)) return false
+      if (category !== 'all' && category !== 'selected' && r.category !== category) return false
+      if (!q) return true
+      return `${r.label} ${r.description} ${r.id}`.toLowerCase().includes(q)
+    })
+  })
+
+  type Filter = RecipeCategory | 'all' | 'selected'
+  const categoryOptions = $derived([
+    { value: 'all' as Filter, label: 'Semua kategori', description: `${recipes.length} paket` },
+    ...CATEGORIES.map((id) => ({
+      value: id as Filter,
+      label: CATEGORY_LABELS[id],
+      description: `${recipes.filter((r) => r.category === id).length} paket`
+    })).filter((c) => !c.description.startsWith('0 ')),
+    ...(provisioning.selectedCount
+      ? [
+          {
+            value: 'selected' as Filter,
+            label: 'Yang dipilih',
+            description: `${provisioning.selectedCount} paket`
+          }
+        ]
+      : [])
+  ])
+
+  // Filter "Yang dipilih" hilang saat pilihan kosong; kembali ke semua.
+  $effect(() => {
+    if (category === 'selected' && !provisioning.selectedCount) category = 'all'
+  })
+
+  onMount(() => {
+    void attempt(() => Promise.all([provisioning.load(), inventory.load()]))
+  })
+</script>
+
+<Page
+  title="Paket & Firewall"
+  description="Pilih paket, atur opsinya, pilih server, lalu pasang. Untuk server Ubuntu atau Debian."
+>
+  <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div class="flex min-w-0 flex-col gap-3">
+      <div class="flex gap-2">
+        <Input
+          icon="search"
+          placeholder="Cari paket, misalnya nginx, docker, vpn…"
+          aria-label="Cari paket"
+          class="flex-1"
+          bind:value={query}
+        />
+        <Select
+          aria-label="Kategori"
+          options={categoryOptions}
+          bind:value={category}
+          triggerClass="w-52"
+        />
+      </div>
+
+      <Card padded={false}>
+        {#each filtered as recipe (recipe.id)}
+          <RecipeRow {recipe} showCategory={category === 'all' || category === 'selected'} />
+        {:else}
+          <EmptyState
+            compact
+            icon="search"
+            title="Tidak ada paket yang cocok"
+            description="Coba kata lain atau pilih kategori Semua."
+          />
+        {/each}
+      </Card>
+    </div>
+
+    <div class="lg:sticky lg:top-0">
+      <ProvisionPanel />
+    </div>
+  </div>
+</Page>

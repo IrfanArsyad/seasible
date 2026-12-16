@@ -1,0 +1,35 @@
+name: Release
+
+# Push tag versi (misalnya v0.2.0) untuk membangun installer Windows dan menerbitkannya
+# di GitHub Releases. Aplikasi yang terpasang mengambil update dari rilis ini.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Pasang dependensi
+        run: npm ci
+
+      - name: Cek kode
+        run: |
+          npm run typecheck
+          npx eslint src
+
+      - name: Build dan terbitkan installer
+        run: npx electron-vite build && npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

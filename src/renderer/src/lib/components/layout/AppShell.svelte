@@ -1,0 +1,43 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { Tooltip } from 'bits-ui'
+  import { ai } from '../../stores/ai.svelte'
+  import { layout } from '../../stores/layout.svelte'
+  import { router } from '../../stores/router.svelte'
+  import AiPanel from '../features/ai/AiPanel.svelte'
+  import CommandPalette from './CommandPalette.svelte'
+  import Sidebar from './Sidebar.svelte'
+
+  let { children }: { children: Snippet } = $props()
+
+  function onKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault()
+      layout.commandOpen = !layout.commandOpen
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
+      event.preventDefault()
+      if (router.current === 'assistant') return
+      ai.togglePanel()
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+      event.preventDefault()
+      layout.toggleSidebar()
+    }
+  }
+</script>
+
+<svelte:window bind:innerWidth={layout.width} onkeydown={onKeydown} />
+
+<Tooltip.Provider delayDuration={250}>
+  <div class="flex h-full">
+    <Sidebar />
+    <main class="relative min-w-0 flex-1 overflow-hidden bg-background">
+      {@render children()}
+    </main>
+    {#if ai.panelOpen && router.current !== 'assistant'}
+      <AiPanel />
+    {/if}
+  </div>
+  <CommandPalette />
+</Tooltip.Provider>

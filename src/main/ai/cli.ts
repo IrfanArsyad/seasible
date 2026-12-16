@@ -1,0 +1,485 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import type { AiUsage } from '@shared/types'
+import { EXTENSION, type ImageRef } from './images'
+
+/**
+ * Menjalankan Claude Code CLI dan Codex CLI sebagai subprocess. Keduanya memakai login
+ * pengguna di komputer ini (langganan Claude / akun ChatGPT), bukan API key.
+ * Tool bawaan CLI dimatikan; tool Seasible dijalankan oleh aplikasi sendiri.
+ */
+
+export type CliKind = 'claude' | 'codex'
+
+const WIN = process.platform === 'win32'
+
+/** Lokasi umum di luar PATH: aplikasi GUI kadang tidak mewarisi PATH terminal. */
+function candidates(kind: CliKind): string[] {
+  const home = homedir()
+  const names = WIN ? [`${kind}.exe`, `${kind}.cmd`] : [kind]
+  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+  const extra = WIN
+    ? [
+        join(home, '.local', 'bin'),
+        join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'npm'),
+        join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'Programs', kind)
+      ]
+    : [
+        join(home, '.local', 'bin'),
+        '/usr/local/bin',
+        '/opt/homebrew/bin',
+        join(home, '.npm-global', 'bin')
+      ]
+  return [...dirs, ...extra].flatMap((dir) => names.map((name) => join(dir, name)))
+}
+
+export function findCli(kind: CliKind): string | null {
+  return candidates(kind).find((path) => existsSync(path)) ?? null
+}
+
+export const INSTALL_HINT: Record<CliKind, string> = {
+  claude: WIN
+    ? 'irm https://claude.ai/install.ps1 | iex'
+    : 'curl -fsSL https://claude.ai/install.sh | bash',
+  codex: 'npm install -g @openai/codex'
+}
+
+export const LOGIN_HINT: Record<CliKind, string> = {
+  claude: 'claude auth login',
+  codex: 'codex login'
+}
+
+export const CLI_LABEL: Record<CliKind, string> = { claude: 'Claude Code', codex: 'Codex' }
+
+/** Env tanpa API key supaya CLI memakai login langganan, bukan tagihan API. */
+function cliEnv(kind: CliKind): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' }
+  if (kind === 'claude') {
+    delete env.ANTHROPIC_API_KEY
+    delete env.ANTHROPIC_AUTH_TOKEN
+    delete env.CLAUDECODE
+    delete env.CLAUDE_CODE_ENTRYPOINT
+  }
+  return env
+}
+
+/** `.cmd` di Windows harus lewat cmd.exe; argumen di sini hanya flag dan nilai yang sudah divalidasi. */
+function start(path: string, args: string[], cwd: string, kind: CliKind): ChildProcess {
+  if (WIN && path.toLowerCase().endsWith('.cmd')) {
+    const line = [path, ...args].map((a) => (/[\s"&|<>^]/.test(a) ? `"${a}"` : a)).join(' ')
+    return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
+      cwd,
+      env: cliEnv(kind),
+      windowsHide: true,
+      windowsVerbatimArguments: true
+    })
+  }
+  return spawn(path, args, { cwd, env: cliEnv(kind), windowsHide: true })
+}
+
+function kill(child: ChildProcess): void {
+  if (child.exitCode !== null || !child.pid) return
+  if (WIN) {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
+  } else {
+    child.kill('SIGTERM')
+  }
+}
+
+interface RunResult {
+  code: number | null
+  stdout: string
+  stderr: string
+}
+
+/** Jalankan CLI, kirim prompt lewat stdin, dan baca stdout per baris. */
+function run(
+  kind: CliKind,
+  path: string,
+  args: string[],
+  options: {
+    cwd: string
+    stdin?: string
+    signal?: AbortSignal
+    onLine?: (line: string) => void
+    timeoutMs?: number
+  }
+): Promise<RunResult> {
+  return new Promise((resolve, reject) => {
+    let child: ChildProcess
+    try {
+      child = start(path, args, options.cwd, kind)
+    } catch (error) {
+      reject(error)
+      return
+    }
+    let stdout = ''
+    let stderr = ''
+    let buffer = ''
+    const abort = (): void => kill(child)
+    options.signal?.addEventListener('abort', abort, { once: true })
+    const timer = options.timeoutMs ? setTimeout(abort, options.timeoutMs) : undefined
+
+    child.stdout?.setEncoding('utf8')
+    child.stdout?.on('data', (chunk: string) => {
+      stdout += chunk
+      if (!options.onLine) return
+      buffer += chunk
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) if (line.trim()) options.onLine(line.trim())
+    })
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-8_000)
+    })
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', abort)
+      reject(error)
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', abort)
+      if (buffer.trim()) options.onLine?.(buffer.trim())
+      resolve({ code, stdout, stderr })
+    })
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(options.stdin ?? '')
+  })
+}
+
+/** Folder kerja kosong supaya CLI tidak membaca proyek atau CLAUDE.md di folder lain. */
+async function workDir(): Promise<string> {
+  const base = join(tmpdir(), 'seasible-ai')
+  await mkdir(base, { recursive: true })
+  return mkdtemp(join(base, 'run-'))
+}
+
+function explainFailure(kind: CliKind, text: string): string {
+  const lower = text.toLowerCase()
+  if (/not logged in|login|log in|authenticat|unauthorized|401|credential/.test(lower)) {
+    return `${CLI_LABEL[kind]} belum login. Jalankan "${LOGIN_HINT[kind]}" di terminal, lalu coba lagi.`
+  }
+  if (/rate.?limit|usage limit|429|quota/.test(lower)) {
+    return `Batas pemakaian ${CLI_LABEL[kind]} sedang habis. Tunggu sampai batasnya reset atau ganti provider di Settings.`
+  }
+  const tail = text.trim().split('\n').slice(-4).join(' ').slice(0, 400)
+  return `${CLI_LABEL[kind]} gagal: ${tail || 'tanpa pesan kesalahan.'}`
+}
+
+export interface CliCompletion {
+  system: string
+  prompt: string
+  /** Gambar yang dilampirkan, sesuai nomornya di transkrip. */
+  images?: ImageRef[]
+  model: string
+  signal: AbortSignal
+  onText: (text: string) => void
+  /** Pemakaian token yang dilaporkan CLI di akhir jawaban. */
+  onUsage?: (usage: Omit<AiUsage, 'provider'>) => void
+}
+
+const count = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+
+/* ---------- Claude Code ---------- */
+
+interface ClaudeLine {
+  type?: string
+  subtype?: string
+  is_error?: boolean
+  result?: string
+  error?: string
+  event?: { type?: string; delta?: { type?: string; text?: string } }
+  message?: { content?: { type?: string; text?: string }[] }
+  model?: string
+  total_cost_usd?: number
+  usage?: {
+    input_tokens?: number
+    output_tokens?: number
+    cache_read_input_tokens?: number
+    cache_creation_input_tokens?: number
+  }
+  modelUsage?: Record<string, { contextWindow?: number }>
+}
+
+/** Satu jawaban dari Claude Code (`claude -p`), teks dialirkan lewat `onText`. */
+export async function completeWithClaude(input: CliCompletion): Promise<string> {
+  const path = findCli('claude')
+  if (!path) {
+    throw new Error(
+      `Claude Code belum terpasang. Pasang dengan "${INSTALL_HINT.claude}", lalu jalankan "${LOGIN_HINT.claude}".`
+    )
+  }
+  const cwd = await workDir()
+  try {
+    const systemFile = join(cwd, 'system.md')
+    await writeFile(systemFile, input.system, 'utf8')
+    const args = [
+      '-p',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--include-partial-messages',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--no-session-persistence',
+      '--system-prompt-file',
+      systemFile,
+      ...(input.model ? ['--model', input.model] : [])
+    ]
+    // Gambar hanya bisa dikirim lewat input stream-json: satu pesan pengguna berisi teks dan gambar.
+    const images = input.images ?? []
+    if (images.length) args.push('--input-format', 'stream-json')
+    const stdin = images.length
+      ? `${JSON.stringify({
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [
+              { type: 'text', text: input.prompt },
+              ...images.flatMap((ref) => [
+                { type: 'text', text: `Gambar #${ref.n}:` },
+                {
+                  type: 'image',
+                  source: { type: 'base64', media_type: ref.image.mediaType, data: ref.image.data }
+                }
+              ])
+            ]
+          }
+        })}\n`
+      : input.prompt
+    let streamed = ''
+    let final = ''
+    let failure = ''
+    let model = input.model
+    const result = await run('claude', path, args, {
+      cwd,
+      stdin,
+      signal: input.signal,
+      onLine: (line) => {
+        let data: ClaudeLine
+        try {
+          data = JSON.parse(line) as ClaudeLine
+        } catch {
+          return
+        }
+        if (data.type === 'stream_event' && data.event?.type === 'content_block_delta') {
+          const text = data.event.delta?.type === 'text_delta' ? data.event.delta.text : ''
+          if (text) {
+            streamed += text
+            input.onText(text)
+          }
+        } else if (data.type === 'system' && data.subtype === 'init' && data.model) {
+          model = data.model
+        } else if (data.type === 'result') {
+          if (data.is_error) failure = data.result || data.error || data.subtype || 'error'
+          else final = data.result ?? ''
+          if (data.usage) {
+            const u = data.usage
+            const cached = count(u.cache_read_input_tokens)
+            input.onUsage?.({
+              model,
+              inputTokens: count(u.input_tokens) + count(u.cache_creation_input_tokens) + cached,
+              outputTokens: count(u.output_tokens),
+              cachedTokens: cached,
+              costUsd: count(data.total_cost_usd) || undefined,
+              contextWindow: count(data.modelUsage?.[model]?.contextWindow) || undefined
+            })
+          }
+        }
+      }
+    })
+    if (input.signal.aborted) throw new Error('Dibatalkan.')
+    if (failure) throw new Error(explainFailure('claude', failure))
+    if (result.code !== 0 && !streamed && !final) {
+      throw new Error(explainFailure('claude', result.stderr || result.stdout))
+    }
+    // Bila stream parsial tidak tersedia, pakai hasil akhir dan alirkan sekaligus.
+    if (!streamed && final) input.onText(final)
+    return streamed || final
+  } finally {
+    await rm(cwd, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+/* ---------- Codex ---------- */
+
+interface CodexLine {
+  type?: string
+  message?: string
+  error?: { message?: string }
+  item?: { type?: string; text?: string }
+  msg?: { type?: string; message?: string; delta?: string }
+  usage?: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number }
+}
+
+/** Satu jawaban dari Codex (`codex exec`). Codex tidak punya flag system prompt, jadi digabung. */
+export async function completeWithCodex(input: CliCompletion): Promise<string> {
+  const path = findCli('codex')
+  if (!path) {
+    throw new Error(
+      `Codex belum terpasang. Pasang dengan "${INSTALL_HINT.codex}", lalu jalankan "${LOGIN_HINT.codex}" dan pilih Sign in with ChatGPT.`
+    )
+  }
+  const cwd = await workDir()
+  try {
+    const lastFile = join(cwd, 'last.txt')
+    // Codex menerima gambar sebagai file (-i); urutannya sama dengan nomor gambar.
+    const images = input.images ?? []
+    const imageArgs: string[] = []
+    for (const ref of images) {
+      const file = join(cwd, `gambar-${ref.n}.${EXTENSION[ref.image.mediaType]}`)
+      await writeFile(file, Buffer.from(ref.image.data, 'base64'))
+      imageArgs.push('-i', file)
+    }
+    const args = [
+      'exec',
+      '--json',
+      '--skip-git-repo-check',
+      '--sandbox',
+      'read-only',
+      '--color',
+      'never',
+      '--output-last-message',
+      lastFile,
+      ...(input.model ? ['--model', input.model] : []),
+      ...imageArgs,
+      // `--` supaya `-` (prompt dari stdin) tidak terbaca sebagai file gambar berikutnya.
+      ...(imageArgs.length ? ['--'] : []),
+      '-'
+    ]
+    const imageNote = images.length
+      ? `\n\nGambar terlampir berurutan: ${images.map((ref) => `gambar #${ref.n}`).join(', ')}.`
+      : ''
+    const prompt = `<instruksi_sistem>\n${input.system}\nJangan memakai shell atau tool bawaan Codex; pakai hanya tools Seasible.\n</instruksi_sistem>\n\n${input.prompt}${imageNote}`
+    let text = ''
+    let failure = ''
+    const result = await run('codex', path, args, {
+      cwd,
+      stdin: prompt,
+      signal: input.signal,
+      onLine: (line) => {
+        let data: CodexLine
+        try {
+          data = JSON.parse(line) as CodexLine
+        } catch {
+          return
+        }
+        // Format baru: item.completed berisi agent_message.
+        if (
+          data.type === 'item.completed' &&
+          data.item?.type === 'agent_message' &&
+          data.item.text
+        ) {
+          const chunk = (text ? '\n\n' : '') + data.item.text
+          text += chunk
+          input.onText(chunk)
+        } else if (data.type === 'turn.completed' && data.usage) {
+          input.onUsage?.({
+            model: input.model || undefined,
+            inputTokens: count(data.usage.input_tokens),
+            outputTokens: count(data.usage.output_tokens),
+            cachedTokens: count(data.usage.cached_input_tokens)
+          })
+        } else if (data.type === 'turn.failed' || data.type === 'error') {
+          failure = data.error?.message || data.message || 'error'
+        } else if (data.msg?.type === 'agent_message_delta' && data.msg.delta) {
+          // Format lama: pesan mengalir per potongan.
+          text += data.msg.delta
+          input.onText(data.msg.delta)
+        } else if (data.msg?.type === 'agent_message' && data.msg.message && !text) {
+          text = data.msg.message
+          input.onText(text)
+        } else if (data.msg?.type === 'error') {
+          failure = data.msg.message || 'error'
+        }
+      }
+    })
+    if (input.signal.aborted) throw new Error('Dibatalkan.')
+    if (!text) text = (await readFile(lastFile, 'utf8').catch(() => '')).trim()
+    if (!text && (failure || result.code !== 0)) {
+      throw new Error(explainFailure('codex', failure || result.stderr || result.stdout))
+    }
+    if (text && !result.stdout.includes('agent_message')) input.onText(text)
+    return text
+  } finally {
+    await rm(cwd, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+/* ---------- Status ---------- */
+
+export interface CliStatus {
+  ok: boolean
+  message: string
+  fix?: string
+}
+
+/** Cek CLI terpasang dan sudah login. */
+export async function checkCli(kind: CliKind): Promise<CliStatus> {
+  const path = findCli(kind)
+  const label = CLI_LABEL[kind]
+  if (!path) {
+    return {
+      ok: false,
+      message: `${label} belum terpasang di komputer ini. Jalankan perintah ini di PowerShell, lalu login.`,
+      fix: INSTALL_HINT[kind]
+    }
+  }
+  const cwd = tmpdir()
+  try {
+    const version = await run(kind, path, ['--version'], { cwd, timeoutMs: 20_000 })
+    const ver = version.stdout.trim().split('\n')[0] || label
+    const status =
+      kind === 'claude'
+        ? await run(kind, path, ['auth', 'status'], { cwd, timeoutMs: 20_000 })
+        : await run(kind, path, ['login', 'status'], { cwd, timeoutMs: 20_000 })
+    const out = `${status.stdout}\n${status.stderr}`
+    if (kind === 'claude') {
+      let info: { loggedIn?: boolean; authMethod?: string; email?: string } = {}
+      try {
+        info = JSON.parse(status.stdout) as typeof info
+      } catch {
+        info = { loggedIn: status.code === 0 }
+      }
+      if (!info.loggedIn) {
+        return {
+          ok: false,
+          message: `${ver} terpasang, tetapi belum login. Jalankan perintah ini di terminal lalu ikuti login di browser.`,
+          fix: LOGIN_HINT.claude
+        }
+      }
+      if (info.authMethod && !/claude\.ai|oauth|subscription/i.test(info.authMethod)) {
+        return {
+          ok: true,
+          message: `${ver} siap, tetapi login memakai ${info.authMethod} (bukan langganan claude.ai). Jalankan "${LOGIN_HINT.claude}" bila ingin memakai langganan.`
+        }
+      }
+      return { ok: true, message: `${ver} siap, memakai login langganan Claude Anda.` }
+    }
+    if (status.code !== 0 || /not logged in/i.test(out)) {
+      return {
+        ok: false,
+        message: `${ver} terpasang, tetapi belum login. Jalankan perintah ini lalu pilih Sign in with ChatGPT.`,
+        fix: LOGIN_HINT.codex
+      }
+    }
+    const method = /chatgpt/i.test(out)
+      ? 'akun ChatGPT'
+      : /api key/i.test(out)
+        ? 'API key'
+        : 'login'
+    return { ok: true, message: `${ver} siap, memakai ${method}.` }
+  } catch (error) {
+    return {
+      ok: false,
+      message: `${label} tidak bisa dijalankan: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+}

@@ -1,0 +1,162 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { IpcChannels, type SeasibleApi, type IpcResult, type Unsubscribe } from '@shared/ipc'
+
+async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  let result: IpcResult<T>
+  try {
+    result = (await ipcRenderer.invoke(channel, ...args)) as IpcResult<T>
+  } catch (error) {
+    // Tampilan lebih baru daripada main process (misalnya setelah update saat aplikasi terbuka).
+    if (/No handler registered/i.test(String(error))) {
+      throw new Error('Fitur ini butuh Seasible dimulai ulang. Tutup aplikasi lalu buka lagi.', {
+        cause: error
+      })
+    }
+    throw error
+  }
+  if (!result.ok) throw new Error(result.error)
+  return result.data
+}
+
+function subscribe<T>(channel: string, listener: (payload: T) => void): Unsubscribe {
+  const handler = (_event: IpcRendererEvent, payload: T): void => listener(payload)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
+
+const {
+  inventory,
+  playbooks,
+  runs,
+  provisioning,
+  workflows,
+  database,
+  ssh,
+  settings,
+  monitoring,
+  commands,
+  terminal,
+  ai,
+  app,
+  cloudflare
+} = IpcChannels
+
+const api: SeasibleApi = {
+  cloudflare: {
+    status: () => invoke(cloudflare.status),
+    connect: (token) => invoke(cloudflare.connect, token),
+    disconnect: () => invoke(cloudflare.disconnect),
+    selectAccount: (id) => invoke(cloudflare.selectAccount, id),
+    zones: () => invoke(cloudflare.zones),
+    tunnels: () => invoke(cloudflare.tunnels),
+    createTunnel: (name) => invoke(cloudflare.createTunnel, name),
+    deleteTunnel: (id) => invoke(cloudflare.deleteTunnel, id),
+    routes: (id) => invoke(cloudflare.routes, id),
+    addRoute: (input) => invoke(cloudflare.addRoute, input),
+    removeRoute: (id, hostname) => invoke(cloudflare.removeRoute, id, hostname),
+    install: (request) => invoke(cloudflare.install, request)
+  },
+  inventory: {
+    listHosts: () => invoke(inventory.listHosts),
+    saveHost: (input) => invoke(inventory.saveHost, input),
+    deleteHost: (id) => invoke(inventory.deleteHost, id),
+    setHostDisabled: (id, disabled) => invoke(inventory.setHostDisabled, id, disabled),
+    importHosts: (inputs) => invoke(inventory.importHosts, inputs),
+    listGroups: () => invoke(inventory.listGroups),
+    saveGroup: (input) => invoke(inventory.saveGroup, input),
+    deleteGroup: (id) => invoke(inventory.deleteGroup, id),
+    exportIni: () => invoke(inventory.exportIni)
+  },
+  playbooks: {
+    list: () => invoke(playbooks.list),
+    read: (name) => invoke(playbooks.read, name),
+    save: (file, originalName) => invoke(playbooks.save, file, originalName),
+    remove: (name) => invoke(playbooks.remove, name),
+    openFolder: () => invoke(playbooks.openFolder)
+  },
+  runs: {
+    list: () => invoke(runs.list),
+    start: (request) => invoke(runs.start, request),
+    cancel: (id) => invoke(runs.cancel, id),
+    rerun: (id) => invoke(runs.rerun, id),
+    remove: (id) => invoke(runs.remove, id),
+    clear: () => invoke(runs.clear),
+    log: (id) => invoke(runs.log, id),
+    onOutput: (listener) => subscribe(runs.output, listener),
+    onStatus: (listener) => subscribe(runs.status, listener)
+  },
+  provisioning: {
+    catalog: () => invoke(provisioning.catalog),
+    preview: (request) => invoke(provisioning.preview, request),
+    run: (request) => invoke(provisioning.run, request),
+    saveAsPlaybook: (request, name) => invoke(provisioning.saveAsPlaybook, request, name)
+  },
+  workflows: {
+    list: () => invoke(workflows.list),
+    get: (id) => invoke(workflows.get, id),
+    save: (input) => invoke(workflows.save, input),
+    remove: (id) => invoke(workflows.remove, id),
+    preview: (input) => invoke(workflows.preview, input),
+    run: (request) => invoke(workflows.run, request)
+  },
+  database: {
+    inspect: (limit) => invoke(database.inspect, limit),
+    result: (runId) => invoke(database.result, runId),
+    apply: (request) => invoke(database.apply, request)
+  },
+  ssh: {
+    listKeys: () => invoke(ssh.listKeys),
+    readConfig: () => invoke(ssh.readConfig)
+  },
+  settings: {
+    get: () => invoke(settings.get),
+    save: (input) => invoke(settings.save, input),
+    testConnection: () => invoke(settings.testConnection),
+    installAnsible: () => invoke(settings.installAnsible),
+    listWslDistros: () => invoke(settings.listWslDistros)
+  },
+  monitoring: {
+    snapshot: (hostIds) => invoke(monitoring.snapshot, hostIds),
+    stop: () => invoke(monitoring.stop),
+    forgetHostKey: (hostId) => invoke(monitoring.forgetHostKey, hostId),
+    serviceAction: (hostId, unit, action) => invoke(monitoring.serviceAction, hostId, unit, action),
+    inspect: (hostId, section) => invoke(monitoring.inspect, hostId, section),
+    diskUsage: (hostId, path) => invoke(monitoring.diskUsage, hostId, path),
+    processAction: (hostId, pid, force) => invoke(monitoring.processAction, hostId, pid, force),
+    containerAction: (hostId, id, action) => invoke(monitoring.containerAction, hostId, id, action)
+  },
+  commands: {
+    run: (request) => invoke(commands.run, request)
+  },
+  ai: {
+    chat: (chatId, messages, context, mode) => invoke(ai.chat, chatId, messages, context, mode),
+    cancel: (chatId) => invoke(ai.cancel, chatId),
+    approve: (approvalId, allowed, autoAfter) => invoke(ai.approve, approvalId, allowed, autoAfter),
+    test: () => invoke(ai.test),
+    onEvent: (listener) => subscribe(ai.event, listener)
+  },
+  terminal: {
+    open: (hostId, size) => invoke(terminal.open, hostId, size),
+    list: () => invoke(terminal.list),
+    write: (id, data) => invoke(terminal.write, id, data),
+    resize: (id, size) => invoke(terminal.resize, id, size),
+    close: (id) => invoke(terminal.close, id),
+    becomeRoot: (id) => invoke(terminal.becomeRoot, id),
+    openTunnel: (hostId, port) => invoke(terminal.openTunnel, hostId, port),
+    listTunnels: () => invoke(terminal.listTunnels),
+    closeTunnel: (id) => invoke(terminal.closeTunnel, id),
+    onData: (listener) => subscribe(terminal.data, listener),
+    onExit: (listener) => subscribe(terminal.exit, listener),
+    onTunnelClosed: (listener) => subscribe(terminal.tunnelClosed, listener)
+  },
+  app: {
+    onError: (listener) => subscribe(app.error, listener),
+    setTheme: (theme) => invoke(app.setTheme, theme),
+    updateStatus: () => invoke(app.updateStatus),
+    checkUpdate: () => invoke(app.checkUpdate),
+    installUpdate: () => invoke(app.installUpdate),
+    onUpdate: (listener) => subscribe(app.updateChanged, listener)
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)

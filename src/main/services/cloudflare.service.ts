@@ -1,0 +1,417 @@
+import type {
+  CloudflareAccount,
+  CloudflareInstallRequest,
+  CloudflareRoute,
+  CloudflareRouteInput,
+  CloudflareRouteResult,
+  CloudflareStatus,
+  CloudflareTunnel,
+  CloudflareZone,
+  RunSummary
+} from '@shared/types'
+import {
+  CLOUDFLARE_API,
+  CloudflareApi,
+  CloudflareError,
+  REQUIRED_PERMISSIONS,
+  type Fetcher
+} from '../cloudflare/api'
+import {
+  buildHostname,
+  normalizeService,
+  removeRule,
+  routesOf,
+  upsertRule,
+  type IngressRule
+} from '../cloudflare/ingress'
+import { buildRecipeTasks, renderPlaybook } from '../provisioning/composer'
+import { cloudflaredServiceTasks } from '../provisioning/recipes/apps'
+import type { SecretStore } from '../security/secret-store'
+import type { JsonStore } from '../storage/json-store'
+import type { RunService } from './run.service'
+
+const TOKEN_KEY = 'cloudflare.token'
+const VARS_FILE = 'vars/cloudflare.yml'
+const TUNNEL_NAME = /^[A-Za-z0-9._-]{1,60}$/
+
+export interface CloudflareData {
+  account: CloudflareAccount | null
+  accounts: CloudflareAccount[]
+}
+
+export const emptyCloudflare = (): CloudflareData => ({ account: null, accounts: [] })
+
+interface ApiTunnel {
+  id: string
+  name: string
+  status?: string
+  created_at?: string
+  connections?: {
+    colo_name?: string
+    origin_ip?: string
+    client_version?: string
+    opened_at?: string
+  }[]
+}
+
+interface ApiDnsRecord {
+  id: string
+  type: string
+  name: string
+  content: string
+}
+
+interface TunnelConfig {
+  config?: { ingress?: IngressRule[]; [key: string]: unknown } | null
+}
+
+/**
+ * Kelola Cloudflare Tunnel lewat API: buat tunnel, atur rute domain ke layanan di server
+ * (beserta DNS-nya), lalu pasang cloudflared di server lewat Ansible.
+ */
+export class CloudflareService {
+  constructor(
+    private readonly store: JsonStore<CloudflareData>,
+    private readonly secrets: SecretStore,
+    private readonly runs: RunService,
+    private readonly fetcher: Fetcher = fetch,
+    /** Alamat API; hanya diganti untuk pengujian (env SEASIBLE_CLOUDFLARE_API). */
+    private readonly base = CLOUDFLARE_API
+  ) {}
+
+  async status(): Promise<CloudflareStatus> {
+    const data = await this.store.read()
+    const connected = await this.secrets.has(TOKEN_KEY)
+    return {
+      connected,
+      account: connected ? data.account : null,
+      accounts: connected ? data.accounts : []
+    }
+  }
+
+  async connect(rawToken: string): Promise<CloudflareStatus> {
+    const token = String(rawToken ?? '').trim()
+    if (!token) throw new Error('Isi API token Cloudflare.')
+    if (/\s/.test(token)) throw new Error('Token tidak boleh berisi spasi. Salin ulang tokennya.')
+
+    const api = new CloudflareApi(token, this.fetcher, this.base)
+    const accounts = (
+      await api.list<{ id: string; name: string }>('/accounts', 'membaca akun')
+    ).map((a) => ({ id: a.id, name: a.name }))
+    if (!accounts.length) {
+      throw new Error(
+        `Token valid, tetapi tidak punya akses ke akun mana pun. Buat token dengan izin ${REQUIRED_PERMISSIONS}.`
+      )
+    }
+    await this.secrets.set(TOKEN_KEY, token)
+    const previous = (await this.store.read()).account
+    const account = accounts.find((a) => a.id === previous?.id) ?? accounts[0]
+    await this.store.update(() => ({ account, accounts }))
+    return this.status()
+  }
+
+  async disconnect(): Promise<CloudflareStatus> {
+    await this.secrets.delete(TOKEN_KEY)
+    await this.store.update(() => emptyCloudflare())
+    return this.status()
+  }
+
+  async selectAccount(accountId: string): Promise<CloudflareStatus> {
+    const data = await this.store.read()
+    const account = data.accounts.find((a) => a.id === accountId)
+    if (!account) throw new Error('Akun Cloudflare tidak ditemukan. Hubungkan ulang token.')
+    await this.store.update((d) => ({ ...d, account }))
+    return this.status()
+  }
+
+  async zones(): Promise<CloudflareZone[]> {
+    const { api, account } = await this.client()
+    const zones = await api.list<{ id: string; name: string; status: string }>(
+      `/zones?account.id=${account.id}`,
+      'membaca domain (Zone › Zone › Read)'
+    )
+    return zones.map((z) => ({ id: z.id, name: z.name, status: z.status }))
+  }
+
+  async tunnels(): Promise<CloudflareTunnel[]> {
+    const { api, account } = await this.client()
+    const tunnels = await api.list<ApiTunnel>(
+      `/accounts/${account.id}/cfd_tunnel?is_deleted=false`,
+      'membaca tunnel (Account › Cloudflare Tunnel)'
+    )
+    return tunnels.map(toTunnel).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async createTunnel(rawName: string): Promise<CloudflareTunnel> {
+    const name = String(rawName ?? '').trim()
+    if (!TUNNEL_NAME.test(name)) {
+      throw new Error('Nama tunnel hanya boleh huruf, angka, titik, minus, dan garis bawah.')
+    }
+    const { api, account } = await this.client()
+    const existing = await this.tunnels()
+    if (existing.some((t) => t.name === name)) throw new Error(`Tunnel "${name}" sudah ada.`)
+    const created = await api.request<ApiTunnel>(
+      'POST',
+      `/accounts/${account.id}/cfd_tunnel`,
+      { name, config_src: 'cloudflare' },
+      'membuat tunnel (Account › Cloudflare Tunnel › Edit)'
+    )
+    return toTunnel(created)
+  }
+
+  async deleteTunnel(tunnelId: string): Promise<void> {
+    const { api, account } = await this.client()
+    const id = cleanId(tunnelId)
+    // Bersihkan DNS yang menunjuk ke tunnel ini supaya tidak ada domain yang menggantung.
+    const routes = await this.routes(id).catch(() => [] as CloudflareRoute[])
+    const zones = routes.length ? await this.zones() : []
+    for (const route of routes) {
+      const zone = zoneFor(zones, route.hostname)
+      if (zone) await this.deleteTunnelDns(api, zone.id, route.hostname, id)
+    }
+    // Putuskan konektor yang masih tersambung, lalu hapus tunnel.
+    await api
+      .request(
+        'DELETE',
+        `/accounts/${account.id}/cfd_tunnel/${id}/connections`,
+        undefined,
+        'memutus konektor'
+      )
+      .catch(() => undefined)
+    await api.request(
+      'DELETE',
+      `/accounts/${account.id}/cfd_tunnel/${id}`,
+      undefined,
+      'menghapus tunnel (Account › Cloudflare Tunnel › Edit)'
+    )
+  }
+
+  async routes(tunnelId: string): Promise<CloudflareRoute[]> {
+    return routesOf(await this.ingress(cleanId(tunnelId)))
+  }
+
+  async addRoute(input: CloudflareRouteInput): Promise<CloudflareRouteResult> {
+    const { api } = await this.client()
+    const tunnelId = cleanId(input.tunnelId)
+    const zone = await api.request<{ id: string; name: string }>(
+      'GET',
+      `/zones/${cleanId(input.zoneId)}`,
+      undefined,
+      'membaca domain (Zone › Zone › Read)'
+    )
+    const hostname = buildHostname(String(input.subdomain ?? ''), zone.name)
+    const service = normalizeService(String(input.service ?? ''))
+    const target = `${tunnelId}.cfargotunnel.com`
+
+    // Cek DNS dulu: jangan ubah apa pun bila hostname sudah dipakai record lain.
+    const records = await this.dnsRecords(api, zone.id, hostname)
+    const conflicting = records.filter((r) => !(r.type === 'CNAME' && r.content === target))
+    if (conflicting.length && !input.overwriteDns) {
+      const first = conflicting[0]
+      return {
+        routes: await this.routes(tunnelId),
+        dnsConflict: { type: first.type, content: first.content }
+      }
+    }
+
+    const ingress = await this.ingress(tunnelId)
+    const rule: IngressRule = { hostname, service }
+    if (input.noTlsVerify && service.startsWith('https://')) {
+      rule.originRequest = { noTLSVerify: true }
+    }
+    await this.saveIngress(tunnelId, upsertRule(ingress, rule))
+
+    for (const record of conflicting) {
+      await api.request(
+        'DELETE',
+        `/zones/${zone.id}/dns_records/${record.id}`,
+        undefined,
+        'mengubah DNS (Zone › DNS › Edit)'
+      )
+    }
+    if (!records.some((r) => r.type === 'CNAME' && r.content === target)) {
+      await api.request(
+        'POST',
+        `/zones/${zone.id}/dns_records`,
+        {
+          type: 'CNAME',
+          name: hostname,
+          content: target,
+          proxied: true,
+          comment: 'Dibuat oleh Seasible untuk Cloudflare Tunnel'
+        },
+        'membuat DNS (Zone › DNS › Edit)'
+      )
+    }
+    return { routes: await this.routes(tunnelId) }
+  }
+
+  async removeRoute(tunnelId: string, hostname: string): Promise<CloudflareRoute[]> {
+    const { api } = await this.client()
+    const id = cleanId(tunnelId)
+    const name = String(hostname ?? '').trim()
+    await this.saveIngress(id, removeRule(await this.ingress(id), name))
+    const zone = zoneFor(await this.zones(), name)
+    if (zone) await this.deleteTunnelDns(api, zone.id, name, id)
+    return this.routes(id)
+  }
+
+  /** Pasang cloudflared di host target dan sambungkan ke tunnel. Token lewat file vars rahasia. */
+  async install(request: CloudflareInstallRequest): Promise<RunSummary> {
+    const { api, account } = await this.client()
+    const id = cleanId(request.tunnelId)
+    const limit = String(request.limit ?? '').trim()
+    if (!limit) throw new Error('Pilih server tujuan.')
+    const [tunnel, token] = await Promise.all([
+      api.request<ApiTunnel>(
+        'GET',
+        `/accounts/${account.id}/cfd_tunnel/${id}`,
+        undefined,
+        'membaca tunnel'
+      ),
+      api.request<string>(
+        'GET',
+        `/accounts/${account.id}/cfd_tunnel/${id}/token`,
+        undefined,
+        'mengambil token tunnel (Account › Cloudflare Tunnel › Edit)'
+      )
+    ])
+    if (typeof token !== 'string' || !/^[A-Za-z0-9._=+/-]+$/.test(token)) {
+      throw new CloudflareError('Token tunnel dari Cloudflare tidak dikenali. Coba lagi.')
+    }
+
+    const label = `Cloudflare Tunnel ${tunnel.name}`
+    const { tasks } = buildRecipeTasks('cloudflared', { token: '' }, label)
+    const play = {
+      name: `Cloudflare Tunnel | ${tunnel.name}`,
+      hosts: 'all',
+      become: true,
+      gather_facts: false,
+      vars_files: [VARS_FILE],
+      tasks: [
+        ...tasks,
+        ...cloudflaredServiceTasks('{{ seasible_cf_token }}').map((t) => ({
+          ...t,
+          name: `${label} | ${t.name}`
+        }))
+      ]
+    }
+    const name = 'cloudflare-tunnel.yml'
+    return this.runs.startWithPlaybook(
+      { name, content: renderPlaybook([play]) },
+      { playbook: name, limit, checkMode: false, verbosity: 0, extraVars: '' },
+      {
+        label: `Pasang ${label}`,
+        files: [
+          {
+            path: VARS_FILE,
+            content: `# Dibuat oleh Seasible. Dihapus otomatis setelah run.\nseasible_cf_token: !unsafe '${token}'\n`
+          }
+        ]
+      }
+    )
+  }
+
+  /* ---------- Internal ---------- */
+
+  private async client(): Promise<{ api: CloudflareApi; account: CloudflareAccount }> {
+    const token = await this.secrets.get(TOKEN_KEY)
+    if (!token) throw new Error('Cloudflare belum terhubung. Masukkan API token dulu.')
+    const { account } = await this.store.read()
+    if (!account) throw new Error('Akun Cloudflare belum dipilih. Hubungkan ulang token.')
+    return { api: new CloudflareApi(token, this.fetcher, this.base), account }
+  }
+
+  private async ingress(tunnelId: string): Promise<IngressRule[]> {
+    const { api, account } = await this.client()
+    const res = await api.request<TunnelConfig | null>(
+      'GET',
+      `/accounts/${account.id}/cfd_tunnel/${tunnelId}/configurations`,
+      undefined,
+      'membaca rute tunnel'
+    )
+    return res?.config?.ingress ?? []
+  }
+
+  private async saveIngress(tunnelId: string, ingress: IngressRule[]): Promise<void> {
+    const { api, account } = await this.client()
+    const current = await api
+      .request<TunnelConfig | null>(
+        'GET',
+        `/accounts/${account.id}/cfd_tunnel/${tunnelId}/configurations`,
+        undefined,
+        'membaca rute tunnel'
+      )
+      .catch(() => null)
+    // Pertahankan pengaturan lain (warp-routing, originRequest global) apa adanya.
+    const config = { ...(current?.config ?? {}), ingress }
+    await api.request(
+      'PUT',
+      `/accounts/${account.id}/cfd_tunnel/${tunnelId}/configurations`,
+      { config },
+      'mengubah rute tunnel (Account › Cloudflare Tunnel › Edit)'
+    )
+  }
+
+  private dnsRecords(
+    api: CloudflareApi,
+    zoneId: string,
+    hostname: string
+  ): Promise<ApiDnsRecord[]> {
+    return api
+      .list<ApiDnsRecord>(
+        `/zones/${zoneId}/dns_records?name=${encodeURIComponent(hostname)}`,
+        'membaca DNS (Zone › DNS › Read)'
+      )
+      .then((records) => records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type)))
+  }
+
+  /** Hapus hanya CNAME yang menunjuk ke tunnel ini; record lain tidak disentuh. */
+  private async deleteTunnelDns(
+    api: CloudflareApi,
+    zoneId: string,
+    hostname: string,
+    tunnelId: string
+  ): Promise<void> {
+    const target = `${tunnelId}.cfargotunnel.com`
+    for (const record of await this.dnsRecords(api, zoneId, hostname)) {
+      if (record.type === 'CNAME' && record.content === target) {
+        await api.request(
+          'DELETE',
+          `/zones/${zoneId}/dns_records/${record.id}`,
+          undefined,
+          'menghapus DNS (Zone › DNS › Edit)'
+        )
+      }
+    }
+  }
+}
+
+function toTunnel(t: ApiTunnel): CloudflareTunnel {
+  return {
+    id: t.id,
+    name: t.name,
+    status: t.status ?? 'inactive',
+    createdAt: t.created_at ?? '',
+    connectors: (t.connections ?? []).map((c) => ({
+      colo: c.colo_name ?? '',
+      originIp: c.origin_ip ?? '',
+      version: c.client_version ?? '',
+      openedAt: c.opened_at ?? ''
+    }))
+  }
+}
+
+/** ID Cloudflare berupa hex atau UUID; tolak isian lain supaya path API tidak bisa dibelokkan. */
+function cleanId(value: string): string {
+  const id = String(value ?? '').trim()
+  if (!/^[A-Fa-f0-9-]{16,64}$/.test(id)) throw new Error('ID Cloudflare tidak valid.')
+  return id
+}
+
+/** Zona dengan akhiran terpanjang yang cocok dengan hostname. */
+function zoneFor(zones: CloudflareZone[], hostname: string): CloudflareZone | undefined {
+  return zones
+    .filter((z) => hostname === z.name || hostname.endsWith(`.${z.name}`))
+    .sort((a, b) => b.name.length - a.name.length)[0]
+}

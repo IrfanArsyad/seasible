@@ -1,0 +1,103 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { Dialog } from 'bits-ui'
+  import Icon from './Icon.svelte'
+  import { overlayClass } from './styles'
+
+  type Size = 'sm' | 'md' | 'lg' | 'xl'
+
+  interface Props {
+    open?: boolean
+    title: string
+    description?: string
+    size?: Size
+    onclose?: () => void
+    footer?: Snippet
+    children: Snippet
+  }
+
+  let {
+    open = $bindable(false),
+    title,
+    description,
+    size = 'md',
+    onclose,
+    footer,
+    children
+  }: Props = $props()
+
+  const widths: Record<Size, string> = {
+    sm: 'max-w-md',
+    md: 'max-w-lg',
+    lg: 'max-w-2xl',
+    xl: 'max-w-4xl'
+  }
+
+  let body = $state<HTMLElement | null>(null)
+
+  /** Fokus ke kolom isian teks pertama, bukan tombol tutup. */
+  function focusFirstField(event: Event): void {
+    const root = body?.parentElement
+    const field =
+      root?.querySelector<HTMLElement>('[data-autofocus]') ??
+      body?.querySelector<HTMLElement>(
+        'input:not([type=hidden]):not([type=checkbox]):not([disabled]), textarea:not([disabled])'
+      )
+    event.preventDefault()
+    // Tanpa kolom isian, fokus ke dialog itu sendiri agar tombol tutup tidak tampak terpilih.
+    ;(field ?? root)?.focus()
+  }
+</script>
+
+<Dialog.Root
+  bind:open
+  onOpenChange={(value) => {
+    if (!value) onclose?.()
+  }}
+>
+  <Dialog.Portal>
+    <Dialog.Overlay class={overlayClass} />
+    <Dialog.Content
+      onOpenAutoFocus={focusFirstField}
+      class={[
+        'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col',
+        'rounded-xl border border-border bg-card shadow-popover outline-none',
+        'state-open:animate-in state-open:fade-in-0 state-open:zoom-in-95 state-open:slide-in-from-bottom-2',
+        'state-closed:animate-out state-closed:fade-out-0 state-closed:zoom-out-95',
+        'duration-200',
+        widths[size]
+      ]}
+    >
+      <header class="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
+        <div class="min-w-0">
+          <Dialog.Title class="text-base font-semibold tracking-tight text-zinc-50">
+            {title}
+          </Dialog.Title>
+          {#if description}
+            <Dialog.Description class="mt-1 text-[13px] leading-relaxed text-zinc-400">
+              {description}
+            </Dialog.Description>
+          {/if}
+        </div>
+        <Dialog.Close
+          class="-mt-1 -mr-2 rounded-md p-1.5 text-zinc-500 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
+          aria-label="Tutup"
+        >
+          <Icon name="x" />
+        </Dialog.Close>
+      </header>
+
+      <div bind:this={body} class="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
+        {@render children()}
+      </div>
+
+      {#if footer}
+        <footer
+          class="flex flex-wrap justify-end gap-2 rounded-b-xl border-t border-border bg-white/[0.015] px-6 py-3.5"
+        >
+          {@render footer()}
+        </footer>
+      {/if}
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>

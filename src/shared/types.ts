@@ -1,0 +1,929 @@
+/**
+ * Model domain yang dipakai bersama oleh main process, preload, dan renderer.
+ * File ini tidak boleh mengimpor apa pun dari Electron atau Node.
+ */
+
+export type Vars = Record<string, string>
+
+/**
+ * Cara Ansible menjadi root di host. sudo: password user SSH (atau tanpa password bila
+ * sudo-nya NOPASSWD). su: password akun root, untuk user yang tidak punya hak sudo.
+ */
+export type BecomeMethod = 'sudo' | 'su'
+
+export interface Host {
+  id: string
+  /** Alias host di inventory Ansible, misalnya `web-01`. */
+  name: string
+  /** IP atau hostname yang dipakai untuk SSH (`ansible_host`). */
+  address: string
+  port: number
+  user: string
+  groupIds: string[]
+  vars: Vars
+  notes: string
+  /**
+   * Path private key di komputer ini (Windows). Kosong berarti memakai key default control node.
+   * Saat run, key diunggah sementara ke folder run di control node.
+   */
+  privateKeyPath: string
+  /**
+   * Passphrase key tersimpan terenkripsi di komputer ini. Nilainya tidak pernah dikirim ke
+   * renderer, hanya status ini.
+   */
+  hasPassphrase: boolean
+  /**
+   * Private key dilindungi passphrase tetapi passphrase-nya belum disimpan, sehingga host
+   * belum bisa dipakai. Dihitung saat daftar host dibaca, tidak disimpan.
+   */
+  keyLocked?: boolean
+  /**
+   * Password sudo tersimpan terenkripsi di komputer ini, dipakai Ansible sebagai
+   * `ansible_become_password`. Nilainya tidak pernah dikirim ke renderer.
+   */
+  hasSudoPassword: boolean
+  /** Kosong berarti `sudo`. Password untuk keduanya disimpan di tempat yang sama. */
+  becomeMethod?: BecomeMethod
+  /**
+   * Host nonaktif tidak pernah dihubungi: dilewati monitoring, tidak ikut run, dan tidak bisa
+   * dibuka di terminal sampai diaktifkan lagi. Datanya tetap tersimpan.
+   */
+  disabled?: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type HostInput = Omit<
+  Host,
+  'id' | 'createdAt' | 'updatedAt' | 'hasPassphrase' | 'keyLocked' | 'hasSudoPassword'
+> & {
+  id?: string
+  /**
+   * Passphrase private key. `undefined` atau string kosong: tidak diubah. `null`: dihapus.
+   * Passphrase lama ikut terhapus bila path key diganti tanpa passphrase baru.
+   */
+  passphrase?: string | null
+  /**
+   * Password untuk menjadi root: password sudo user, atau password root bila `becomeMethod` su.
+   * `undefined` atau string kosong: tidak diubah. `null`: dihapus.
+   */
+  sudoPassword?: string | null
+}
+
+export interface Group {
+  id: string
+  name: string
+  description: string
+  vars: Vars
+  createdAt: string
+  updatedAt: string
+}
+
+export type GroupInput = Omit<Group, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+
+export interface HostImportResult {
+  imported: number
+  skipped: { name: string; reason: string }[]
+}
+
+/* ---------- File SSH di komputer ini ---------- */
+
+export interface SshKeyFile {
+  path: string
+  name: string
+  /** Dilindungi passphrase. */
+  encrypted: boolean
+}
+
+/** Satu entri `Host` dari ~/.ssh/config yang sudah digabung dengan blok wildcard. */
+export interface SshConfigHost {
+  alias: string
+  hostName: string
+  user: string
+  port: number
+  identityFile: string
+  proxyJump: string
+}
+
+export interface PlaybookMeta {
+  name: string
+  size: number
+  updatedAt: string
+}
+
+export interface PlaybookFile {
+  name: string
+  content: string
+}
+
+/** Tempat `ansible-playbook` dijalankan. */
+/**
+ * direct: langsung dari komputer ini, Ansible dijalankan di tiap server (tanpa WSL).
+ * wsl: Ansible di WSL komputer ini. ssh: Ansible di satu control node Linux.
+ */
+export type ExecutorKind = 'direct' | 'ssh' | 'wsl'
+
+/** Tema tampilan. `system` mengikuti pengaturan Windows/macOS. */
+export type ThemePreference = 'system' | 'light' | 'dark'
+
+export type SshAuthMethod = 'key' | 'password' | 'agent'
+
+export interface SshSettings {
+  host: string
+  port: number
+  username: string
+  authMethod: SshAuthMethod
+  privateKeyPath: string
+  /** Folder kerja sementara di control node. Boleh diawali `~`. */
+  workDir: string
+}
+
+export interface WslSettings {
+  /** Kosong berarti distro default. */
+  distro: string
+}
+
+export interface AnsibleSettings {
+  hostKeyChecking: boolean
+}
+
+/**
+ * Sumber jawaban asisten AI:
+ * - `router`: API yang kompatibel OpenAI, misalnya 9router.
+ * - `claude`: Claude Code CLI yang sudah login di komputer ini (langganan Claude, tanpa API key).
+ * - `codex`: Codex CLI yang sudah login dengan akun ChatGPT.
+ */
+export type AiProvider = 'router' | 'claude' | 'codex'
+
+export interface AiSettings {
+  provider: AiProvider
+  /** Contoh: `http://localhost:20128/v1` (9router). */
+  baseUrl: string
+  /** Model untuk provider `router`. */
+  model: string
+  /** Alias model Claude Code (`opus`, `sonnet`, `haiku`). Kosong berarti default CLI. */
+  claudeModel: string
+  /** Model Codex. Kosong berarti default CLI. */
+  codexModel: string
+}
+
+export interface Settings {
+  executor: ExecutorKind
+  ssh: SshSettings
+  wsl: WslSettings
+  ansible: AnsibleSettings
+  ai: AiSettings
+}
+
+/** Settings yang dikirim ke renderer: nilai rahasia tidak pernah ikut, hanya statusnya. */
+export interface SettingsView extends Settings {
+  hasSecret: boolean
+  /** API key asisten AI tersimpan. Nilainya tidak pernah dikirim ke renderer. */
+  hasAiKey: boolean
+  /** Key control node dilindungi passphrase, tetapi passphrase-nya belum disimpan. */
+  keyLocked: boolean
+  platform: string
+}
+
+export interface SettingsInput extends Settings {
+  /**
+   * Password SSH atau passphrase key.
+   * `undefined` atau string kosong: tidak diubah. `null`: dihapus.
+   */
+  secret?: string | null
+  /**
+   * Salin passphrase yang tersimpan di host inventory ini sebagai rahasia control node.
+   * Dipakai saat salah satu host dipilih sebagai control node. Diabaikan bila `secret` diisi.
+   */
+  secretFromHostId?: string
+  /** API key asisten AI. `undefined` atau kosong: tidak diubah. `null`: dihapus. */
+  aiKey?: string | null
+}
+
+export interface ConnectionTestResult {
+  ok: boolean
+  message: string
+  ansibleVersion?: string
+}
+
+export type RunStatus = 'running' | 'success' | 'failed' | 'cancelled'
+
+export interface RunRequest {
+  playbook: string
+  /** Pola `--limit`. Kosong berarti semua host. */
+  limit: string
+  checkMode: boolean
+  verbosity: number
+  /** Nilai mentah untuk `-e`, misalnya `version=1.2 env=prod`. */
+  extraVars: string
+}
+
+export interface RunSummary {
+  id: string
+  playbook: string
+  /** Nama yang mudah dibaca, misalnya perintah yang dijalankan. Kosong berarti pakai nama playbook. */
+  label?: string
+  limit: string
+  checkMode: boolean
+  executor: ExecutorKind
+  /** `user@host:port` control node saat run dimulai. Kosong untuk executor WSL. */
+  controlNode?: string
+  verbosity?: number
+  extraVars?: string
+  /**
+   * Bisa dijalankan ulang dari halaman Runs. False bila run membawa file rahasia sementara
+   * (misalnya password database), yang tidak ikut disimpan. Kosong pada run lama.
+   */
+  rerunnable?: boolean
+  status: RunStatus
+  exitCode: number | null
+  startedAt: string
+  finishedAt: string | null
+  error?: string
+  /** Hasil per host dari output Ansible. Kosong bila run gagal sebelum Ansible berjalan. */
+  hosts?: RunHostResult[]
+  /** Info akses yang dilaporkan task (URL panel, user, password awal), per host. */
+  access?: RunAccess[]
+}
+
+/** Cara membuka sesuatu yang baru dipasang run: alamat, akun, dan catatan singkat. */
+export interface RunAccess {
+  host: string
+  title: string
+  url?: string
+  username?: string
+  password?: string
+  note?: string
+}
+
+/**
+ * Jenis kegagalan host pada run, untuk menampilkan petunjuk perbaikan.
+ * unreachable: control node tidak bisa SSH ke host. hostKey: fingerprint SSH host ditolak.
+ * auth: login ditolak. sudo: sudo butuh password atau password salah.
+ * python: Python tidak ada di host. failed: task gagal karena hal lain.
+ */
+export type RunProblem = 'unreachable' | 'hostKey' | 'auth' | 'sudo' | 'python' | 'failed'
+
+export interface RunHostResult {
+  host: string
+  ok: number
+  changed: number
+  failed: number
+  unreachable: number
+  skipped: number
+  /** Kegagalan pertama host ini, bila ada. */
+  problem?: { kind: RunProblem; message: string }
+}
+
+export interface RunOutputEvent {
+  runId: string
+  chunk: string
+}
+
+/* ---------- Asisten AI ---------- */
+
+export interface AiToolCall {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
+}
+
+export type AiImageType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
+
+/** Gambar lampiran pesan pengguna, misalnya screenshot error. */
+export interface AiImage {
+  mediaType: AiImageType
+  /** Isi file dalam base64, tanpa awalan `data:`. */
+  data: string
+}
+
+/** Pesan percakapan dalam format chat completions OpenAI. */
+export interface AiMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool'
+  content: string | null
+  /** Hanya untuk pesan pengguna. */
+  images?: AiImage[]
+  tool_calls?: AiToolCall[]
+  tool_call_id?: string
+}
+
+export type AiToolStatus = 'running' | 'done' | 'error' | 'denied'
+
+/**
+ * Cara asisten meminta izin. manual: setiap perintah ke server menunggu persetujuan.
+ * auto: perintah yang tidak berisiko langsung dijalankan; yang berisiko tetap ditanyakan.
+ */
+export type AiApprovalMode = 'manual' | 'auto'
+
+/** Pemakaian token satu panggilan model. */
+export interface AiUsage {
+  provider: AiProvider
+  model?: string
+  /** Seluruh token input (ukuran konteks yang dikirim), termasuk yang dibaca dari cache. */
+  inputTokens: number
+  outputTokens: number
+  /** Bagian input yang dibaca dari cache prompt. */
+  cachedTokens?: number
+  /** Perkiraan biaya setara API yang dilaporkan Claude Code. Langganan tidak ditagih per token. */
+  costUsd?: number
+  /** Ukuran jendela konteks model, bila diketahui. */
+  contextWindow?: number
+}
+
+/** Event dari main process selama satu giliran asisten. */
+export type AiEvent =
+  | { chatId: string; type: 'delta'; text: string }
+  | {
+      chatId: string
+      type: 'tool'
+      callId: string
+      name: string
+      /** Ringkasan aksi untuk ditampilkan, misalnya perintah yang dijalankan. */
+      summary: string
+      status: AiToolStatus
+      /** Id run bila aksi menjalankan perintah, supaya bisa dibuka di Runs. */
+      runId?: string
+      /** Id workflow bila aksi membuat atau mengubah workflow, supaya bisa dibuka di canvas. */
+      workflowId?: string
+    }
+  | {
+      chatId: string
+      type: 'approval'
+      approvalId: string
+      /** Judul kartu izin, misalnya "AI ingin menjalankan workflow di". */
+      title: string
+      command: string
+      target: string
+      asRoot: boolean
+      reason: string
+      /** True bila disetujui otomatis oleh mode Otomatis; kartu hanya informasi. */
+      auto?: boolean
+    }
+  | { chatId: string; type: 'usage'; usage: AiUsage }
+
+export interface AiTestResult {
+  ok: boolean
+  message: string
+  models: string[]
+  /** Perintah yang perlu dijalankan pengguna di terminal untuk memperbaiki masalah. */
+  fix?: string
+}
+
+/* ---------- Terminal SSH dan tunnel ---------- */
+
+export interface TerminalSize {
+  cols: number
+  rows: number
+}
+
+export interface TerminalSession {
+  id: string
+  hostId: string
+  hostName: string
+  /** `user@alamat` untuk ditampilkan. */
+  target: string
+  openedAt: string
+}
+
+export interface TerminalDataEvent {
+  id: string
+  data: string
+}
+
+export interface TerminalExitEvent {
+  id: string
+  message: string
+}
+
+/** Port di server yang diteruskan ke port lokal komputer ini lewat SSH. */
+export interface TunnelInfo {
+  id: string
+  hostId: string
+  hostName: string
+  remotePort: number
+  localPort: number
+  /** `http://127.0.0.1:<localPort>` */
+  url: string
+}
+
+/* ---------- Provisioning: katalog paket yang tinggal dicentang ---------- */
+
+export type RecipeCategory =
+  | 'system'
+  | 'webserver'
+  | 'runtime'
+  | 'database'
+  | 'tools'
+  | 'security'
+  /** VPN dan jaringan, misalnya WireGuard. */
+  | 'network'
+  /** Langkah umum (command, service, file) yang dipakai di canvas Workflow. */
+  | 'actions'
+
+export type RecipeOptionValue = string | boolean
+
+export interface RecipeOption {
+  key: string
+  label: string
+  type: 'text' | 'textarea' | 'select' | 'boolean'
+  default: RecipeOptionValue
+  choices?: { value: string; label: string }[]
+  placeholder?: string
+  hint?: string
+  /** Regex (string) untuk memvalidasi isian teks. */
+  pattern?: string
+  /** Pesan bila `pattern` tidak cocok. */
+  patternMessage?: string
+}
+
+/** Info resep yang dikirim ke renderer. Task Ansible-nya tetap di main process. */
+export interface RecipeMeta {
+  id: string
+  label: string
+  description: string
+  category: RecipeCategory
+  options: RecipeOption[]
+}
+
+export interface RecipeSelection {
+  recipeId: string
+  options: Record<string, RecipeOptionValue>
+}
+
+/** Perintah bash bebas yang dijalankan di host target lewat Ansible. */
+export interface CommandRequest {
+  command: string
+  /** Pola `--limit`. Kosong berarti semua host. */
+  limit: string
+  /** Jalankan sebagai root lewat sudo (`become`). */
+  become: boolean
+}
+
+export interface ProvisionRequest {
+  selections: RecipeSelection[]
+  limit: string
+  checkMode: boolean
+}
+
+/* ---------- Workflow: canvas node seperti n8n ---------- */
+
+/** `target`: node Server (awal sebuah play). `recipe`: langkah dari katalog. */
+export type WorkflowNodeKind = 'target' | 'recipe'
+
+export interface WorkflowNodeData {
+  kind: WorkflowNodeKind
+  label: string
+  /** Hanya untuk node recipe. */
+  recipeId?: string
+  options?: Record<string, RecipeOptionValue>
+  /** Hanya untuk node target: pola host. Kosong berarti semua host. */
+  limit?: string
+}
+
+export interface WorkflowNode {
+  id: string
+  position: { x: number; y: number }
+  data: WorkflowNodeData
+}
+
+export interface WorkflowEdge {
+  id: string
+  source: string
+  target: string
+}
+
+export interface WorkflowGraph {
+  nodes: WorkflowNode[]
+  edges: WorkflowEdge[]
+}
+
+export interface Workflow extends WorkflowGraph {
+  id: string
+  name: string
+  description: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type WorkflowInput = Omit<Workflow, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+
+export interface WorkflowSummary {
+  id: string
+  name: string
+  description: string
+  nodeCount: number
+  updatedAt: string
+}
+
+export interface WorkflowRunRequest {
+  /** Boleh belum disimpan: yang dijalankan adalah isi canvas saat ini. */
+  workflow: WorkflowInput
+  checkMode: boolean
+}
+
+/* ---------- Database: user dan database di server ---------- */
+
+export type DbEngine = 'postgresql' | 'mysql'
+
+/** `all` = semua hak pada database; `readonly` = hanya membaca (SELECT). */
+export type DbPrivilege = 'all' | 'readonly'
+
+export interface DbUser {
+  name: string
+  /** Hanya MySQL/MariaDB: host asal koneksi, misalnya `localhost` atau `%`. */
+  host?: string
+  /** Hanya PostgreSQL. */
+  superuser?: boolean
+  canLogin?: boolean
+  createDb?: boolean
+  /** Punya password tersimpan. False berarti hanya bisa login lewat socket/sudo (peer). */
+  hasPassword?: boolean
+  /** Hanya MySQL/MariaDB: plugin login, misalnya `unix_socket` atau `mysql_native_password`. */
+  plugin?: string
+}
+
+export interface DbDatabase {
+  name: string
+  /** Hanya PostgreSQL. */
+  owner?: string
+}
+
+/** Status firewall untuk port database. `none`: UFW tidak terpasang. */
+export type DbFirewall = 'inactive' | 'open' | 'closed' | 'none'
+
+/** Cara database bisa dihubungi: port, alamat yang didengarkan, dan firewall. */
+export interface DbConnection {
+  port: number
+  /** Alamat yang benar-benar didengarkan saat ini (dari `ss`). Kosong bila service mati. */
+  listen: string[]
+  /** Semua alamat listen hanya loopback: tidak bisa diakses dari luar server. */
+  localOnly: boolean
+  firewall: DbFirewall
+  version?: string
+  /** PostgreSQL: aturan login dari pg_hba, satu baris per aturan. */
+  rules?: string[]
+}
+
+export interface DbEngineState {
+  installed: boolean
+  users: DbUser[]
+  databases: DbDatabase[]
+  connection?: DbConnection
+  /** Pesan bila engine terpasang tetapi gagal dibaca. */
+  error?: string
+}
+
+export interface DbHostState {
+  host: string
+  reachable: boolean
+  error?: string
+  postgresql: DbEngineState
+  mysql: DbEngineState
+}
+
+export interface DbInspectResult {
+  run: RunSummary
+  hosts: DbHostState[]
+}
+
+export type DbOperation =
+  | {
+      kind: 'createUser'
+      name: string
+      password: string
+      /** MySQL: host asal koneksi. Bawaan `localhost`. */
+      host?: string
+      /** PostgreSQL. */
+      superuser?: boolean
+      /** PostgreSQL. */
+      createDb?: boolean
+      /** Opsional: buat database ini sekaligus dengan user sebagai pemilik/pemegang hak penuh. */
+      database?: string
+    }
+  | { kind: 'createDatabase'; name: string; /** PostgreSQL. */ owner?: string }
+  | { kind: 'grant'; user: string; host?: string; database: string; privilege: DbPrivilege }
+  | { kind: 'setPassword'; user: string; host?: string; password: string }
+  | { kind: 'dropUser'; user: string; host?: string }
+  | { kind: 'dropDatabase'; name: string }
+  | {
+      kind: 'configure'
+      port: number
+      access: DbAccess
+      /** IP atau CIDR yang boleh konek saat akses jaringan; `any` = semua alamat. */
+      allowFrom: string
+      /** Port sebelum diubah, supaya aturan firewall lama ikut ditutup. */
+      previousPort?: number
+    }
+
+/** `local`: hanya dari server itu sendiri (aman). `network`: bisa dihubungi dari luar. */
+export type DbAccess = 'local' | 'network'
+
+export interface DbOperationRequest {
+  engine: DbEngine
+  /** Host, group, atau pola Ansible. Kosong = semua host. */
+  limit: string
+  operation: DbOperation
+}
+
+/* ---------- Monitoring ---------- */
+
+export type HostStatus = 'online' | 'offline' | 'error'
+
+/**
+ * Jenis masalah koneksi yang punya langkah perbaikan di UI.
+ * passphrase: key terkunci atau passphrase salah. auth: login ditolak.
+ * hostKey: fingerprint server berubah. network: host tidak terjangkau.
+ */
+export type HostIssue = 'passphrase' | 'auth' | 'hostKey' | 'network'
+
+/**
+ * Cara user SSH menjadi root, dicek sekali per koneksi monitoring.
+ * root: sudah root. nopasswd: sudo tanpa password. password: sudo meminta password.
+ * none: sudo tidak terpasang.
+ */
+export type SudoAccess = 'root' | 'nopasswd' | 'password' | 'none'
+
+export interface DiskUsage {
+  mount: string
+  device: string
+  totalKb: number
+  usedKb: number
+}
+
+export interface ProcessInfo {
+  pid: number
+  user: string
+  cpu: number
+  memory: number
+  command: string
+}
+
+/** Aksi untuk satu unit systemd dari detail server. */
+export type ServiceAction = 'logs' | 'restart' | 'reset' | 'start' | 'stop' | 'disable' | 'diagnose'
+
+/** Satu langkah perbaikan: aksi service yang dijalankan berurutan. */
+export interface ServiceFixStep {
+  unit: string
+  action: 'reset' | 'start' | 'restart' | 'disable'
+}
+
+/** Hasil diagnosa otomatis service yang gagal. */
+export interface ServiceDiagnosis {
+  unit: string
+  /** Penyebab dalam bahasa sehari-hari. */
+  cause: string
+  /** Tidak memengaruhi aplikasi; aman diabaikan. */
+  harmless?: boolean
+  /** Sekarang sudah berjalan lagi; status gagal berasal dari percobaan lama. */
+  active?: boolean
+  /** Baris log atau hasil cek konfigurasi yang menjelaskan penyebabnya. */
+  evidence: string[]
+  /** Perbaikan satu klik, bila ada yang aman dilakukan otomatis. */
+  fix?: { label: string; description: string; steps: ServiceFixStep[] }
+}
+
+/** Bagian detail server yang diambil sesuai kebutuhan (tidak ikut polling). */
+export type InspectSection =
+  'processes' | 'services' | 'network' | 'storage' | 'logs' | 'security' | 'docker'
+
+export interface InspectProcess {
+  pid: number
+  user: string
+  /** Persen CPU saat ini (dari top), bisa lebih dari 100 pada multi-core. */
+  cpu: number
+  memory: number
+  /** Memori resident dalam KB. */
+  rssKb: number
+  state: string
+  /** Lama berjalan, format ps (misalnya `2-03:04:05`). */
+  elapsed: string
+  command: string
+}
+
+export interface InspectService {
+  unit: string
+  description: string
+  /** `active`, `inactive`, `failed`, dan seterusnya. */
+  active: string
+  sub: string
+  /** `enabled`, `disabled`, `static`, `masked`, atau kosong bila tidak diketahui. */
+  enabled: string
+}
+
+export interface InspectPort {
+  proto: string
+  address: string
+  port: number
+  process: string
+  pid: number | null
+  /** Hanya bisa diakses dari server itu sendiri (127.0.0.1 / ::1). */
+  local: boolean
+}
+
+export interface InspectInterface {
+  name: string
+  state: string
+  addresses: string[]
+  rxBytes: number
+  txBytes: number
+}
+
+export interface InspectFilesystem {
+  device: string
+  type: string
+  mount: string
+  sizeKb: number
+  usedKb: number
+  inodePercent: number | null
+}
+
+export interface InspectLogin {
+  user: string
+  from: string
+  when: string
+}
+
+export interface InspectContainer {
+  id: string
+  name: string
+  image: string
+  state: string
+  status: string
+  ports: string
+  cpu: string
+  memory: string
+}
+
+export interface HostInspect {
+  section: InspectSection
+  collectedAt: string
+  /** Data diambil dengan akses root (beberapa info hanya lengkap dengan root). */
+  root: boolean
+  processes?: InspectProcess[]
+  services?: InspectService[]
+  ports?: InspectPort[]
+  interfaces?: InspectInterface[]
+  gateway?: string
+  dns?: string[]
+  connections?: number
+  filesystems?: InspectFilesystem[]
+  blockDevices?: string
+  errors?: string
+  kernel?: string
+  authFailures?: string[]
+  updates?: string[]
+  securityUpdates?: number
+  rebootRequired?: boolean
+  rebootPackages?: string[]
+  firewall?: string
+  fail2ban?: string
+  sshd?: Record<string, string>
+  logins?: InspectLogin[]
+  shellUsers?: string[]
+  sudoers?: string[]
+  docker?: { installed: boolean; accessible: boolean; containers: InspectContainer[] }
+}
+
+export interface DirUsage {
+  path: string
+  sizeKb: number
+}
+
+export type ContainerAction = 'logs' | 'restart' | 'stop' | 'start'
+
+export interface ServiceActionResult {
+  ok: boolean
+  /** Ringkasan untuk toast. */
+  message: string
+  /** Output perintah (log atau status), sudah dipotong. */
+  output: string
+  /** Hanya untuk aksi `diagnose`. */
+  diagnosis?: ServiceDiagnosis
+}
+
+/** Kondisi satu host pada satu waktu. Field kosong berarti data itu tidak tersedia di host. */
+export interface HostMetrics {
+  hostId: string
+  status: HostStatus
+  /** Alasan bila status bukan `online`. */
+  error?: string
+  /** Jenis masalah, bila dikenali. */
+  issue?: HostIssue
+  collectedAt: string
+  /** Lama pengambilan data, termasuk membuka koneksi bila perlu. */
+  durationMs: number
+  hostname?: string
+  os?: string
+  kernel?: string
+  uptimeSeconds?: number
+  cores?: number
+  /** Persen 0 sampai 100. Null pada pengambilan pertama bila belum ada pembanding. */
+  cpuPercent?: number | null
+  load?: [number, number, number]
+  memory?: { totalKb: number; availableKb: number; swapTotalKb: number; swapFreeKb: number }
+  disks?: DiskUsage[]
+  /** Byte per detik, dijumlah dari semua interface selain loopback. */
+  network?: { rxRate: number | null; txRate: number | null }
+  processes?: ProcessInfo[]
+  failedServices?: string[]
+  sudo?: SudoAccess
+}
+
+/** Hasil memasang Ansible di control node. */
+export interface InstallAnsibleResult {
+  ok: boolean
+  message: string
+  /** Bagian akhir output perintah, untuk diagnosa. */
+  output: string
+}
+
+/* ---------- Cloudflare ---------- */
+
+export interface CloudflareAccount {
+  id: string
+  name: string
+}
+
+/** Status koneksi ke API Cloudflare. Token tidak pernah dikirim ke renderer. */
+export interface CloudflareStatus {
+  connected: boolean
+  account: CloudflareAccount | null
+  /** Semua akun yang bisa diakses token, untuk dipilih bila lebih dari satu. */
+  accounts: CloudflareAccount[]
+}
+
+export interface CloudflareZone {
+  id: string
+  name: string
+  status: string
+}
+
+export interface CloudflareConnector {
+  colo: string
+  originIp: string
+  version: string
+  openedAt: string
+}
+
+export interface CloudflareTunnel {
+  id: string
+  name: string
+  /** `healthy`, `degraded`, `down`, atau `inactive` (belum pernah tersambung). */
+  status: string
+  createdAt: string
+  connectors: CloudflareConnector[]
+}
+
+/** Satu rute public hostname: domain di internet diteruskan ke layanan di server. */
+export interface CloudflareRoute {
+  hostname: string
+  /** Contoh: `http://localhost:3000`. */
+  service: string
+  /** Lewati verifikasi sertifikat layanan HTTPS lokal (self-signed). */
+  noTlsVerify: boolean
+}
+
+export interface CloudflareRouteInput {
+  tunnelId: string
+  zoneId: string
+  /** Kosong berarti domain utama zona. */
+  subdomain: string
+  service: string
+  noTlsVerify: boolean
+  /** Timpa record DNS yang sudah ada untuk hostname ini. */
+  overwriteDns: boolean
+}
+
+export interface CloudflareRouteResult {
+  routes: CloudflareRoute[]
+  /**
+   * Hostname sudah punya record DNS lain (misalnya A ke IP server). Tidak ada yang diubah;
+   * kirim ulang dengan `overwriteDns` bila pengguna setuju menimpanya.
+   */
+  dnsConflict?: { type: string; content: string }
+}
+
+export interface CloudflareInstallRequest {
+  tunnelId: string
+  /** Pola host (nama host atau group). */
+  limit: string
+}
+
+/* ---------- Update aplikasi ---------- */
+
+export type UpdateState =
+  'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'latest' | 'error' | 'unsupported'
+
+export interface UpdateStatus {
+  state: UpdateState
+  /** Versi yang sedang dipakai. */
+  current: string
+  /** Versi baru, bila ada. */
+  version?: string
+  /** Persen unduhan, 0–100. */
+  percent?: number
+  error?: string
+  /** Versi portable tidak bisa memasang sendiri: unduh manual dari halaman rilis. */
+  manual?: boolean
+  releaseUrl: string
+}

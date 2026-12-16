@@ -1,0 +1,380 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Varian kelas aktif saat elemen bits-ui terbuka/tertutup. */
+@custom-variant state-open (&[data-state='open']);
+@custom-variant state-closed (&[data-state='closed']);
+
+@theme {
+  --font-sans: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'Cascadia Code', Consolas, monospace;
+
+  /*
+   * Palet dari logo Seasible: mint #00DEB7 (aksen) dan navy #01193A (dasar).
+   * - Netral diberi rona navy (hue ~220) supaya menyatu dengan logo, bukan abu-abu murni.
+   * - Mint hanya untuk aksi utama, status aktif, dan fokus; selebihnya netral dan tenang.
+   * - Teks di atas mint selalu navy: kontrasnya 10:1, sedangkan putih di atas mint hanya 1,7:1.
+   * Nilai di bawah untuk tema gelap; tema terang menimpanya di :root[data-theme='light'].
+   */
+  --color-primary-50: #e6fff9;
+  --color-primary-100: #c0fbee;
+  --color-primary-200: #8af5df;
+  --color-primary-300: #4eeccd;
+  --color-primary-400: #1de3bf;
+  --color-primary-500: #00deb7;
+  --color-primary-600: #00b896;
+  --color-primary-700: #00927a;
+  --color-primary-800: #067362;
+  --color-primary-900: #0a5e51;
+  --color-primary-950: #013a33;
+  --color-on-primary: #01193a;
+  --color-navy: #01193a;
+  /* Putih tetap putih di kedua tema (teks di atas tombol merah, knob switch, dsb). */
+  --color-solid-white: #ffffff;
+
+  /* Netral bernuansa navy. Dipakai lewat kelas zinc-* di seluruh aplikasi. */
+  --color-zinc-50: #f5f7fa;
+  --color-zinc-100: #e9edf3;
+  --color-zinc-200: #d5dce6;
+  --color-zinc-300: #b3bfce;
+  --color-zinc-400: #8b99ad;
+  --color-zinc-500: #71819a;
+  --color-zinc-600: #4f5d73;
+  --color-zinc-700: #354258;
+  --color-zinc-800: #222d40;
+  --color-zinc-900: #151e2e;
+  --color-zinc-950: #0b121e;
+
+  /* Token semantik ala shadcn/ui. */
+  --color-background: #0a101c;
+  --color-sidebar: #080e18;
+  --color-card: #0e1523;
+  --color-popover: #121a2a;
+  --color-muted: #182133;
+  --color-border: rgb(181 199 222 / 0.09);
+  --color-input: rgb(181 199 222 / 0.14);
+  --color-ring: rgb(0 222 183 / 0.45);
+
+  /* Latar canvas workflow dan terminal. */
+  --color-base: #090f1a;
+
+  --shadow-popover: 0 10px 38px -10px rgb(0 0 0 / 0.6), 0 10px 20px -15px rgb(0 0 0 / 0.5);
+
+  /* Latar kolom isian, dan bayangan halus untuk kartu, kontrol, dan tombol utama. */
+  --color-field: rgb(255 255 255 / 0.025);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-card-hover: 0 4px 14px -4px rgb(0 0 0 / 0.45);
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 0.22);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(0 0 0 / 0.35);
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+
+:root {
+  color-scheme: dark;
+  --flow-pattern: #1b2536;
+  --flow-edge: #4f5d73;
+  --flow-edge-running: #8b99ad;
+  --scrollbar: rgb(139 153 173 / 0.35);
+  --scrollbar-hover: rgb(139 153 173 / 0.55);
+}
+
+/*
+ * Tema terang: latar putih kebiruan, teks navy logo. Skala zinc dibalik (50 = teks paling
+ * gelap), dan putih transparan (bg-white/5) menjadi navy transparan, jadi komponen yang sama
+ * tampil benar di kedua tema tanpa kelas dark:/light: terpisah.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-zinc-50: #01193a;
+  --color-zinc-100: #0b1f3d;
+  --color-zinc-200: #1c2b44;
+  --color-zinc-300: #344259;
+  --color-zinc-400: #4a576c;
+  --color-zinc-500: #5b687c;
+  --color-zinc-600: #8692a4;
+  --color-zinc-700: #b6bfcc;
+  --color-zinc-800: #d7dde6;
+  --color-zinc-900: #e7ebf1;
+  --color-zinc-950: #f1f4f8;
+  --color-white: #01193a;
+
+  --color-background: #f5f7fa;
+  --color-sidebar: #eef1f6;
+  --color-card: #ffffff;
+  --color-popover: #ffffff;
+  --color-muted: #eceff4;
+  --color-border: rgb(1 25 58 / 0.1);
+  --color-input: rgb(1 25 58 / 0.17);
+  --color-ring: rgb(0 168 138 / 0.5);
+  --color-base: #f0f3f7;
+
+  /* Mint terang tidak terbaca sebagai teks di latar putih; teks aksen memakai mint tua. */
+  --color-primary-100: #004d40;
+  --color-primary-200: #005a4b;
+  --color-primary-300: #00715e;
+  --color-primary-400: #00806a;
+
+  /* Warna status sebagai teks: versi lebih gelap supaya kontras di latar terang. */
+  --color-red-50: oklch(39.6% 0.141 25.723);
+  --color-red-100: oklch(44.4% 0.177 26.899);
+  --color-red-200: oklch(44.4% 0.177 26.899);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-400: oklch(57.7% 0.245 27.325);
+  --color-orange-50: oklch(40.8% 0.123 38.172);
+  --color-orange-100: oklch(47% 0.157 37.304);
+  --color-orange-200: oklch(47% 0.157 37.304);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-orange-400: oklch(55.3% 0.195 38.402);
+  --color-amber-50: oklch(41.4% 0.112 45.904);
+  --color-amber-100: oklch(47.3% 0.137 46.201);
+  --color-amber-200: oklch(47.3% 0.137 46.201);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-400: oklch(55.5% 0.163 48.998);
+  --color-yellow-50: oklch(42.1% 0.095 57.708);
+  --color-yellow-100: oklch(47.6% 0.114 61.907);
+  --color-yellow-200: oklch(47.6% 0.114 61.907);
+  --color-yellow-300: oklch(55.4% 0.135 66.442);
+  --color-yellow-400: oklch(55.4% 0.135 66.442);
+  --color-lime-50: oklch(40.5% 0.101 131.063);
+  --color-lime-100: oklch(45.3% 0.124 130.933);
+  --color-lime-200: oklch(45.3% 0.124 130.933);
+  --color-lime-300: oklch(53.2% 0.157 131.589);
+  --color-lime-400: oklch(53.2% 0.157 131.589);
+  --color-green-50: oklch(39.3% 0.095 152.535);
+  --color-green-100: oklch(44.8% 0.119 151.328);
+  --color-green-200: oklch(44.8% 0.119 151.328);
+  --color-green-300: oklch(52.7% 0.154 150.069);
+  --color-green-400: oklch(52.7% 0.154 150.069);
+  --color-emerald-50: oklch(37.8% 0.077 168.94);
+  --color-emerald-100: oklch(43.2% 0.095 166.913);
+  --color-emerald-200: oklch(43.2% 0.095 166.913);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-400: oklch(50.8% 0.118 165.612);
+  --color-teal-50: oklch(38.6% 0.063 188.416);
+  --color-teal-100: oklch(43.7% 0.078 188.216);
+  --color-teal-200: oklch(43.7% 0.078 188.216);
+  --color-teal-300: oklch(51.1% 0.096 186.391);
+  --color-teal-400: oklch(51.1% 0.096 186.391);
+  --color-cyan-50: oklch(39.8% 0.07 227.392);
+  --color-cyan-100: oklch(45% 0.085 224.283);
+  --color-cyan-200: oklch(45% 0.085 224.283);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-cyan-400: oklch(52% 0.105 223.128);
+  --color-sky-50: oklch(39.1% 0.09 240.876);
+  --color-sky-100: oklch(44.3% 0.11 240.79);
+  --color-sky-200: oklch(44.3% 0.11 240.79);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-400: oklch(58.8% 0.158 241.966);
+  --color-blue-50: oklch(37.9% 0.146 265.522);
+  --color-blue-100: oklch(42.4% 0.199 265.638);
+  --color-blue-200: oklch(42.4% 0.199 265.638);
+  --color-blue-300: oklch(48.8% 0.243 264.376);
+  --color-blue-400: oklch(54.6% 0.245 262.881);
+  --color-indigo-50: oklch(35.9% 0.144 278.697);
+  --color-indigo-100: oklch(39.8% 0.195 277.366);
+  --color-indigo-200: oklch(39.8% 0.195 277.366);
+  --color-indigo-300: oklch(45.7% 0.24 277.023);
+  --color-indigo-400: oklch(51.1% 0.262 276.966);
+  --color-violet-50: oklch(38% 0.189 293.745);
+  --color-violet-100: oklch(43.2% 0.232 292.759);
+  --color-violet-200: oklch(43.2% 0.232 292.759);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-400: oklch(54.1% 0.281 293.009);
+  --color-purple-50: oklch(38.1% 0.176 304.987);
+  --color-purple-100: oklch(43.8% 0.218 303.724);
+  --color-purple-200: oklch(43.8% 0.218 303.724);
+  --color-purple-300: oklch(49.6% 0.265 301.924);
+  --color-purple-400: oklch(55.8% 0.288 302.321);
+  --color-fuchsia-50: oklch(40.1% 0.17 325.612);
+  --color-fuchsia-100: oklch(45.2% 0.211 324.591);
+  --color-fuchsia-200: oklch(45.2% 0.211 324.591);
+  --color-fuchsia-300: oklch(51.8% 0.253 323.949);
+  --color-fuchsia-400: oklch(59.1% 0.293 322.896);
+  --color-rose-50: oklch(41% 0.159 10.272);
+  --color-rose-100: oklch(45.5% 0.188 13.697);
+  --color-rose-200: oklch(45.5% 0.188 13.697);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-400: oklch(58.6% 0.253 17.585);
+
+  --shadow-popover: 0 10px 38px -10px rgb(1 25 58 / 0.18), 0 10px 20px -15px rgb(1 25 58 / 0.12);
+  --color-field: #ffffff;
+  --shadow-card: 0 1px 2px rgb(1 25 58 / 0.05);
+  --shadow-card-hover: 0 6px 16px -6px rgb(1 25 58 / 0.14);
+  --shadow-control: 0 1px 2px rgb(1 25 58 / 0.06);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 2px rgb(1 25 58 / 0.16);
+  --flow-pattern: #cfd6e0;
+  --flow-edge: #9aa5b5;
+  --flow-edge-running: #5b687c;
+  --scrollbar: rgb(1 25 58 / 0.2);
+  --scrollbar-hover: rgb(1 25 58 / 0.35);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  @apply bg-background text-zinc-200 antialiased select-none;
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+input,
+textarea,
+pre {
+  @apply select-text;
+}
+
+code {
+  @apply rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[0.85em] text-zinc-200;
+}
+
+::selection {
+  background: rgb(0 222 183 / 0.3);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply rounded-full border-[3px] border-transparent bg-clip-padding;
+  background-color: var(--scrollbar);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-hover);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Canvas Workflow (Svelte Flow) ---------- */
+
+/* Kelas ganda supaya menang atas tema bawaan Svelte Flow (.svelte-flow.light/.dark). */
+.seasible-flow .svelte-flow.svelte-flow {
+  --xy-background-color: var(--color-base);
+  --xy-background-pattern-color: var(--flow-pattern);
+  --xy-edge-stroke: var(--flow-edge);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--color-primary-400);
+  --xy-connectionline-stroke: var(--color-primary-400);
+  --xy-connectionline-stroke-width: 2;
+  --xy-minimap-background-color: var(--color-card);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-base) 70%, transparent);
+  --xy-controls-button-background-color: var(--color-card);
+  --xy-controls-button-background-color-hover: var(--color-muted);
+  --xy-controls-button-color: var(--color-zinc-300);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-selection-background-color: rgb(0 222 183 / 0.06);
+  --xy-selection-border: 1px dashed var(--color-primary-400);
+  background: var(--color-base);
+}
+
+/* Node kustom memakai kartu sendiri, jadi bingkai bawaan dihilangkan. */
+.seasible-flow .svelte-flow__node {
+  border: none;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  border-radius: 0.75rem;
+  width: auto;
+}
+
+.seasible-flow .svelte-flow__controls,
+.seasible-flow .svelte-flow__minimap {
+  border-radius: 0.6rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-popover);
+}
+
+.seasible-flow .seasible-handle {
+  width: 12px;
+  height: 12px;
+  background: var(--flow-edge);
+  border: 2px solid var(--color-base);
+  transition: background 0.15s;
+}
+
+.seasible-flow .seasible-handle:hover,
+.seasible-flow .svelte-flow__handle.connectingfrom {
+  background: var(--color-primary-400);
+}
+
+/* Garis bergerak selama workflow berjalan. */
+.seasible-flow.is-running .svelte-flow__edge-path {
+  stroke: var(--flow-edge-running);
+  stroke-dasharray: 6 6;
+  animation: seasible-dash 0.6s linear infinite;
+}
+
+@keyframes seasible-dash {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* ---------- Toast (svelte-sonner) ---------- */
+
+[data-sonner-toaster] {
+  --normal-bg: var(--color-popover);
+  --normal-border: var(--color-border);
+  --normal-text: var(--color-zinc-100);
+  --border-radius: 0.6rem;
+  font-family: var(--font-sans);
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  color: var(--color-primary-400);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='success'] [data-icon] {
+  color: var(--color-emerald-400);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='error'] [data-icon] {
+  color: var(--color-red-400);
+}
+
+/* Kontrol dan minimap digeser agar tidak tertutup panel melayang. */
+.seasible-flow .svelte-flow__controls,
+.seasible-flow .svelte-flow__minimap {
+  transition:
+    left 0.2s ease,
+    right 0.2s ease;
+}
+
+.seasible-flow.palette-open .svelte-flow__controls {
+  left: 272px;
+}
+
+.seasible-flow.inspector-open .svelte-flow__minimap {
+  right: 336px;
+}

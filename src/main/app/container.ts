@@ -1,0 +1,119 @@
+import { join } from 'node:path'
+import type { Settings } from '@shared/types'
+import { ExecutorFactory } from '../ansible/executor-factory'
+import { SafeSecretStore } from '../security/secret-store'
+import { DatabaseService } from '../services/database.service'
+import { emptyInventory, InventoryService, type InventoryData } from '../services/inventory.service'
+import { PlaybookService } from '../services/playbook.service'
+import { CommandService } from '../services/command.service'
+import { ProvisioningService } from '../services/provisioning.service'
+import { emptyRuns, RunService, type RunData } from '../services/run.service'
+import { MonitoringService } from '../services/monitoring.service'
+import { SettingsService } from '../services/settings.service'
+import { SshService } from '../services/ssh.service'
+import { TerminalService } from '../services/terminal.service'
+import { AiService } from '../services/ai.service'
+import {
+  CloudflareService,
+  emptyCloudflare,
+  type CloudflareData
+} from '../services/cloudflare.service'
+import { HostConnector } from '../ssh/host-connector'
+import { emptyWorkflows, WorkflowService, type WorkflowData } from '../services/workflow.service'
+import { emptyKnownHosts, HostKeyVerifier, type KnownHostsData } from '../ssh/known-hosts'
+import { JsonStore } from '../storage/json-store'
+import { windowEventBus } from './event-bus'
+import { resolveAppPaths } from './paths'
+
+export interface Container {
+  inventory: InventoryService
+  playbooks: PlaybookService
+  runs: RunService
+  provisioning: ProvisioningService
+  commands: CommandService
+  settings: SettingsService
+  ssh: SshService
+  workflows: WorkflowService
+  database: DatabaseService
+  monitoring: MonitoringService
+  terminal: TerminalService
+  ai: AiService
+  cloudflare: CloudflareService
+  executors: ExecutorFactory
+}
+
+/** Satu-satunya tempat semua dependency dirakit. */
+export async function createContainer(): Promise<Container> {
+  const paths = resolveAppPaths()
+
+  // Satu instance untuk satu file, supaya tulisan dari beberapa service tidak saling menimpa.
+  const secrets = new SafeSecretStore(join(paths.data, 'secrets.json'))
+  const inventory = new InventoryService(
+    new JsonStore<InventoryData>(join(paths.data, 'inventory.json'), emptyInventory),
+    secrets
+  )
+  const settings = new SettingsService(
+    new JsonStore<Partial<Settings>>(join(paths.data, 'settings.json'), () => ({})),
+    secrets,
+    (hostId) => inventory.passphraseFor(hostId)
+  )
+  const verifier = new HostKeyVerifier(
+    new JsonStore<KnownHostsData>(join(paths.data, 'known-hosts.json'), emptyKnownHosts)
+  )
+  const connector = new HostConnector(inventory, settings, verifier)
+  const playbooks = new PlaybookService(paths.playbooks)
+  const executors = new ExecutorFactory(settings, verifier, { connector, inventory })
+  const runs = new RunService({
+    knownHosts: verifier,
+    store: new JsonStore<RunData>(join(paths.data, 'runs.json'), emptyRuns),
+    logsDir: paths.runLogs,
+    inventory,
+    playbooks,
+    settings,
+    executors,
+    events: windowEventBus
+  })
+
+  const provisioning = new ProvisioningService(runs, playbooks)
+  const workflows = new WorkflowService(
+    new JsonStore<WorkflowData>(join(paths.data, 'workflows.json'), emptyWorkflows),
+    runs
+  )
+
+  const commands = new CommandService(runs)
+  const monitoring = new MonitoringService({ connector, verifier, inventory })
+
+  await playbooks.ensureWorkspace()
+  await runs.recoverInterrupted()
+
+  return {
+    inventory,
+    playbooks,
+    runs,
+    provisioning,
+    commands,
+    settings,
+    ssh: new SshService(),
+    workflows,
+    database: new DatabaseService(runs),
+    monitoring,
+    terminal: new TerminalService({ connector, inventory, events: windowEventBus }),
+    ai: new AiService({
+      workflows,
+      settings,
+      inventory,
+      monitoring,
+      runs,
+      commands,
+      events: windowEventBus
+    }),
+    cloudflare: new CloudflareService(
+      new JsonStore<CloudflareData>(join(paths.data, 'cloudflare.json'), emptyCloudflare),
+      secrets,
+      runs,
+      fetch,
+      process.env.SEASIBLE_CLOUDFLARE_API || undefined
+    ),
+    executors
+  }
+}

@@ -1,0 +1,240 @@
+<script lang="ts">
+  import type { Host, HostMetrics } from '@shared/types'
+  import {
+    diskPercent,
+    memoryPercent,
+    sudoLabel,
+    type HostHistory
+  } from '../../../../stores/monitoring.svelte'
+  import { formatKb, formatRate, formatUptime } from '../../../../utils/format'
+  import { Button, Icon, Meter, SectionLabel, type IconName } from '../../../ui'
+  import FailedServices from './FailedServices.svelte'
+  import MetricTile from './MetricTile.svelte'
+  import type { DetailTab } from './tabs'
+
+  interface Props {
+    host: Host
+    metrics: HostMetrics
+    history: HostHistory | undefined
+    onnavigate: (tab: DetailTab) => void
+  }
+
+  let { host, metrics, history, onnavigate }: Props = $props()
+
+  const ram = $derived(memoryPercent(metrics))
+  const failed = $derived(metrics.failedServices ?? [])
+  const root = $derived(metrics.disks?.find((d) => d.mount === '/') ?? metrics.disks?.[0])
+  const swapUsed = $derived(
+    metrics.memory ? metrics.memory.swapTotalKb - metrics.memory.swapFreeKb : 0
+  )
+  const loadPercent = $derived(
+    metrics.load && metrics.cores ? (metrics.load[0] / metrics.cores) * 100 : null
+  )
+
+  interface Notice {
+    icon: IconName
+    tone: 'danger' | 'warning'
+    text: string
+    action?: { label: string; tab: DetailTab }
+  }
+
+  const notices = $derived.by(() => {
+    const list: Notice[] = []
+    for (const disk of metrics.disks ?? []) {
+      const p = diskPercent(disk)
+      if (p >= 85) {
+        list.push({
+          icon: 'drive',
+          tone: p >= 95 ? 'danger' : 'warning',
+          text: `Disk ${disk.mount} terisi ${Math.round(p)}% (sisa ${formatKb(disk.totalKb - disk.usedKb)})`,
+          action: { label: 'Cari yang besar', tab: 'storage' }
+        })
+      }
+    }
+    if ((ram ?? 0) >= 90) {
+      list.push({
+        icon: 'database',
+        tone: 'warning',
+        text: `RAM terpakai ${Math.round(ram ?? 0)}%`,
+        action: { label: 'Lihat proses', tab: 'processes' }
+      })
+    }
+    if ((loadPercent ?? 0) >= 100) {
+      list.push({
+        icon: 'activity',
+        tone: 'warning',
+        text: `Load ${metrics.load?.[0].toFixed(2)} melebihi jumlah core (${metrics.cores})`,
+        action: { label: 'Lihat proses', tab: 'processes' }
+      })
+    }
+    if (metrics.memory?.swapTotalKb && swapUsed / metrics.memory.swapTotalKb >= 0.5) {
+      list.push({
+        icon: 'layers',
+        tone: 'warning',
+        text: `Swap terpakai ${formatKb(swapUsed)}, server kekurangan RAM`
+      })
+    }
+    return list
+  })
+
+  const info = $derived([
+    ['Hostname', metrics.hostname ?? '–'],
+    ['Sistem', metrics.os ?? '–'],
+    ['Kernel', metrics.kernel ?? '–'],
+    ['Uptime', formatUptime(metrics.uptimeSeconds)],
+    ['CPU', metrics.cores ? `${metrics.cores} core` : '–'],
+    ['Akses root', sudoLabel(host, metrics)],
+    ['Login', `${host.user || 'root'}@${host.address}:${host.port}`],
+    ['Respons', `${metrics.durationMs} ms`]
+  ])
+</script>
+
+<div class="flex flex-col gap-5">
+  <section class="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+    <MetricTile
+      label="CPU"
+      icon="zap"
+      tint="text-sky-400"
+      value={metrics.cpuPercent == null ? '–' : `${Math.round(metrics.cpuPercent)}%`}
+      detail={metrics.cores ? `${metrics.cores} core` : undefined}
+      percent={metrics.cpuPercent}
+      points={history?.cpu ?? []}
+    />
+    <MetricTile
+      label="RAM"
+      icon="database"
+      tint="text-violet-400"
+      value={ram == null ? '–' : `${Math.round(ram)}%`}
+      detail={metrics.memory
+        ? `${formatKb(metrics.memory.totalKb - metrics.memory.availableKb)} / ${formatKb(metrics.memory.totalKb)}`
+        : undefined}
+      percent={ram}
+      points={history?.memory ?? []}
+    />
+    <MetricTile
+      label={`Disk ${root?.mount ?? ''}`}
+      icon="drive"
+      tint="text-amber-400"
+      value={root ? `${Math.round(diskPercent(root))}%` : '–'}
+      detail={root ? `${formatKb(root.usedKb)} / ${formatKb(root.totalKb)}` : undefined}
+      percent={root ? diskPercent(root) : null}
+    />
+    <MetricTile
+      label="Load"
+      icon="activity"
+      tint="text-emerald-400"
+      value={metrics.load ? metrics.load[0].toFixed(2) : '–'}
+      detail={metrics.load
+        ? `5m ${metrics.load[1].toFixed(2)} · 15m ${metrics.load[2].toFixed(2)}`
+        : undefined}
+      percent={loadPercent}
+    />
+    <MetricTile
+      label="Jaringan"
+      icon="network"
+      tint="text-cyan-400"
+      value={`↓ ${formatRate(metrics.network?.rxRate)}`}
+      detail={`↑ ${formatRate(metrics.network?.txRate)}`}
+    />
+    <MetricTile
+      label="Swap"
+      icon="layers"
+      tint="text-pink-400"
+      value={metrics.memory?.swapTotalKb ? formatKb(swapUsed) : 'Tidak ada'}
+      detail={metrics.memory?.swapTotalKb
+        ? `dari ${formatKb(metrics.memory.swapTotalKb)}`
+        : undefined}
+      percent={metrics.memory?.swapTotalKb ? (swapUsed / metrics.memory.swapTotalKb) * 100 : null}
+    />
+  </section>
+
+  <section class="flex flex-col gap-2">
+    <SectionLabel>Perlu diperhatikan</SectionLabel>
+    {#if failed.length}
+      <FailedServices {host} units={failed} {onnavigate} />
+    {/if}
+    {#each notices as notice (notice.text)}
+      <div
+        class={[
+          'flex items-center gap-2.5 rounded-lg border py-1.5 pr-1.5 pl-3 text-[13px]',
+          notice.tone === 'danger'
+            ? 'border-red-500/25 bg-red-500/[0.05] text-red-200'
+            : 'border-amber-500/25 bg-amber-500/[0.05] text-amber-200'
+        ]}
+      >
+        <Icon
+          name={notice.icon}
+          size={13}
+          class={notice.tone === 'danger' ? 'text-red-400' : 'text-amber-400'}
+        />
+        <span class="min-w-0 flex-1 truncate">{notice.text}</span>
+        {#if notice.action}
+          {@const action = notice.action}
+          <Button size="sm" variant="ghost" onclick={() => onnavigate(action.tab)}>
+            {action.label}
+          </Button>
+        {/if}
+      </div>
+    {:else}
+      {#if !failed.length}
+        <p class="flex h-8 items-center gap-1.5 text-[13px] text-emerald-400">
+          <Icon name="check" size={13} /> Semua normal. Tidak ada service gagal atau disk yang hampir
+          penuh.
+        </p>
+      {/if}
+    {/each}
+  </section>
+
+  <div class="grid gap-5 lg:grid-cols-2">
+    <section class="flex flex-col gap-2">
+      <SectionLabel>Sistem</SectionLabel>
+      <dl
+        class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 rounded-lg border border-border p-3 text-[13px]"
+      >
+        {#each info as [label, value] (label)}
+          <dt class="text-zinc-500">{label}</dt>
+          <dd class="truncate text-zinc-200 tabular-nums" title={value}>{value}</dd>
+        {/each}
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <SectionLabel>Disk</SectionLabel>
+        <Button size="sm" variant="ghost" onclick={() => onnavigate('storage')}>Detail</Button>
+      </div>
+      <div class="flex flex-col gap-3 rounded-lg border border-border p-3">
+        {#each metrics.disks ?? [] as disk (disk.device + disk.mount)}
+          <Meter
+            label={disk.mount}
+            percent={diskPercent(disk)}
+            detail={`${formatKb(disk.usedKb)} / ${formatKb(disk.totalKb)}`}
+          />
+        {:else}
+          <p class="text-xs text-zinc-500">Tidak ada data disk.</p>
+        {/each}
+      </div>
+    </section>
+  </div>
+
+  {#if metrics.processes?.length}
+    <section class="flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <SectionLabel>Proses teratas</SectionLabel>
+        <Button size="sm" variant="ghost" onclick={() => onnavigate('processes')}>
+          Semua proses
+        </Button>
+      </div>
+      <ul class="divide-y divide-border rounded-lg border border-border">
+        {#each metrics.processes.slice(0, 5) as p (p.pid)}
+          <li class="flex h-9 items-center gap-3 px-3 text-[13px] tabular-nums">
+            <span class="min-w-0 flex-1 truncate font-mono text-zinc-200">{p.command}</span>
+            <span class="w-16 text-[11px] text-zinc-500">{p.user}</span>
+            <span class="w-14 text-right text-zinc-300">{p.cpu.toFixed(1)}%</span>
+            <span class="w-14 text-right text-zinc-400">{p.memory.toFixed(1)}%</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+</div>

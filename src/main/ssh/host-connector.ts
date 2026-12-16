@@ -1,0 +1,41 @@
+import type { Client } from 'ssh2'
+import type { Host } from '@shared/types'
+import type { InventoryService } from '../services/inventory.service'
+import type { SettingsService } from '../services/settings.service'
+import { connectSsh, hostConnectConfig } from './connect'
+import type { HostKeyVerifier } from './known-hosts'
+
+/**
+ * Membuka koneksi SSH langsung dari komputer ini ke host inventory: memakai key dan passphrase
+ * host, serta pemeriksaan fingerprint sesuai Settings. Dipakai monitoring, terminal, tunnel,
+ * dan mode "Langsung dari Windows".
+ */
+export class HostConnector {
+  constructor(
+    private readonly inventory: InventoryService,
+    private readonly settings: SettingsService,
+    private readonly verifier: HostKeyVerifier
+  ) {}
+
+  async connect(host: Host): Promise<Client> {
+    const [settings, passphrase] = await Promise.all([
+      this.settings.getSettings(),
+      host.hasPassphrase ? this.inventory.passphraseFor(host.id) : Promise.resolve(null)
+    ])
+    const config = await hostConnectConfig(host, passphrase)
+    const verifier = settings.ansible.hostKeyChecking ? this.verifier : null
+    const client = await connectSsh(config, verifier)
+    // Error setelah terhubung (misalnya koneksi putus) tidak boleh membuat main process crash.
+    client.on('error', () => undefined)
+    return client
+  }
+
+  async findHost(hostId: string): Promise<Host> {
+    const host = (await this.inventory.listHosts()).find((h) => h.id === hostId)
+    if (!host) throw new Error('Host tidak ditemukan. Mungkin sudah dihapus dari Inventory.')
+    if (host.disabled) {
+      throw new Error(`Host ${host.name} sedang nonaktif. Aktifkan dulu di Inventory.`)
+    }
+    return host
+  }
+}

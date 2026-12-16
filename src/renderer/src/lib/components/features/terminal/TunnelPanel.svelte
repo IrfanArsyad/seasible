@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { terminals } from '../../../stores/terminal.svelte'
+  import { attempt } from '../../../utils/action'
+  import { Button, Card, EmptyState, Icon, Input } from '../../ui'
+
+  interface Props {
+    /** Host terminal yang sedang aktif; tunnel baru dibuat ke host ini. */
+    hostId: string | null
+    hostName?: string
+  }
+
+  let { hostId, hostName }: Props = $props()
+
+  let port = $state('51821')
+  let opening = $state(false)
+
+  const portValid = $derived(/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535)
+
+  async function open(event: SubmitEvent): Promise<void> {
+    event.preventDefault()
+    if (!hostId || !portValid) return
+    opening = true
+    const tunnel = await attempt(() => terminals.openTunnel(hostId, Number(port)))
+    opening = false
+    if (tunnel) window.open(tunnel.url, '_blank')
+  }
+</script>
+
+<Card
+  title="Panel web di server"
+  description="Buka panel yang berjalan di server (misalnya wg-easy) tanpa membuka port ke internet. Lalu lintasnya lewat koneksi SSH ke server."
+  class="min-h-0"
+>
+  <form class="flex items-end gap-2" onsubmit={open}>
+    <Input
+      label={hostName ? `Port panel di ${hostName}` : 'Port panel di server'}
+      bind:value={port}
+      mono
+      inputmode="numeric"
+      class="flex-1"
+      disabled={!hostId}
+    />
+    <Button
+      type="submit"
+      variant="primary"
+      icon="link"
+      loading={opening}
+      disabled={!hostId || !portValid}
+    >
+      Buka
+    </Button>
+  </form>
+
+  <div class="mt-4 flex flex-col gap-1">
+    {#each terminals.tunnels as tunnel (tunnel.id)}
+      <div class="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-white/[0.04]">
+        <Icon name="link" class="text-zinc-500" />
+        <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="truncate text-sm text-zinc-200">{tunnel.hostName}</p>
+            <p class="truncate text-xs text-zinc-500">Panel port {tunnel.remotePort}</p>
+          </div>
+          <div class="flex shrink-0 gap-1">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              icon="external"
+              tooltip="Buka panel di browser"
+              onclick={() => window.open(tunnel.url, '_blank')}
+            />
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              icon="x"
+              tooltip="Tutup akses panel"
+              onclick={() => attempt(() => terminals.closeTunnel(tunnel.id))}
+            />
+          </div>
+        </div>
+      </div>
+    {:else}
+      <EmptyState
+        compact
+        icon="link"
+        title="Belum ada panel yang dibuka"
+        description={hostId
+          ? 'Isi port panel lalu Buka. Panel server terbuka di browser.'
+          : 'Pilih server dulu.'}
+      />
+    {/each}
+  </div>
+</Card>

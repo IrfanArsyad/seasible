@@ -1,0 +1,352 @@
+import type {
+  AiEvent,
+  AiApprovalMode,
+  AiMessage,
+  AiTestResult,
+  CloudflareInstallRequest,
+  CloudflareRoute,
+  CloudflareRouteInput,
+  CloudflareRouteResult,
+  CloudflareStatus,
+  CloudflareTunnel,
+  CloudflareZone,
+  DbInspectResult,
+  DbOperationRequest,
+  ConnectionTestResult,
+  Group,
+  GroupInput,
+  Host,
+  HostImportResult,
+  HostInput,
+  HostMetrics,
+  InstallAnsibleResult,
+  PlaybookFile,
+  PlaybookMeta,
+  ProvisionRequest,
+  CommandRequest,
+  RecipeMeta,
+  RunOutputEvent,
+  RunRequest,
+  RunSummary,
+  TerminalDataEvent,
+  TerminalExitEvent,
+  TerminalSession,
+  TerminalSize,
+  ThemePreference,
+  TunnelInfo,
+  UpdateStatus,
+  SettingsInput,
+  SettingsView,
+  ServiceAction,
+  ContainerAction,
+  DirUsage,
+  HostInspect,
+  InspectSection,
+  ServiceActionResult,
+  SshConfigHost,
+  SshKeyFile,
+  Workflow,
+  WorkflowInput,
+  WorkflowRunRequest,
+  WorkflowSummary
+} from './types'
+
+/** Satu-satunya sumber nama channel IPC. Jangan menulis string channel di tempat lain. */
+export const IpcChannels = {
+  inventory: {
+    listHosts: 'inventory:list-hosts',
+    saveHost: 'inventory:save-host',
+    deleteHost: 'inventory:delete-host',
+    setHostDisabled: 'inventory:set-host-disabled',
+    importHosts: 'inventory:import-hosts',
+    listGroups: 'inventory:list-groups',
+    saveGroup: 'inventory:save-group',
+    deleteGroup: 'inventory:delete-group',
+    exportIni: 'inventory:export-ini'
+  },
+  playbooks: {
+    list: 'playbooks:list',
+    read: 'playbooks:read',
+    save: 'playbooks:save',
+    remove: 'playbooks:remove',
+    openFolder: 'playbooks:open-folder'
+  },
+  runs: {
+    list: 'runs:list',
+    start: 'runs:start',
+    cancel: 'runs:cancel',
+    rerun: 'runs:rerun',
+    remove: 'runs:remove',
+    clear: 'runs:clear',
+    log: 'runs:log',
+    /** Event main -> renderer. */
+    output: 'runs:output',
+    /** Event main -> renderer. */
+    status: 'runs:status'
+  },
+  provisioning: {
+    catalog: 'provisioning:catalog',
+    preview: 'provisioning:preview',
+    run: 'provisioning:run',
+    saveAsPlaybook: 'provisioning:save-as-playbook'
+  },
+  workflows: {
+    list: 'workflows:list',
+    get: 'workflows:get',
+    save: 'workflows:save',
+    remove: 'workflows:remove',
+    preview: 'workflows:preview',
+    run: 'workflows:run'
+  },
+  database: {
+    inspect: 'database:inspect',
+    result: 'database:result',
+    apply: 'database:apply'
+  },
+  ssh: {
+    listKeys: 'ssh:list-keys',
+    readConfig: 'ssh:read-config'
+  },
+  settings: {
+    get: 'settings:get',
+    save: 'settings:save',
+    testConnection: 'settings:test-connection',
+    installAnsible: 'settings:install-ansible',
+    listWslDistros: 'settings:list-wsl-distros'
+  },
+  monitoring: {
+    snapshot: 'monitoring:snapshot',
+    stop: 'monitoring:stop',
+    forgetHostKey: 'monitoring:forget-host-key',
+    serviceAction: 'monitoring:service-action',
+    inspect: 'monitoring:inspect',
+    diskUsage: 'monitoring:disk-usage',
+    processAction: 'monitoring:process-action',
+    containerAction: 'monitoring:container-action'
+  },
+  commands: {
+    run: 'commands:run'
+  },
+  ai: {
+    chat: 'ai:chat',
+    cancel: 'ai:cancel',
+    approve: 'ai:approve',
+    test: 'ai:test',
+    /** Event main -> renderer. */
+    event: 'ai:event'
+  },
+  terminal: {
+    open: 'terminal:open',
+    list: 'terminal:list',
+    write: 'terminal:write',
+    resize: 'terminal:resize',
+    close: 'terminal:close',
+    becomeRoot: 'terminal:become-root',
+    openTunnel: 'terminal:open-tunnel',
+    listTunnels: 'terminal:list-tunnels',
+    closeTunnel: 'terminal:close-tunnel',
+    /** Event main -> renderer. */
+    data: 'terminal:data',
+    /** Event main -> renderer. */
+    exit: 'terminal:exit',
+    /** Event main -> renderer: id tunnel yang tertutup. */
+    tunnelClosed: 'terminal:tunnel-closed'
+  },
+  cloudflare: {
+    status: 'cloudflare:status',
+    connect: 'cloudflare:connect',
+    disconnect: 'cloudflare:disconnect',
+    selectAccount: 'cloudflare:select-account',
+    zones: 'cloudflare:zones',
+    tunnels: 'cloudflare:tunnels',
+    createTunnel: 'cloudflare:create-tunnel',
+    deleteTunnel: 'cloudflare:delete-tunnel',
+    routes: 'cloudflare:routes',
+    addRoute: 'cloudflare:add-route',
+    removeRoute: 'cloudflare:remove-route',
+    install: 'cloudflare:install'
+  },
+  app: {
+    /** Event main -> renderer: error tak terduga di main process. */
+    error: 'app:error',
+    setTheme: 'app:setTheme',
+    updateStatus: 'app:update-status',
+    checkUpdate: 'app:check-update',
+    installUpdate: 'app:install-update',
+    /** Event main -> renderer: status update berubah. */
+    updateChanged: 'app:update-changed'
+  }
+} as const
+
+/** Bentuk balasan setiap handler IPC. Preload membuka bungkus ini dan melempar Error bila gagal. */
+export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string }
+
+export type Unsubscribe = () => void
+
+/** Kontrak API yang diekspos preload ke renderer sebagai `window.api`. */
+export interface SeasibleApi {
+  inventory: {
+    listHosts(): Promise<Host[]>
+    saveHost(input: HostInput): Promise<Host>
+    deleteHost(id: string): Promise<void>
+    /** Aktifkan atau nonaktifkan host tanpa mengubah data lainnya. */
+    setHostDisabled(id: string, disabled: boolean): Promise<Host>
+    /** Tambah banyak host sekaligus. Nama yang sudah ada dilewati. */
+    importHosts(inputs: HostInput[]): Promise<HostImportResult>
+    listGroups(): Promise<Group[]>
+    saveGroup(input: GroupInput): Promise<Group>
+    deleteGroup(id: string): Promise<void>
+    exportIni(): Promise<string>
+  }
+  playbooks: {
+    list(): Promise<PlaybookMeta[]>
+    read(name: string): Promise<PlaybookFile>
+    save(file: PlaybookFile, originalName?: string): Promise<PlaybookMeta>
+    remove(name: string): Promise<void>
+    openFolder(): Promise<void>
+  }
+  runs: {
+    list(): Promise<RunSummary[]>
+    start(request: RunRequest): Promise<RunSummary>
+    cancel(id: string): Promise<void>
+    /** Jalankan ulang run lama dengan playbook dan opsi yang sama. */
+    rerun(id: string): Promise<RunSummary>
+    /** Hapus satu run dari riwayat beserta log-nya. */
+    remove(id: string): Promise<void>
+    /** Hapus semua run yang sudah selesai. Run yang masih berjalan tetap ada. */
+    clear(): Promise<void>
+    log(id: string): Promise<string>
+    onOutput(listener: (event: RunOutputEvent) => void): Unsubscribe
+    onStatus(listener: (run: RunSummary) => void): Unsubscribe
+  }
+  provisioning: {
+    catalog(): Promise<RecipeMeta[]>
+    /** Hasilkan playbook YAML dari pilihan resep tanpa menjalankannya. */
+    preview(request: ProvisionRequest): Promise<string>
+    run(request: ProvisionRequest): Promise<RunSummary>
+    saveAsPlaybook(request: ProvisionRequest, name: string): Promise<PlaybookMeta>
+  }
+  workflows: {
+    list(): Promise<WorkflowSummary[]>
+    get(id: string): Promise<Workflow>
+    save(input: WorkflowInput): Promise<Workflow>
+    remove(id: string): Promise<void>
+    /** Hasilkan playbook dari isi canvas tanpa menjalankannya. */
+    preview(input: WorkflowInput): Promise<string>
+    run(request: WorkflowRunRequest): Promise<RunSummary>
+  }
+  database: {
+    /** Mulai run yang membaca user dan database di server. Hasilnya diambil dengan `result`. */
+    inspect(limit: string): Promise<RunSummary>
+    /** Tunggu run inspect selesai lalu kembalikan isi server per host. */
+    result(runId: string): Promise<DbInspectResult>
+    /** Jalankan satu operasi (buat user, hapus database, dan lain-lain). */
+    apply(request: DbOperationRequest): Promise<RunSummary>
+  }
+  ssh: {
+    /** Private key di folder .ssh milik user komputer ini. */
+    listKeys(): Promise<SshKeyFile[]>
+    /** Entri host dari ~/.ssh/config komputer ini. */
+    readConfig(): Promise<SshConfigHost[]>
+  }
+  settings: {
+    get(): Promise<SettingsView>
+    save(input: SettingsInput): Promise<SettingsView>
+    testConnection(): Promise<ConnectionTestResult>
+    /** Pasang Ansible di control node lewat package manager-nya. */
+    installAnsible(): Promise<InstallAnsibleResult>
+    listWslDistros(): Promise<string[]>
+  }
+  monitoring: {
+    /**
+     * Ambil kondisi host langsung lewat SSH dari komputer ini (tanpa Ansible).
+     * Koneksi dibiarkan terbuka di antara pemanggilan agar polling ringan.
+     */
+    snapshot(hostIds: string[]): Promise<HostMetrics[]>
+    /** Tutup semua koneksi monitoring. */
+    stop(): Promise<void>
+    /** Lupakan fingerprint host yang diingat Seasible, misalnya setelah server diinstal ulang. */
+    forgetHostKey(hostId: string): Promise<void>
+    /** Lihat log, restart, atau abaikan (reset-failed) satu service systemd. */
+    serviceAction(hostId: string, unit: string, action: ServiceAction): Promise<ServiceActionResult>
+    /** Detail server per bagian (proses, service, jaringan, ...), hanya membaca. */
+    inspect(hostId: string, section: InspectSection): Promise<HostInspect>
+    /** Ukuran subfolder satu tingkat di bawah path. */
+    diskUsage(hostId: string, path: string): Promise<DirUsage[]>
+    /** Kirim TERM (atau KILL bila force) ke satu proses. */
+    processAction(hostId: string, pid: number, force: boolean): Promise<ServiceActionResult>
+    /** Log, restart, stop, atau start container Docker. */
+    containerAction(
+      hostId: string,
+      id: string,
+      action: ContainerAction
+    ): Promise<ServiceActionResult>
+  }
+  commands: {
+    /** Jalankan perintah bash di host target. Hasilnya run biasa yang tampil di Runs. */
+    run(request: CommandRequest): Promise<RunSummary>
+  }
+  ai: {
+    /** Satu giliran asisten. Teks dan aksi dialirkan lewat `onEvent`; hasilnya percakapan lengkap. */
+    chat(
+      chatId: string,
+      messages: AiMessage[],
+      context?: string,
+      mode?: AiApprovalMode
+    ): Promise<AiMessage[]>
+    cancel(chatId: string): Promise<void>
+    /** Jawab permintaan izin menjalankan perintah. */
+    /** `autoAfter`: izinkan dan pakai mode Otomatis untuk sisa giliran ini. */
+    approve(approvalId: string, allowed: boolean, autoAfter?: boolean): Promise<void>
+    /** Cek alamat API AI dan ambil daftar model. */
+    test(): Promise<AiTestResult>
+    onEvent(listener: (event: AiEvent) => void): Unsubscribe
+  }
+  terminal: {
+    /** Buka shell SSH interaktif ke host, langsung dari komputer ini. */
+    open(hostId: string, size: TerminalSize): Promise<TerminalSession>
+    list(): Promise<TerminalSession[]>
+    write(id: string, data: string): Promise<void>
+    resize(id: string, size: TerminalSize): Promise<void>
+    close(id: string): Promise<void>
+    /** Jalankan `sudo -i` atau `su -`; password tersimpan diisi otomatis saat diminta. */
+    becomeRoot(id: string): Promise<'sent' | 'already-root'>
+    /** Teruskan port di server ke port lokal, misalnya untuk membuka panel web wg-easy. */
+    openTunnel(hostId: string, remotePort: number): Promise<TunnelInfo>
+    listTunnels(): Promise<TunnelInfo[]>
+    closeTunnel(id: string): Promise<void>
+    onData(listener: (event: TerminalDataEvent) => void): Unsubscribe
+    onExit(listener: (event: TerminalExitEvent) => void): Unsubscribe
+    onTunnelClosed(listener: (id: string) => void): Unsubscribe
+  }
+  cloudflare: {
+    status(): Promise<CloudflareStatus>
+    /** Simpan API token (terenkripsi) setelah dicek ke Cloudflare. */
+    connect(token: string): Promise<CloudflareStatus>
+    disconnect(): Promise<CloudflareStatus>
+    selectAccount(accountId: string): Promise<CloudflareStatus>
+    zones(): Promise<CloudflareZone[]>
+    tunnels(): Promise<CloudflareTunnel[]>
+    createTunnel(name: string): Promise<CloudflareTunnel>
+    /** Hapus tunnel beserta record DNS yang mengarah ke tunnel itu. */
+    deleteTunnel(tunnelId: string): Promise<void>
+    routes(tunnelId: string): Promise<CloudflareRoute[]>
+    /** Tambah atau ubah rute, sekaligus buat record DNS CNAME ke tunnel. */
+    addRoute(input: CloudflareRouteInput): Promise<CloudflareRouteResult>
+    removeRoute(tunnelId: string, hostname: string): Promise<CloudflareRoute[]>
+    /** Pasang cloudflared di server dan sambungkan ke tunnel. Hasilnya run biasa. */
+    install(request: CloudflareInstallRequest): Promise<RunSummary>
+  }
+  app: {
+    /** Error tak terduga di main process. Aplikasi tetap berjalan; detailnya ada di logs/main.log. */
+    onError(listener: (message: string) => void): Unsubscribe
+    /** Samakan title bar dan latar jendela dengan tema aplikasi. */
+    setTheme(theme: ThemePreference): Promise<void>
+    updateStatus(): Promise<UpdateStatus>
+    /** Cek versi baru di GitHub Releases sekarang. */
+    checkUpdate(): Promise<UpdateStatus>
+    /** Tutup aplikasi lalu pasang update yang sudah diunduh. */
+    installUpdate(): Promise<void>
+    onUpdate(listener: (status: UpdateStatus) => void): Unsubscribe
+  }
+}

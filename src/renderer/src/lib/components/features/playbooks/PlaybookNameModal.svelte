@@ -1,0 +1,59 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { PLAYBOOK_FILENAME } from '@shared/validation'
+  import { Button, Input, Modal } from '../../ui'
+
+  interface Props {
+    title: string
+    initialName?: string
+    confirmLabel?: string
+    onsubmit: (name: string) => Promise<boolean>
+    onclose: () => void
+  }
+
+  let { title, initialName = '', confirmLabel = 'Simpan', onsubmit, onclose }: Props = $props()
+
+  let name = $state(untrack(() => initialName))
+  let busy = $state(false)
+
+  const normalized = $derived(/\.ya?ml$/.test(name.trim()) ? name.trim() : `${name.trim()}.yml`)
+  const error = $derived(
+    name.trim() && !PLAYBOOK_FILENAME.test(normalized)
+      ? 'Gunakan huruf, angka, titik, garis bawah, atau tanda hubung.'
+      : undefined
+  )
+
+  async function submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault()
+    if (!name.trim() || error) return
+    busy = true
+    const ok = await onsubmit(normalized)
+    busy = false
+    if (ok) onclose()
+  }
+</script>
+
+<Modal open {title} size="sm" {onclose}>
+  <form id="playbook-name-form" onsubmit={submit}>
+    <Input
+      label="Nama file"
+      placeholder="deploy-app.yml"
+      bind:value={name}
+      {error}
+      hint={name.trim() ? `Disimpan sebagai ${normalized}` : 'Ekstensi .yml ditambahkan otomatis.'}
+      autofocus
+    />
+  </form>
+  {#snippet footer()}
+    <Button variant="ghost" onclick={onclose}>Batal</Button>
+    <Button
+      variant="primary"
+      type="submit"
+      form="playbook-name-form"
+      loading={busy}
+      disabled={!name.trim() || Boolean(error)}
+    >
+      {confirmLabel}
+    </Button>
+  {/snippet}
+</Modal>

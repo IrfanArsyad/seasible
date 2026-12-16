@@ -1,0 +1,265 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { slide } from 'svelte/transition'
+  import type { Host, HostInput } from '@shared/types'
+  import { inventory } from '../../../stores/inventory.svelte'
+  import { monitoring } from '../../../stores/monitoring.svelte'
+  import { ssh } from '../../../stores/ssh.svelte'
+  import { attempt } from '../../../utils/action'
+  import {
+    Alert,
+    Button,
+    CheckboxGroup,
+    FormSection,
+    Input,
+    KeyValueEditor,
+    Modal,
+    SecretInput,
+    Select,
+    Textarea
+  } from '../../ui'
+  import SshKeyPicker from '../ssh/SshKeyPicker.svelte'
+
+  interface Props {
+    host: Host | null
+    /** Kolom yang langsung difokuskan saat form dibuka. */
+    focus?: 'passphrase' | 'sudo'
+    onclose: () => void
+  }
+
+  let { host, focus, onclose }: Props = $props()
+
+  let form = $state<HostInput>(
+    untrack(() => ({
+      id: host?.id,
+      name: host?.name ?? '',
+      address: host?.address ?? '',
+      port: host?.port ?? 22,
+      user: host?.user ?? '',
+      groupIds: [...(host?.groupIds ?? [])],
+      vars: { ...(host?.vars ?? {}) },
+      notes: host?.notes ?? '',
+      privateKeyPath: host?.privateKeyPath ?? '',
+      becomeMethod: host?.becomeMethod ?? 'sudo',
+      disabled: host?.disabled ?? false
+    }))
+  )
+  /** Passphrase baru. Tidak pernah diisi dari data tersimpan. */
+  let passphrase = $state('')
+  let clearPassphrase = $state(false)
+  /** Password sudo baru. Sama seperti passphrase, tidak pernah dibaca kembali. */
+  let sudoPassword = $state('')
+  let clearSudo = $state(false)
+  let saving = $state(false)
+
+  const sudoStored = $derived(Boolean(host?.hasSudoPassword) && !clearSudo)
+  /** Hasil cek monitoring: cara user ini bisa menjadi root. */
+  const sudoAccess = $derived(host ? monitoring.metrics.get(host.id)?.sudo : undefined)
+  const sudoAsks = $derived(sudoAccess === 'password')
+  const useSu = $derived(form.becomeMethod === 'su')
+  const becomeOptions = [
+    {
+      value: 'sudo' as const,
+      label: 'sudo',
+      description: 'User ini punya hak sudo. Isi password user ini bila sudo memintanya.'
+    },
+    {
+      value: 'su' as const,
+      label: 'su ke root',
+      description: 'User biasa tanpa hak sudo. Butuh password akun root.'
+    }
+  ]
+  const isRoot = $derived(form.user.trim() === 'root')
+
+  const groupOptions = $derived(
+    inventory.groups.map((g) => ({ value: g.id, label: g.name, description: g.description }))
+  )
+
+  const keyPath = $derived(form.privateKeyPath.trim())
+  const knownKey = $derived(ssh.findKey(keyPath))
+  /** Passphrase lama hanya berlaku untuk key yang sama. */
+  const stored = $derived(
+    Boolean(host?.hasPassphrase) && host?.privateKeyPath === keyPath && !clearPassphrase
+  )
+  /** Key yang diketahui berpassphrase: dari daftar key .ssh, atau dari status host tersimpan. */
+  const encrypted = $derived(
+    knownKey?.encrypted === true || (Boolean(host?.keyLocked) && host?.privateKeyPath === keyPath)
+  )
+  /** Sembunyikan kolom untuk key di folder .ssh yang jelas tidak berpassphrase. */
+  const showPassphrase = $derived(Boolean(keyPath) && (stored || knownKey?.encrypted !== false))
+
+  const passphraseHint = $derived(
+    stored
+      ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.'
+      : encrypted
+        ? 'Isi sekali. Disimpan terenkripsi di komputer ini dan tidak bisa ditampilkan lagi.'
+        : 'Kosongkan bila key tidak memakai passphrase.'
+  )
+  /** Key terkunci dan passphrase belum diisi: host belum bisa dipakai monitoring maupun run. */
+  const locked = $derived(Boolean(keyPath) && !stored && encrypted && !passphrase)
+  const keyFile = $derived(keyPath.split(/[\\/]/).pop())
+
+  async function submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault()
+    saving = true
+    const input: HostInput = {
+      ...form,
+      passphrase: !showPassphrase ? undefined : passphrase || (clearPassphrase ? null : undefined),
+      sudoPassword: isRoot ? null : sudoPassword || (clearSudo ? null : undefined)
+    }
+    const saved = await attempt(
+      () => inventory.saveHost(input),
+      host ? 'Host diperbarui.' : 'Host ditambahkan.'
+    )
+    saving = false
+    if (saved) {
+      // Host lain dengan key yang sama ikut terbuka, jadi ikut dicoba ulang.
+      for (const h of inventory.hosts) {
+        if (
+          h.id === saved.id ||
+          (saved.privateKeyPath && h.privateKeyPath === saved.privateKeyPath)
+        )
+          monitoring.retry(h.id)
+      }
+      onclose()
+    }
+  }
+</script>
+
+<Modal
+  open
+  title={host ? `Edit ${host.name}` : 'Tambah host'}
+  description="Server target yang dikelola lewat Ansible."
+  size="lg"
+  {onclose}
+>
+  <form
+    id="host-form"
+    class="flex flex-col divide-y divide-border *:py-5 *:first:pt-1 *:last:pb-1"
+    onsubmit={submit}
+  >
+    <FormSection title="Server" icon="server">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Input
+          label="Nama"
+          placeholder="web-01"
+          bind:value={form.name}
+          required
+          hint="Alias host di inventory."
+        />
+        <Input
+          label="Alamat"
+          placeholder="192.168.1.10"
+          bind:value={form.address}
+          required
+          mono
+          hint="IP atau hostname."
+        />
+      </div>
+    </FormSection>
+
+    <FormSection title="Akses SSH" icon="key">
+      <div class="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-4">
+        <Input
+          label="User SSH"
+          placeholder="root"
+          bind:value={form.user}
+          hint="Kosongkan untuk user default."
+        />
+        <Input label="Port" type="number" min="1" max="65535" bind:value={form.port} />
+      </div>
+
+      <SshKeyPicker
+        label="Private key (opsional)"
+        bind:value={form.privateKeyPath}
+        placeholder="Kosongkan untuk key di control node"
+        hint="Key di komputer ini. Saat run, key diunggah sementara ke control node lalu dihapus."
+      />
+
+      {#if showPassphrase}
+        <div class="flex flex-col gap-3" transition:slide={{ duration: 160 }}>
+          {#if locked}
+            <Alert tone="warning" icon="lock">
+              Key <span class="font-mono">{keyFile}</span> dikunci passphrase. Tanpa passphrase, Seasible
+              tidak bisa login ke host ini untuk monitoring maupun run.
+            </Alert>
+          {/if}
+          <SecretInput
+            autofocus={focus === 'passphrase'}
+            label="Passphrase key"
+            placeholder={encrypted ? 'Wajib untuk key ini' : 'Opsional'}
+            bind:value={passphrase}
+            {stored}
+            onclear={() => (clearPassphrase = true)}
+            hint={passphraseHint}
+          />
+        </div>
+      {/if}
+
+      {#if !isRoot}
+        <div class="flex flex-col gap-3">
+          <Select
+            label="Cara menjadi root"
+            options={becomeOptions}
+            bind:value={form.becomeMethod}
+            hint="Dipakai saat memasang paket, mengatur service, database, dan perintah sebagai root."
+          />
+          {#if sudoAccess === 'nopasswd' && !useSu}
+            <Alert tone="success" icon="check">
+              User ini sudah bisa sudo tanpa password, jadi akses root langsung jalan. Password di
+              bawah tidak wajib dan hanya dipakai bila suatu saat sudo memintanya.
+            </Alert>
+          {:else if sudoAccess === 'none' && !useSu}
+            <Alert tone="warning" icon="shield">
+              User ini tidak punya sudo. Pilih <b>su ke root</b> lalu isi password root supaya Seasible
+              tetap bisa bekerja sebagai root.
+            </Alert>
+          {:else if (sudoAsks || useSu) && !sudoStored && !sudoPassword}
+            <Alert tone="warning" icon="shield">
+              {useSu ? 'su ke root' : 'Sudo di host ini'} meminta password. Tanpa password ini, pemasangan
+              paket, database, dan workflow akan gagal karena butuh akses root.
+            </Alert>
+          {/if}
+          <SecretInput
+            autofocus={focus === 'sudo'}
+            label={useSu ? 'Password root' : 'Password sudo'}
+            placeholder={sudoAsks || useSu ? 'Wajib untuk host ini' : 'Opsional'}
+            bind:value={sudoPassword}
+            stored={sudoStored}
+            onclear={() => (clearSudo = true)}
+            hint={sudoStored
+              ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti, misalnya setelah mengganti cara menjadi root.'
+              : useSu
+                ? 'Password akun root di server ini. Disimpan terenkripsi di komputer ini.'
+                : 'Password user ini untuk sudo. Kosongkan bila sudo tanpa password.'}
+          />
+        </div>
+      {/if}
+    </FormSection>
+
+    <FormSection title="Lainnya" icon="layers">
+      <CheckboxGroup
+        label="Group"
+        options={groupOptions}
+        bind:selected={form.groupIds}
+        emptyText="Belum ada group. Buat di tab Group."
+      />
+
+      <KeyValueEditor label="Variabel host" bind:value={form.vars} />
+
+      <Textarea
+        label="Catatan"
+        placeholder="Misalnya: server produksi, hubungi tim A sebelum restart."
+        bind:value={form.notes}
+        rows={2}
+      />
+    </FormSection>
+  </form>
+
+  {#snippet footer()}
+    <Button variant="ghost" onclick={onclose}>Batal</Button>
+    <Button variant="primary" type="submit" form="host-form" icon="save" loading={saving}>
+      Simpan
+    </Button>
+  {/snippet}
+</Modal>

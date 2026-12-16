@@ -1,0 +1,430 @@
+import type { Client } from 'ssh2'
+import { toMessage } from '@shared/errors'
+import type {
+  ContainerAction,
+  DirUsage,
+  Host,
+  HostInspect,
+  HostMetrics,
+  InspectSection,
+  ServiceAction,
+  ServiceActionResult,
+  SudoAccess
+} from '@shared/types'
+import {
+  collectScript,
+  cpuPercent,
+  parseSample,
+  type CpuCounters,
+  type NetCounters
+} from '../monitoring/collect'
+import {
+  CONTAINER_ID,
+  SAFE_PATH,
+  containerScript,
+  dirUsageScript,
+  inspectScript,
+  killScript,
+  parseDirUsage,
+  parseInspect
+} from '../monitoring/inspect'
+import { diagnoseScript, parseDiagnosis, PROTECTED_UNITS } from '../monitoring/diagnose'
+import { execScript } from '../ssh/connect'
+import type { HostConnector } from '../ssh/host-connector'
+import { issueOf, SshNetworkError } from '../ssh/issue'
+import type { HostKeyVerifier } from '../ssh/known-hosts'
+import type { InventoryService } from './inventory.service'
+
+/** Koneksi ditutup bila halaman monitoring tidak meminta data selama ini. */
+const IDLE_MS = 60_000
+const CONNECT_TIMEOUT_MS = 15_000
+const COLLECT_TIMEOUT_MS = 15_000
+const ACTION_TIMEOUT_MS = 60_000
+/** Nama unit systemd yang aman dipakai di skrip tanpa quoting tambahan. */
+const UNIT = /^[A-Za-z0-9@._:-]{1,200}$/
+const MAX_ACTION_OUTPUT = 12_000
+const INSPECT_TIMEOUT_MS = 45_000
+const SECTIONS: InspectSection[] = [
+  'processes',
+  'services',
+  'network',
+  'storage',
+  'logs',
+  'security',
+  'docker'
+]
+const SERVICE_ACTIONS: ServiceAction[] = [
+  'logs',
+  'restart',
+  'reset',
+  'start',
+  'stop',
+  'disable',
+  'diagnose'
+]
+/** Aksi yang hanya membaca; tetap dicoba tanpa root. */
+const READ_ONLY_ACTIONS: ServiceAction[] = ['logs', 'diagnose']
+const CONTAINER_ACTIONS: ContainerAction[] = ['logs', 'restart', 'stop', 'start']
+
+const clip = (output: string): string =>
+  output.length > MAX_ACTION_OUTPUT ? `...(dipotong)\n${output.slice(-MAX_ACTION_OUTPUT)}` : output
+const NO_ROOT = /@@root 0/
+const BAD_PASSWORD = /incorrect password|sorry, try again|authentication failed/i
+
+const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
+
+/**
+ * Skrip aksi service. `$S` berisi cara naik ke root: kosong bila sudah root, `sudo -n` bila
+ * NOPASSWD, atau `sudo -S` dengan password tersimpan. Password tidak pernah muncul di argumen
+ * proses karena `printf` adalah builtin shell.
+ */
+export function serviceScript(
+  unit: string,
+  action: ServiceAction,
+  sudoPassword: string | null
+): string {
+  const pw = sudoPassword ? `PW=${quote(sudoPassword)}` : 'PW='
+  const root = [
+    pw,
+    'if [ "$(id -u)" = 0 ]; then run() { "$@"; }',
+    'elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then run() { sudo -n "$@"; }',
+    'elif [ -n "$PW" ]; then run() { printf \'%s\\n\' "$PW" | sudo -S -p \'\' "$@"; }',
+    'else run() { echo "@@noroot"; return 1; }; fi'
+  ].join('\n')
+  const u = `'${unit}'`
+  const status = `systemctl status ${u} --no-pager -l -n 25 2>&1`
+  switch (action) {
+    case 'logs':
+      // Tanpa root tetap dicoba: user di group adm/systemd-journal boleh membaca journal.
+      return `${root}\nif run true >/dev/null 2>&1; then run journalctl -u ${u} -n 80 --no-pager -o short-iso 2>&1 || ${status}\nelse journalctl -u ${u} -n 80 --no-pager -o short-iso 2>&1 | grep -q . && journalctl -u ${u} -n 80 --no-pager -o short-iso 2>&1 || ${status}; fi`
+    case 'restart':
+    case 'start':
+    case 'stop':
+      return `${root}\nrun systemctl ${action} ${u} 2>&1; code=$?; sleep 2\necho "@@active $(systemctl is-active ${u} 2>/dev/null)"\n${status}\nexit $code`
+    case 'reset':
+      return `${root}\nrun systemctl reset-failed ${u} 2>&1; echo "@@code $?"`
+    case 'disable':
+      return `${root}\nrun systemctl disable --now ${u} 2>&1; echo "@@code $?"`
+    case 'diagnose':
+      return diagnoseScript(unit, root)
+  }
+}
+
+interface Connection {
+  client: Client
+  /** Berubah bila alamat, user, atau key host diedit, sehingga koneksi dibuat ulang. */
+  signature: string
+  cpu?: CpuCounters
+  net?: NetCounters
+  at?: number
+  /** Hasil cek sudo pada pengambilan pertama koneksi ini. */
+  sudo?: SudoAccess
+}
+
+interface MonitoringDeps {
+  inventory: InventoryService
+  connector: HostConnector
+  verifier: HostKeyVerifier
+}
+
+const signatureOf = (host: Host): string =>
+  JSON.stringify([host.address, host.port, host.user, host.privateKeyPath, host.hasPassphrase])
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SshNetworkError(message)), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Mengambil kondisi host langsung lewat SSH dari komputer ini, tanpa Ansible dan tanpa
+ * control node. Hanya membaca /proc dan perintah standar, tidak mengubah apa pun di server.
+ */
+export class MonitoringService {
+  private readonly connections = new Map<string, Connection>()
+  private readonly pending = new Map<string, Promise<Connection>>()
+  private readonly running = new Map<string, Promise<HostMetrics>>()
+  private idleTimer: NodeJS.Timeout | null = null
+
+  constructor(private readonly deps: MonitoringDeps) {}
+
+  async snapshot(hostIds: string[]): Promise<HostMetrics[]> {
+    this.touch()
+    const wanted = new Set(hostIds)
+    const hosts = (await this.deps.inventory.listHosts()).filter(
+      (h) => wanted.has(h.id) && !h.disabled
+    )
+    // Host yang baru dinonaktifkan langsung diputus.
+    for (const id of [...this.connections.keys()]) {
+      if (!hosts.some((h) => h.id === id) && wanted.has(id)) this.close(id)
+    }
+    return Promise.all(hosts.map((host) => this.collectOnce(host)))
+  }
+
+  stop(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
+    for (const id of [...this.connections.keys()]) this.close(id)
+  }
+
+  async forgetHostKey(hostId: string): Promise<void> {
+    const host = (await this.deps.inventory.listHosts()).find((h) => h.id === hostId)
+    if (!host) throw new Error('Host tidak ditemukan.')
+    this.close(host.id)
+    await this.deps.verifier.forget(host.address, host.port || 22)
+  }
+
+  /** Aksi cepat untuk service yang gagal: lihat log, restart, atau hapus status gagalnya. */
+  async serviceAction(
+    hostId: string,
+    unit: string,
+    action: ServiceAction
+  ): Promise<ServiceActionResult> {
+    if (!UNIT.test(unit)) throw new Error('Nama service tidak valid.')
+    if (!SERVICE_ACTIONS.includes(action)) throw new Error('Aksi tidak dikenal.')
+    const host = await this.activeHost(hostId)
+    if (action === 'disable' && PROTECTED_UNITS.test(unit)) {
+      throw new Error(`${unit} dipakai untuk koneksi ke server, jadi tidak dimatikan dari sini.`)
+    }
+    if (host.becomeMethod === 'su' && !READ_ONLY_ACTIONS.includes(action)) {
+      throw new Error(
+        `${host.name} memakai su untuk root. Jalankan "systemctl ${action === 'reset' ? 'reset-failed' : action === 'disable' ? 'disable --now' : action} ${unit}" lewat halaman Perintah dengan opsi root.`
+      )
+    }
+    const output = await this.run(host, (pw) => serviceScript(unit, action, pw), ACTION_TIMEOUT_MS)
+    const clipped = clip(output)
+    if (action === 'diagnose') {
+      const diagnosis = parseDiagnosis(unit, output)
+      return { ok: true, message: diagnosis.cause, output: '', diagnosis }
+    }
+    if (action !== 'logs' && output.includes('@@noroot')) {
+      return {
+        ok: false,
+        message: `Butuh akses root. Simpan password sudo untuk ${host.name} di Inventory, lalu coba lagi.`,
+        output: ''
+      }
+    }
+    if (BAD_PASSWORD.test(output)) {
+      return {
+        ok: false,
+        message: `Password sudo ${host.name} yang tersimpan salah. Perbarui di Inventory.`,
+        output: clipped
+      }
+    }
+    if (action === 'logs') return { ok: true, message: `Log ${unit}`, output: clipped }
+    if (action === 'restart' || action === 'start' || action === 'stop') {
+      const state = /@@active (\S+)/.exec(output)?.[1] ?? 'unknown'
+      const body = clipped.replace(/^@@active.*\n?/m, '')
+      if (action === 'stop') {
+        return state === 'active'
+          ? { ok: false, message: `${unit} masih berjalan setelah dihentikan.`, output: body }
+          : { ok: true, message: `${unit} dihentikan.`, output: body }
+      }
+      const verb = action === 'start' ? 'dijalankan' : 'di-restart'
+      return state === 'active'
+        ? { ok: true, message: `${unit} berhasil ${verb} dan sekarang berjalan.`, output: body }
+        : {
+            ok: false,
+            message: `${unit} masih ${state} setelah ${verb}. Lihat log di bawah untuk penyebabnya.`,
+            output: body
+          }
+    }
+    const code = /@@code (\d+)/.exec(output)?.[1]
+    if (action === 'disable') {
+      return code === '0'
+        ? { ok: true, message: `${unit} dihentikan dan tidak dinyalakan saat boot.`, output: '' }
+        : { ok: false, message: `Tidak bisa mematikan ${unit}.`, output: clipped }
+    }
+    return code === '0'
+      ? { ok: true, message: `Status gagal ${unit} dihapus.`, output: '' }
+      : { ok: false, message: `Tidak bisa menghapus status gagal ${unit}.`, output: clipped }
+  }
+
+  /** Detail server per bagian. Hanya membaca; diambil saat tab dibuka, tidak ikut polling. */
+  async inspect(hostId: string, section: InspectSection): Promise<HostInspect> {
+    if (!SECTIONS.includes(section)) throw new Error('Bagian tidak dikenal.')
+    const host = await this.activeHost(hostId)
+    const output = await this.run(host, (pw) => inspectScript(section, pw), INSPECT_TIMEOUT_MS)
+    return parseInspect(section, output)
+  }
+
+  /** Ukuran tiap subfolder (du satu tingkat), untuk mencari apa yang memenuhi disk. */
+  async diskUsage(hostId: string, path: string): Promise<DirUsage[]> {
+    const clean = path.replace(/\/+$/, '') || '/'
+    if (!SAFE_PATH.test(clean) || clean.split('/').includes('..')) {
+      throw new Error('Path tidak valid.')
+    }
+    const host = await this.activeHost(hostId)
+    const output = await this.run(host, (pw) => dirUsageScript(clean, pw), 120_000)
+    return parseDirUsage(output, clean)
+  }
+
+  /** Hentikan proses: TERM dulu, KILL bila dipaksa. */
+  async processAction(hostId: string, pid: number, force: boolean): Promise<ServiceActionResult> {
+    if (!Number.isInteger(pid) || pid <= 1) throw new Error('PID tidak valid.')
+    const host = await this.activeHost(hostId)
+    const output = await this.run(host, (pw) => killScript(pid, force, pw), ACTION_TIMEOUT_MS)
+    if (BAD_PASSWORD.test(output)) {
+      return { ok: false, message: `Password sudo ${host.name} yang tersimpan salah.`, output: '' }
+    }
+    const body = output.replace(/^@@\w+.*\n?/gm, '').trim()
+    return /@@code 0/.test(output)
+      ? {
+          ok: true,
+          message: `Sinyal ${force ? 'KILL' : 'TERM'} dikirim ke PID ${pid}.`,
+          output: ''
+        }
+      : {
+          ok: false,
+          message: NO_ROOT.test(output)
+            ? `Tidak bisa menghentikan PID ${pid}. Proses milik user lain butuh akses root.`
+            : `Tidak bisa menghentikan PID ${pid}.`,
+          output: body
+        }
+  }
+
+  async containerAction(
+    hostId: string,
+    id: string,
+    action: ContainerAction
+  ): Promise<ServiceActionResult> {
+    if (!CONTAINER_ID.test(id)) throw new Error('ID container tidak valid.')
+    if (!CONTAINER_ACTIONS.includes(action)) throw new Error('Aksi tidak dikenal.')
+    const host = await this.activeHost(hostId)
+    const output = await this.run(host, (pw) => containerScript(id, action, pw), ACTION_TIMEOUT_MS)
+    const body = clip((output.split('@@out\n')[1] ?? '').replace(/^@@code.*\n?/m, '').trimEnd())
+    if (action === 'logs') return { ok: true, message: `Log ${id}`, output: body }
+    const verb = { restart: 'di-restart', stop: 'dihentikan', start: 'dijalankan' }[action]
+    return /@@code 0/.test(output)
+      ? { ok: true, message: `Container ${id} ${verb}.`, output: '' }
+      : { ok: false, message: `Container ${id} gagal ${verb}.`, output: body }
+  }
+
+  private async activeHost(hostId: string): Promise<Host> {
+    const host = (await this.deps.inventory.listHosts()).find((h) => h.id === hostId)
+    if (!host) throw new Error('Host tidak ditemukan.')
+    if (host.disabled) throw new Error(`Host ${host.name} sedang nonaktif.`)
+    return host
+  }
+
+  /** Jalankan skrip di koneksi monitoring yang sudah ada (atau buka yang baru). */
+  private async run(
+    host: Host,
+    script: (sudoPassword: string | null) => string,
+    timeout: number
+  ): Promise<string> {
+    this.touch()
+    const conn = await withTimeout(
+      this.connection(host),
+      CONNECT_TIMEOUT_MS,
+      'Waktu habis saat menghubungi host.'
+    )
+    const password =
+      host.becomeMethod === 'su' ? null : await this.deps.inventory.sudoPasswordFor(host.id)
+    const raw = await execScript(conn.client, script(password), timeout)
+    return raw.replace(/\r/g, '')
+  }
+
+  /** Satu pengambilan per host pada satu waktu, walau polling datang bertumpuk. */
+  private collectOnce(host: Host): Promise<HostMetrics> {
+    const existing = this.running.get(host.id)
+    if (existing) return existing
+    const task = this.collect(host).finally(() => this.running.delete(host.id))
+    this.running.set(host.id, task)
+    return task
+  }
+
+  private async collect(host: Host): Promise<HostMetrics> {
+    const started = Date.now()
+    const base = { hostId: host.id, collectedAt: new Date().toISOString() }
+
+    try {
+      const conn = await withTimeout(
+        this.connection(host),
+        CONNECT_TIMEOUT_MS,
+        'Waktu habis saat menghubungi host.'
+      )
+      const output = await execScript(conn.client, collectScript(!conn.cpu), COLLECT_TIMEOUT_MS)
+      const sample = parseSample(output)
+      const now = Date.now()
+
+      let cpu: number | null = null
+      if (sample.cpuSecond && sample.cpu) cpu = cpuPercent(sample.cpu, sample.cpuSecond)
+      else if (sample.cpu && conn.cpu) cpu = cpuPercent(conn.cpu, sample.cpu)
+
+      let rxRate: number | null = null
+      let txRate: number | null = null
+      if (sample.net && conn.net && conn.at) {
+        const seconds = (now - conn.at) / 1000
+        if (seconds > 0) {
+          rxRate = Math.max(0, (sample.net.rx - conn.net.rx) / seconds)
+          txRate = Math.max(0, (sample.net.tx - conn.net.tx) / seconds)
+        }
+      }
+
+      conn.sudo = sample.metrics.sudo ?? conn.sudo
+      conn.cpu = sample.cpuSecond ?? sample.cpu
+      conn.net = sample.net
+      conn.at = now
+
+      return {
+        ...base,
+        ...sample.metrics,
+        status: 'online',
+        durationMs: now - started,
+        cpuPercent: cpu,
+        sudo: conn.sudo,
+        network: sample.net ? { rxRate, txRate } : undefined
+      }
+    } catch (error) {
+      this.close(host.id)
+      const issue = issueOf(error)
+      return {
+        ...base,
+        status: issue === 'network' ? 'offline' : 'error',
+        error: toMessage(error),
+        issue,
+        durationMs: Date.now() - started
+      }
+    }
+  }
+
+  private async connection(host: Host): Promise<Connection> {
+    const signature = signatureOf(host)
+    const current = this.connections.get(host.id)
+    if (current?.signature === signature) return current
+    if (current) this.close(host.id)
+
+    const waiting = this.pending.get(host.id)
+    if (waiting) return waiting
+
+    const task = this.open(host, signature).finally(() => this.pending.delete(host.id))
+    this.pending.set(host.id, task)
+    return task
+  }
+
+  private async open(host: Host, signature: string): Promise<Connection> {
+    const client = await this.deps.connector.connect(host)
+
+    const conn: Connection = { client, signature }
+    client.on('close', () => {
+      if (this.connections.get(host.id) === conn) this.connections.delete(host.id)
+    })
+    this.connections.set(host.id, conn)
+    return conn
+  }
+
+  private close(hostId: string): void {
+    const conn = this.connections.get(hostId)
+    if (!conn) return
+    this.connections.delete(hostId)
+    conn.client.end()
+  }
+
+  private touch(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = setTimeout(() => this.stop(), IDLE_MS)
+  }
+}

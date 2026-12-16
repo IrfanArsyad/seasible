@@ -1,0 +1,175 @@
+import { existsSync } from 'node:fs'
+import { StringDecoder } from 'node:string_decoder'
+import { Client, type ConnectConfig } from 'ssh2'
+import type { Host } from '@shared/types'
+import { listPrivateKeys, readPrivateKey } from './key-files'
+import { SshIssueError, SshNetworkError } from './issue'
+import type { HostKeyVerifier } from './known-hosts'
+
+const WINDOWS_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
+const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa']
+
+/** ssh-agent di komputer ini: service OpenSSH Agent di Windows, atau SSH_AUTH_SOCK. */
+export function defaultAgent(): string | undefined {
+  if (process.platform === 'win32') {
+    return existsSync(WINDOWS_AGENT_PIPE) ? WINDOWS_AGENT_PIPE : undefined
+  }
+  return process.env.SSH_AUTH_SOCK || undefined
+}
+
+/** Kode error jaringan: host mati, tidak terjangkau, atau port tertutup. */
+const NETWORK_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN'
+])
+
+/** Ubah error ssh2 menjadi pesan yang bisa ditindaklanjuti pengguna. */
+export function describeSshError(error: unknown, target: string): Error {
+  const err = error as NodeJS.ErrnoException & { level?: string }
+  const message = err?.message ?? String(error)
+  const code = err?.code ?? ''
+
+  if (NETWORK_CODES.has(code) || /timed out/i.test(message)) {
+    const reason =
+      code === 'ECONNREFUSED'
+        ? 'koneksi ditolak, port SSH tertutup atau salah'
+        : code === 'ENOTFOUND' || code === 'EAI_AGAIN'
+          ? 'alamat tidak ditemukan'
+          : code === 'EHOSTUNREACH' || code === 'ENETUNREACH'
+            ? 'host tidak terjangkau dari jaringan ini'
+            : 'waktu habis, host mati atau diblokir firewall'
+    return new SshNetworkError(`${target}: ${reason}.`, { cause: error })
+  }
+  if (err?.level === 'client-authentication' || /authentication methods failed/i.test(message)) {
+    return new SshIssueError(
+      'auth',
+      `${target}: login ditolak. Periksa user SSH dan private key.`,
+      { cause: error }
+    )
+  }
+  return new Error(`${target}: ${message}`, { cause: error })
+}
+
+/**
+ * Buka koneksi SSH. Host key diperiksa lewat `verifier` bila diberikan;
+ * alasan penolakannya diteruskan apa adanya.
+ */
+export function connectSsh(
+  config: ConnectConfig,
+  verifier: HostKeyVerifier | null
+): Promise<Client> {
+  const target = `${config.username}@${config.host}:${config.port ?? 22}`
+
+  return new Promise((resolve, reject) => {
+    const client = new Client()
+    let verifyError: unknown = null
+
+    const hostVerifier = verifier
+      ? (key: Buffer, verify: (valid: boolean) => void): void => {
+          verifier.verify(config.host ?? '', config.port ?? 22, key).then(
+            () => verify(true),
+            (error: unknown) => {
+              verifyError = error
+              verify(false)
+            }
+          )
+        }
+      : undefined
+
+    let settled = false
+
+    client.once('ready', () => {
+      settled = true
+      resolve(client)
+    })
+    // Pakai `on`, bukan `once`: ssh2 bisa memancarkan beberapa error (mis. timeout lalu
+    // "Connection lost before handshake"), dan error tanpa listener membuat main process crash.
+    // Error setelah `ready` cukup diabaikan di sini; koneksi tertutup dan stream yang
+    // sedang berjalan menerima `close`.
+    client.on('error', (error) => {
+      if (settled) return
+      settled = true
+      client.end()
+      reject(verifyError ?? describeSshError(error, target))
+    })
+    client.connect({ ...config, hostVerifier })
+  })
+}
+
+/**
+ * Konfigurasi koneksi langsung dari komputer ini ke host inventory.
+ * Memakai private key host; bila kosong, ssh-agent dan key default di folder .ssh.
+ */
+export async function hostConnectConfig(
+  host: Host,
+  passphrase: string | null
+): Promise<ConnectConfig> {
+  const base: ConnectConfig = {
+    host: host.address,
+    port: host.port || 22,
+    username: host.user || 'root',
+    readyTimeout: 10_000,
+    keepaliveInterval: 15_000,
+    keepaliveCountMax: 2
+  }
+
+  if (host.privateKeyPath) {
+    return { ...base, privateKey: await readPrivateKey(host.privateKeyPath, passphrase) }
+  }
+
+  const agent = defaultAgent()
+  const fallback = (await listPrivateKeys()).find(
+    (key) => !key.encrypted && DEFAULT_KEYS.includes(key.name)
+  )
+  if (!agent && !fallback) {
+    throw new Error(
+      'Host ini belum memakai private key, dan tidak ada key default (id_ed25519, id_rsa) atau ssh-agent di komputer ini. Pilih private key lewat Edit host.'
+    )
+  }
+  return {
+    ...base,
+    agent,
+    privateKey: fallback ? await readPrivateKey(fallback.path) : undefined
+  }
+}
+
+/**
+ * ssh2 "Unable to exec": server menolak channel perintah (ForceCommand, akun shell terbatas
+ * seperti git-shell/rbash, server khusus SFTP, atau batas MaxSessions).
+ */
+export function describeExecError(error: Error): Error {
+  if (!/unable to exec/i.test(error.message)) return error
+  return new Error(
+    'Server menolak menjalankan perintah lewat SSH. Biasanya akun ini dibatasi (ForceCommand, git-shell/rbash, atau khusus SFTP). Pakai user lain yang punya shell biasa, atau cek /etc/ssh/sshd_config di server.',
+    { cause: error }
+  )
+}
+
+/** Jalankan skrip shell lewat stdin `sh -s`, supaya tidak bergantung pada shell login user. */
+export function execScript(client: Client, script: string, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    client.exec('sh -s', (error, stream) => {
+      if (error) return reject(describeExecError(error))
+
+      const decoder = new StringDecoder('utf8')
+      let output = ''
+      const timer = setTimeout(() => {
+        stream.close()
+        reject(new SshNetworkError('Waktu habis menunggu jawaban host.'))
+      }, timeoutMs)
+
+      stream.on('data', (data: Buffer) => (output += decoder.write(data)))
+      stream.stderr.on('data', () => undefined)
+      stream.on('close', () => {
+        clearTimeout(timer)
+        resolve(output + decoder.end())
+      })
+      stream.end(script)
+    })
+  })
+}

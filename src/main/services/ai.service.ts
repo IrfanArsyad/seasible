@@ -1,0 +1,898 @@
+import { randomUUID } from 'node:crypto'
+import { dangerReason } from '@shared/dangerous-command'
+import { toMessage } from '@shared/errors'
+import { IpcChannels } from '@shared/ipc'
+import type {
+  AiApprovalMode,
+  AiEvent,
+  AiMessage,
+  AiSettings,
+  AiTestResult,
+  AiToolCall,
+  AiUsage,
+  HostMetrics,
+  RecipeOptionValue,
+  WorkflowInput
+} from '@shared/types'
+import { describeWorkflow, layoutWorkflow, type WorkflowPlan } from '@shared/workflow-layout'
+import { checkCli, completeWithClaude, completeWithCodex } from '../ai/cli'
+import { cleanMessages, dataUrl, numberImages } from '../ai/images'
+import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
+import { recipeCatalog } from '../provisioning/composer'
+import type { EventBus } from '../app/event-bus'
+import type { CommandService } from './command.service'
+import type { InventoryService } from './inventory.service'
+import type { MonitoringService } from './monitoring.service'
+import type { RunService } from './run.service'
+import type { SettingsService } from './settings.service'
+import type { WorkflowService } from './workflow.service'
+
+const MAX_STEPS = 10
+const MAX_TOOL_OUTPUT = 6_000
+// eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g
+
+const SYSTEM_PROMPT = `Kamu adalah asisten Seasible, aplikasi desktop untuk mengelola server Linux lewat SSH dan Ansible.
+Jawab dalam bahasa Indonesia yang santai, singkat, dan jelas.
+Cara kerja:
+- Gunakan tools untuk melihat fakta sebelum menyimpulkan: daftar server, status server, riwayat run, dan log run.
+- Server dengan active=false sedang dinonaktifkan pengguna: jangan dicek atau dijalankan; sarankan mengaktifkannya di Inventory bila dibutuhkan.
+- Pengguna bisa melampirkan gambar (biasanya screenshot error atau tampilan aplikasi). Baca isinya dengan teliti. Nomor gambar (#1, #2) hanya penanda internal: sebut "gambar tadi" atau "gambar kedua", bukan nomornya.
+- Hasil run bisa berisi "access" (URL, user, password, catatan) untuk aplikasi yang baru dipasang. Setelah run selesai, selalu sampaikan cara mengaksesnya dengan jelas: alamat yang bisa diklik, user, dan password apa adanya.
+- Untuk diagnosa, utamakan perintah yang hanya membaca (systemctl status, journalctl, ss -ltnp, df -h, free -m, nginx -t, tail log).
+- Perintah yang mengubah server boleh diusulkan lewat run_command; pengguna akan diminta menyetujui setiap perintah. Jelaskan dulu tujuannya dalam satu kalimat.
+- Jangan menjalankan perintah yang menghapus data, mematikan SSH, atau me-reboot tanpa permintaan jelas dari pengguna.
+- Perintah dijalankan non-interaktif: pakai flag -y, jangan editor interaktif (vim/nano), jangan perintah yang menunggu input.
+- Bila perintah ditolak pengguna, jangan ulangi perintah yang sama; tawarkan alternatif.
+- Akhiri dengan ringkasan: apa penyebabnya dan apa langkah berikutnya.
+Workflow:
+- Workflow adalah urutan langkah yang disimpan lalu bisa dijalankan berulang kali: node Server (host/group tujuan) diikuti paket atau aksi dari katalog (Nginx, Docker, perintah bash, file, git, service, dan lainnya). Satu workflow boleh punya beberapa alur untuk server berbeda.
+- Untuk membuat atau mengubah workflow: panggil list_packages untuk melihat id paket dan opsinya, lalu save_workflow. Pakai nama host/group dari list_hosts sebagai target.
+- Isi opsi yang wajib (misalnya domain) dari permintaan pengguna. Bila tidak diketahui, tetap simpan dan sebutkan opsi yang perlu dilengkapi pengguna di canvas.
+- Urutkan langkah dengan logis: update dasar dulu, firewall sebelum web server, Nginx sebelum Certbot, runtime sebelum aplikasinya.
+- Hanya panggil run_workflow bila pengguna meminta dijalankan; sarankan check mode (simulasi) untuk percobaan pertama.
+- Paket "nginx-site" punya opsi mode sesuai jenis aplikasi: proxy (Node.js/Go/Python/Java di port), php (Laravel/WordPress lewat PHP-FPM; Laravel memakai folder public), spa (hasil build React/Vue), static. Pilih mode yang cocok dengan aplikasi pengguna.
+
+Cloudflare:
+- Halaman Cloudflare di aplikasi terhubung ke API Cloudflare: membuat tunnel, menambah rute domain ke layanan di server (DNS dibuat otomatis), dan memasang cloudflared di server. Arahkan pengguna ke halaman itu bila ingin online-kan aplikasi tanpa membuka port atau tanpa IP publik.`
+
+const TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'list_hosts',
+      description: 'Daftar server di inventory beserta alamat, user SSH, dan group.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'host_status',
+      description:
+        'Kondisi terkini satu server: online/offline, CPU, RAM, disk, uptime, service yang gagal, dan akses root.',
+      parameters: {
+        type: 'object',
+        properties: { host: { type: 'string', description: 'Nama host di inventory.' } },
+        required: ['host']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'recent_runs',
+      description:
+        'Riwayat run terbaru (playbook, perintah, paket) beserta status dan host yang gagal.',
+      parameters: {
+        type: 'object',
+        properties: { limit: { type: 'number', description: 'Jumlah run, default 10.' } }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_run_log',
+      description: 'Bagian akhir log satu run, untuk mencari penyebab kegagalan.',
+      parameters: {
+        type: 'object',
+        properties: { run_id: { type: 'string' } },
+        required: ['run_id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_packages',
+      description:
+        'Katalog paket dan aksi yang bisa dipakai sebagai langkah workflow, beserta opsi, default, dan pilihannya.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_workflows',
+      description: 'Daftar workflow tersimpan.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_workflow',
+      description: 'Isi satu workflow: alur per server beserta langkah dan opsinya.',
+      parameters: {
+        type: 'object',
+        properties: { workflow_id: { type: 'string' } },
+        required: ['workflow_id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_workflow',
+      description:
+        'Buat workflow baru, atau ganti isi workflow yang ada bila workflow_id diisi. Tidak mengubah server; pengguna bisa membukanya di canvas.',
+      parameters: {
+        type: 'object',
+        properties: {
+          workflow_id: { type: 'string', description: 'Kosongkan untuk membuat baru.' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          flows: {
+            type: 'array',
+            description: 'Satu alur per kelompok server.',
+            items: {
+              type: 'object',
+              properties: {
+                target: {
+                  type: 'string',
+                  description: 'Nama host atau group. Kosong berarti semua server.'
+                },
+                steps: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      package: { type: 'string', description: 'Id paket dari list_packages.' },
+                      options: {
+                        type: 'object',
+                        description: 'Opsi paket. Yang tidak diisi memakai default.'
+                      }
+                    },
+                    required: ['package']
+                  }
+                }
+              },
+              required: ['target', 'steps']
+            }
+          }
+        },
+        required: ['name', 'flows']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'run_workflow',
+      description:
+        'Jalankan workflow tersimpan ke servernya. Pengguna harus menyetujui dulu. Mengembalikan hasil dan log.',
+      parameters: {
+        type: 'object',
+        properties: {
+          workflow_id: { type: 'string' },
+          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' }
+        },
+        required: ['workflow_id', 'check_mode']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'run_command',
+      description:
+        'Jalankan perintah bash di server lewat Ansible. Pengguna harus menyetujui dulu. Mengembalikan output per host.',
+      parameters: {
+        type: 'object',
+        properties: {
+          command: { type: 'string', description: 'Perintah bash, boleh beberapa baris.' },
+          target: {
+            type: 'string',
+            description: 'Nama host atau group. Kosong berarti semua server.'
+          },
+          as_root: { type: 'boolean', description: 'Jalankan sebagai root (sudo/su).' }
+        },
+        required: ['command', 'target', 'as_root']
+      }
+    }
+  }
+] as const
+
+interface Chat {
+  controller: AbortController
+  mode: AiApprovalMode
+}
+
+interface PendingApproval {
+  chatId: string
+  resolve: (allowed: boolean) => void
+}
+
+/** Potong teks panjang dari depan, karena bagian akhir log biasanya paling penting. */
+function tail(text: string, max = MAX_TOOL_OUTPUT): string {
+  const clean = text.replace(ANSI, '').replace(/\r/g, '')
+  return clean.length > max ? `...(dipotong)\n${clean.slice(-max)}` : clean
+}
+
+function summarizeMetrics(m: HostMetrics): Record<string, unknown> {
+  if (m.status !== 'online') return { status: m.status, error: m.error }
+  return {
+    status: 'online',
+    hostname: m.hostname,
+    os: m.os,
+    uptime_hours: m.uptimeSeconds ? Math.round(m.uptimeSeconds / 3600) : undefined,
+    cpu_percent: m.cpuPercent,
+    load: m.load,
+    memory_used_percent: m.memory
+      ? Math.round((1 - m.memory.availableKb / m.memory.totalKb) * 100)
+      : undefined,
+    disks: m.disks?.map((d) => ({
+      mount: d.mount,
+      used_percent: d.totalKb ? Math.round((d.usedKb / d.totalKb) * 100) : 0
+    })),
+    failed_services: m.failedServices,
+    root_access: m.sudo,
+    top_processes: m.processes?.slice(0, 5)
+  }
+}
+
+/** Satu potongan stream chat completions (Server-Sent Events). */
+interface StreamChunk {
+  choices?: {
+    delta?: {
+      content?: string | null
+      tool_calls?: {
+        index: number
+        id?: string
+        function?: { name?: string; arguments?: string }
+      }[]
+    }
+  }[]
+  error?: { message?: string }
+  /** Chunk terakhir bila `stream_options.include_usage` aktif. */
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    prompt_tokens_details?: { cached_tokens?: number }
+  } | null
+}
+
+/**
+ * Asisten AI lewat API yang kompatibel OpenAI (misalnya 9router di localhost:20128/v1).
+ * Model boleh membaca data Seasible sendiri; perintah ke server selalu menunggu persetujuan.
+ */
+export class AiService {
+  private readonly chats = new Map<string, Chat>()
+  private readonly approvals = new Map<string, PendingApproval>()
+
+  constructor(
+    private readonly deps: {
+      workflows: WorkflowService
+      settings: SettingsService
+      inventory: InventoryService
+      monitoring: MonitoringService
+      runs: RunService
+      commands: CommandService
+      events: EventBus
+    }
+  ) {}
+
+  /** Cek provider yang dipilih: CLI terpasang dan login, atau alamat API dan daftar model. */
+  async test(): Promise<AiTestResult> {
+    const { provider, baseUrl } = (await this.deps.settings.getSettings()).ai
+    if (provider !== 'router') {
+      const status = await checkCli(provider)
+      return { ...status, models: [] }
+    }
+    try {
+      const res = await fetch(`${baseUrl}/models`, {
+        headers: await this.headers(),
+        signal: AbortSignal.timeout(10_000)
+      })
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: `${baseUrl} menjawab ${res.status}. ${res.status === 401 ? 'API key salah atau belum diisi.' : await res.text().then((t) => t.slice(0, 200))}`,
+          models: []
+        }
+      }
+      const data = (await res.json()) as { data?: { id: string }[] }
+      const models = (data.data ?? []).map((m) => m.id).sort()
+      return {
+        ok: true,
+        message: models.length
+          ? `Terhubung. ${models.length} model tersedia.`
+          : 'Terhubung, tetapi belum ada model.',
+        models
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        message: `Tidak bisa menghubungi ${baseUrl}: ${toMessage(error)}. Pastikan 9router sudah berjalan.`,
+        models: []
+      }
+    }
+  }
+
+  /**
+   * Satu giliran asisten: kirim percakapan, jalankan tools yang diminta model, ulangi sampai
+   * model selesai menjawab. Teks dialirkan lewat event; percakapan lengkap dikembalikan.
+   */
+  async chat(
+    chatId: string,
+    history: AiMessage[],
+    context = '',
+    mode: AiApprovalMode = 'manual'
+  ): Promise<AiMessage[]> {
+    const { ai } = await this.deps.settings.getSettings()
+    if (ai.provider === 'router' && !ai.model) {
+      throw new Error('Pilih model AI dulu di Settings, bagian Asisten AI.')
+    }
+
+    this.cancel(chatId)
+    const controller = new AbortController()
+    this.chats.set(chatId, { controller, mode })
+    const messages: AiMessage[] = cleanMessages(history)
+
+    try {
+      for (let step = 0; step < MAX_STEPS; step++) {
+        const reply = await this.complete(chatId, ai, messages, context, controller.signal)
+        messages.push(reply)
+        if (!reply.tool_calls?.length) return messages
+
+        for (const call of reply.tool_calls) {
+          if (controller.signal.aborted) break
+          const content = await this.runTool(chatId, call, controller.signal)
+          messages.push({ role: 'tool', tool_call_id: call.id, content })
+        }
+        if (controller.signal.aborted) break
+      }
+      if (!controller.signal.aborted) {
+        messages.push({
+          role: 'assistant',
+          content: 'Saya berhenti di sini supaya tidak berputar terlalu lama. Mau saya lanjutkan?'
+        })
+      }
+      return messages
+    } finally {
+      this.chats.delete(chatId)
+    }
+  }
+
+  cancel(chatId: string): void {
+    this.chats.get(chatId)?.controller.abort()
+    this.chats.delete(chatId)
+  }
+
+  approve(approvalId: string, allowed: boolean, autoAfter = false): void {
+    const pending = this.approvals.get(approvalId)
+    const chat = pending && this.chats.get(pending.chatId)
+    if (chat && allowed && autoAfter) chat.mode = 'auto'
+    pending?.resolve(Boolean(allowed))
+    this.approvals.delete(approvalId)
+  }
+
+  private emit(event: AiEvent): void {
+    this.deps.events.emit(IpcChannels.ai.event, event)
+  }
+
+  private async headers(): Promise<Record<string, string>> {
+    const key = await this.deps.settings.getAiKey()
+    return {
+      'Content-Type': 'application/json',
+      ...(key ? { Authorization: `Bearer ${key}` } : {})
+    }
+  }
+
+  /** Minta satu jawaban (streaming) dan rakit teks serta tool call-nya. */
+  private async complete(
+    chatId: string,
+    ai: AiSettings,
+    messages: AiMessage[],
+    context: string,
+    signal: AbortSignal
+  ): Promise<AiMessage> {
+    const system = context
+      ? `${SYSTEM_PROMPT}\nKonteks layar pengguna saat ini: ${context}`
+      : SYSTEM_PROMPT
+    if (ai.provider !== 'router') return this.completeWithCli(chatId, ai, messages, system, signal)
+    const request = async (includeUsage: boolean): Promise<Response> => {
+      try {
+        return await fetch(`${ai.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: await this.headers(),
+          signal,
+          body: JSON.stringify({
+            model: ai.model,
+            stream: true,
+            ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
+            messages: [{ role: 'system', content: system }, ...withImageParts(messages)],
+            tools: TOOLS
+          })
+        })
+      } catch (error) {
+        if (signal.aborted) throw error
+        throw new Error(
+          `Tidak bisa menghubungi AI di ${ai.baseUrl}: ${toMessage(error)}. Pastikan 9router berjalan.`,
+          { cause: error }
+        )
+      }
+    }
+    let res = await request(true)
+    // Sebagian server tidak mengenal stream_options; ulangi tanpa laporan token.
+    if (res.status === 400 || res.status === 422) {
+      const text = await res.text().catch(() => '')
+      if (/stream_options|include_usage/i.test(text)) res = await request(false)
+      else throw new Error(`AI menolak permintaan (${res.status}): ${text.slice(0, 300)}`)
+    }
+    if (!res.ok || !res.body) {
+      const text = await res.text().catch(() => '')
+      throw new Error(`AI menolak permintaan (${res.status}): ${text.slice(0, 300)}`)
+    }
+
+    let content = ''
+    let usage: StreamChunk['usage']
+    const calls: AiToolCall[] = []
+    const decoder = new TextDecoder()
+    const reader = res.body.getReader()
+    let buffer = ''
+
+    const handle = (line: string): void => {
+      if (!line.startsWith('data:')) return
+      const data = line.slice(5).trim()
+      if (!data || data === '[DONE]') return
+      let chunk: StreamChunk
+      try {
+        chunk = JSON.parse(data) as StreamChunk
+      } catch {
+        return
+      }
+      if (chunk.error) throw new Error(`AI: ${chunk.error.message ?? 'kesalahan tidak dikenal'}`)
+      if (chunk.usage) usage = chunk.usage
+      const delta = chunk.choices?.[0]?.delta
+      if (!delta) return
+      if (delta.content) {
+        content += delta.content
+        this.emit({ chatId, type: 'delta', text: delta.content })
+      }
+      for (const part of delta.tool_calls ?? []) {
+        const call = (calls[part.index] ??= {
+          id: '',
+          type: 'function',
+          function: { name: '', arguments: '' }
+        })
+        if (part.id) call.id = part.id
+        if (part.function?.name) call.function.name += part.function.name
+        if (part.function?.arguments) call.function.arguments += part.function.arguments
+      }
+    }
+
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) handle(line.trim())
+    }
+    if (buffer.trim()) handle(buffer.trim())
+    if (usage) {
+      this.emit({
+        chatId,
+        type: 'usage',
+        usage: {
+          provider: 'router',
+          model: ai.model,
+          inputTokens: usage.prompt_tokens ?? 0,
+          outputTokens: usage.completion_tokens ?? 0,
+          cachedTokens: usage.prompt_tokens_details?.cached_tokens ?? 0
+        }
+      })
+    }
+
+    const toolCalls = calls.filter(Boolean).map((c) => ({ ...c, id: c.id || randomUUID() }))
+    return {
+      role: 'assistant',
+      content: content || null,
+      ...(toolCalls.length ? { tool_calls: toolCalls } : {})
+    }
+  }
+
+  /**
+   * Claude Code / Codex: percakapan dikirim sebagai teks, tool dipanggil lewat blok
+   * `<tool_call>`, lalu dirakit kembali ke format pesan yang sama dengan provider API.
+   */
+  private async completeWithCli(
+    chatId: string,
+    ai: AiSettings,
+    messages: AiMessage[],
+    system: string,
+    signal: AbortSignal
+  ): Promise<AiMessage> {
+    const stream = new ToolCallStream()
+    const show = (text: string): void => {
+      if (text) this.emit({ chatId, type: 'delta', text })
+    }
+    const { byMessage, sent } = numberImages(messages)
+    const input = {
+      system: `${system}\n${toolInstructions(TOOLS)}`,
+      prompt: renderTranscript(
+        messages,
+        byMessage.map((refs) => refs.map((r) => r.n))
+      ),
+      images: sent,
+      signal,
+      onText: (text: string) => show(stream.push(text)),
+      onUsage: (usage: Omit<AiUsage, 'provider'>) =>
+        this.emit({ chatId, type: 'usage', usage: { ...usage, provider: ai.provider } })
+    }
+    if (ai.provider === 'claude') await completeWithClaude({ ...input, model: ai.claudeModel })
+    else await completeWithCodex({ ...input, model: ai.codexModel })
+    show(stream.flush())
+    return stream.result()
+  }
+
+  private async runTool(chatId: string, call: AiToolCall, signal: AbortSignal): Promise<string> {
+    let args: Record<string, unknown>
+    try {
+      args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>
+    } catch {
+      return 'Argumen tool bukan JSON yang valid.'
+    }
+    const name = call.function.name
+    const base = { chatId, type: 'tool' as const, callId: call.id, name }
+
+    try {
+      switch (name) {
+        case 'list_hosts': {
+          this.emit({ ...base, summary: 'Melihat daftar server', status: 'running' })
+          const [hosts, groups] = await Promise.all([
+            this.deps.inventory.listHosts(),
+            this.deps.inventory.listGroups()
+          ])
+          this.emit({ ...base, summary: 'Melihat daftar server', status: 'done' })
+          return JSON.stringify(
+            hosts.map((h) => ({
+              name: h.name,
+              address: h.address,
+              port: h.port,
+              user: h.user || 'root',
+              groups: groups.filter((g) => h.groupIds.includes(g.id)).map((g) => g.name),
+              root_method: h.becomeMethod ?? 'sudo',
+              active: !h.disabled,
+              notes: h.notes || undefined
+            }))
+          )
+        }
+        case 'host_status': {
+          const hostName = String(args.host ?? '')
+          const summary = `Mengecek kondisi ${hostName}`
+          this.emit({ ...base, summary, status: 'running' })
+          const host = (await this.deps.inventory.listHosts()).find((h) => h.name === hostName)
+          if (!host) {
+            this.emit({ ...base, summary, status: 'error' })
+            return `Host "${hostName}" tidak ada di inventory.`
+          }
+          const [metrics] = await this.deps.monitoring.snapshot([host.id])
+          this.emit({ ...base, summary, status: 'done' })
+          return JSON.stringify(metrics ? summarizeMetrics(metrics) : { status: 'unknown' })
+        }
+        case 'recent_runs': {
+          this.emit({ ...base, summary: 'Melihat riwayat run', status: 'running' })
+          const limit = Math.min(30, Math.max(1, Number(args.limit) || 10))
+          const runs = (await this.deps.runs.list()).slice(0, limit)
+          this.emit({ ...base, summary: 'Melihat riwayat run', status: 'done' })
+          return JSON.stringify(
+            runs.map((r) => ({
+              id: r.id,
+              name: r.label ?? r.playbook,
+              status: r.status,
+              target: r.limit || 'semua',
+              started: r.startedAt,
+              error: r.error,
+              failed_hosts: r.hosts
+                ?.filter((h) => h.problem)
+                .map((h) => ({
+                  host: h.host,
+                  problem: h.problem?.kind,
+                  message: h.problem?.message
+                })),
+              access: r.access
+            }))
+          )
+        }
+        case 'read_run_log': {
+          const runId = String(args.run_id ?? '')
+          this.emit({ ...base, summary: 'Membaca log run', status: 'running', runId })
+          const log = await this.deps.runs.log(runId)
+          this.emit({ ...base, summary: 'Membaca log run', status: 'done', runId })
+          return log ? tail(log) : 'Log run tidak ditemukan.'
+        }
+        case 'list_packages': {
+          this.emit({ ...base, summary: 'Melihat katalog paket', status: 'done' })
+          return JSON.stringify(
+            recipeCatalog().map((r) => ({
+              id: r.id,
+              label: r.label,
+              category: r.category,
+              description: r.description,
+              options: r.options.map((o) => ({
+                key: o.key,
+                type: o.type,
+                default: o.default,
+                ...(o.choices ? { choices: o.choices.map((c) => c.value) } : {}),
+                ...(o.hint ? { hint: o.hint } : {})
+              }))
+            }))
+          )
+        }
+        case 'list_workflows': {
+          this.emit({ ...base, summary: 'Melihat daftar workflow', status: 'done' })
+          return JSON.stringify(await this.deps.workflows.list())
+        }
+        case 'get_workflow': {
+          const workflow = await this.deps.workflows.get(String(args.workflow_id ?? ''))
+          this.emit({
+            ...base,
+            summary: `Membaca workflow ${workflow.name}`,
+            status: 'done',
+            workflowId: workflow.id
+          })
+          return JSON.stringify({
+            id: workflow.id,
+            name: workflow.name,
+            description: workflow.description,
+            flows: describeWorkflow(workflow).map((plan) => ({
+              target: plan.target || 'semua server',
+              steps: plan.steps.map((s) => ({ package: s.recipeId, options: s.options }))
+            }))
+          })
+        }
+        case 'save_workflow':
+          return await this.saveWorkflow(base, args)
+        case 'run_workflow':
+          return await this.runWorkflow(chatId, call, args, signal)
+        case 'run_command':
+          return await this.runCommand(chatId, call, args, signal)
+        default:
+          return `Tool "${name}" tidak dikenal.`
+      }
+    } catch (error) {
+      this.emit({ ...base, summary: name, status: 'error' })
+      return `Gagal: ${toMessage(error)}`
+    }
+  }
+
+  private async runCommand(
+    chatId: string,
+    call: AiToolCall,
+    args: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<string> {
+    const command = String(args.command ?? '').trim()
+    const target = String(args.target ?? '').trim()
+    const asRoot = Boolean(args.as_root)
+    const base = { chatId, type: 'tool' as const, callId: call.id, name: 'run_command' }
+    const summary = `${command.split('\n')[0]} · ${target || 'semua server'}${asRoot ? ' · root' : ''}`
+    if (!command) return 'Perintah kosong.'
+
+    const allowed = await this.askApproval(chatId, signal, {
+      title: 'AI ingin menjalankan perintah di',
+      command,
+      target: target || 'semua server',
+      asRoot,
+      reason: dangerReason(command) ?? ''
+    })
+    if (!allowed) {
+      this.emit({ ...base, summary, status: 'denied' })
+      return 'Pengguna MENOLAK perintah ini. Jangan jalankan ulang; tanyakan atau tawarkan alternatif.'
+    }
+
+    this.emit({ ...base, summary, status: 'running' })
+    const run = await this.deps.commands.run({ command, limit: target, become: asRoot })
+    this.emit({ ...base, summary, status: 'running', runId: run.id })
+    const done = await this.deps.runs.waitFor(run.id)
+    this.emit({
+      ...base,
+      summary,
+      status: done.status === 'success' ? 'done' : 'error',
+      runId: run.id
+    })
+    const log = await this.deps.runs.log(run.id)
+    return JSON.stringify({
+      status: done.status,
+      hosts: done.hosts?.map((h) => ({
+        host: h.host,
+        failed: h.failed > 0 || h.unreachable > 0,
+        problem: h.problem?.message
+      })),
+      access: done.access,
+      output: tail(log)
+    })
+  }
+
+  /** Bangun graf dari alur yang diminta model, validasi, lalu simpan. */
+  private async saveWorkflow(
+    base: { chatId: string; type: 'tool'; callId: string; name: string },
+    args: Record<string, unknown>
+  ): Promise<string> {
+    const name = String(args.name ?? '').trim()
+    const summary = `Menyusun workflow ${name}`
+    this.emit({ ...base, summary, status: 'running' })
+
+    const catalog = new Map(recipeCatalog().map((r) => [r.id, r]))
+    const flows = Array.isArray(args.flows) ? (args.flows as Record<string, unknown>[]) : []
+    if (!name || flows.length === 0) {
+      this.emit({ ...base, summary, status: 'error' })
+      return 'Nama dan minimal satu alur (flows) wajib diisi.'
+    }
+
+    const plans: WorkflowPlan[] = []
+    for (const flow of flows) {
+      const steps = Array.isArray(flow.steps) ? (flow.steps as Record<string, unknown>[]) : []
+      const plan: WorkflowPlan = { target: String(flow.target ?? '').trim(), steps: [] }
+      for (const step of steps) {
+        const recipe = catalog.get(String(step.package ?? ''))
+        if (!recipe) {
+          this.emit({ ...base, summary, status: 'error' })
+          return `Paket "${String(step.package)}" tidak ada. Panggil list_packages untuk melihat id yang benar.`
+        }
+        const given = (step.options ?? {}) as Record<string, unknown>
+        const options: Record<string, RecipeOptionValue> = {}
+        for (const option of recipe.options) {
+          const value = given[option.key]
+          if (value === undefined || value === null) options[option.key] = option.default
+          else if (option.type === 'boolean')
+            options[option.key] = value === true || value === 'true'
+          else options[option.key] = Array.isArray(value) ? value.join(', ') : String(value)
+        }
+        plan.steps.push({ recipeId: recipe.id, label: recipe.label, options })
+      }
+      if (plan.steps.length === 0) {
+        this.emit({ ...base, summary, status: 'error' })
+        return 'Setiap alur butuh minimal satu langkah.'
+      }
+      plans.push(plan)
+    }
+
+    const input: WorkflowInput = {
+      id: String(args.workflow_id ?? '').trim() || undefined,
+      name,
+      description: String(args.description ?? '').trim(),
+      ...layoutWorkflow(plans)
+    }
+    // Validasi seperti saat dijalankan; workflow tetap disimpan supaya pengguna bisa melengkapinya.
+    let problem = ''
+    try {
+      this.deps.workflows.preview(input)
+    } catch (error) {
+      problem = toMessage(error)
+    }
+    const saved = await this.deps.workflows.save(input)
+    this.emit({
+      ...base,
+      summary: `Workflow ${saved.name} disimpan`,
+      status: 'done',
+      workflowId: saved.id
+    })
+    return JSON.stringify({
+      workflow_id: saved.id,
+      saved: true,
+      ready_to_run: !problem,
+      ...(problem ? { needs_attention: problem } : {})
+    })
+  }
+
+  private async runWorkflow(
+    chatId: string,
+    call: AiToolCall,
+    args: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<string> {
+    const workflow = await this.deps.workflows.get(String(args.workflow_id ?? ''))
+    const checkMode = Boolean(args.check_mode)
+    const plans = describeWorkflow(workflow)
+    const base = { chatId, type: 'tool' as const, callId: call.id, name: 'run_workflow' }
+    const summary = `Workflow ${workflow.name}${checkMode ? ' (check mode)' : ''}`
+    this.deps.workflows.preview(workflow)
+
+    const allowed = await this.askApproval(chatId, signal, {
+      title: checkMode ? 'AI ingin mensimulasikan workflow di' : 'AI ingin menjalankan workflow di',
+      command: [
+        `Workflow: ${workflow.name}${checkMode ? ' (check mode, tidak mengubah server)' : ''}`,
+        ...plans.flatMap((plan) => [
+          `${plan.target || 'Semua server'}:`,
+          ...plan.steps.map((step, i) => `  ${i + 1}. ${step.label}`)
+        ])
+      ].join('\n'),
+      target: [...new Set(plans.map((p) => p.target || 'semua server'))].join(', '),
+      asRoot: true,
+      reason: ''
+    })
+    if (!allowed) {
+      this.emit({ ...base, summary, status: 'denied', workflowId: workflow.id })
+      return 'Pengguna MENOLAK menjalankan workflow ini. Jangan jalankan ulang tanpa diminta.'
+    }
+
+    this.emit({ ...base, summary, status: 'running', workflowId: workflow.id })
+    const run = await this.deps.workflows.run({ workflow, checkMode })
+    this.emit({ ...base, summary, status: 'running', runId: run.id, workflowId: workflow.id })
+    const done = await this.deps.runs.waitFor(run.id)
+    this.emit({
+      ...base,
+      summary,
+      status: done.status === 'success' ? 'done' : 'error',
+      runId: run.id,
+      workflowId: workflow.id
+    })
+    return JSON.stringify({
+      status: done.status,
+      hosts: done.hosts?.map((h) => ({
+        host: h.host,
+        failed: h.failed > 0 || h.unreachable > 0,
+        problem: h.problem?.message
+      })),
+      access: done.access,
+      output: tail(await this.deps.runs.log(run.id))
+    })
+  }
+
+  /** Tampilkan kartu izin dan tunggu jawaban pengguna. Dibatalkan berarti ditolak. */
+  private async askApproval(
+    chatId: string,
+    signal: AbortSignal,
+    request: { title: string; command: string; target: string; asRoot: boolean; reason: string }
+  ): Promise<boolean> {
+    const approvalId = randomUUID()
+    // Mode Otomatis: yang tidak berisiko langsung jalan, kartunya tetap tampil sebagai catatan.
+    if (this.chats.get(chatId)?.mode === 'auto' && !request.reason) {
+      this.emit({ chatId, type: 'approval', approvalId, ...request, auto: true })
+      return true
+    }
+    const allowed = await new Promise<boolean>((resolve) => {
+      this.approvals.set(approvalId, { chatId, resolve })
+      signal.addEventListener('abort', () => resolve(false), { once: true })
+      this.emit({ chatId, type: 'approval', approvalId, ...request })
+    })
+    this.approvals.delete(approvalId)
+    return allowed
+  }
+}
+
+/**
+ * Format chat completions untuk pesan bergambar: teks dan `image_url` (data URL). Gambar lama
+ * di luar batas kiriman diganti catatan supaya model tahu gambar itu pernah ada.
+ */
+function withImageParts(messages: AiMessage[]): unknown[] {
+  const { byMessage, sent } = numberImages(messages)
+  const keep = new Set(sent.map((r) => r.n))
+  return messages.map((message, index) => {
+    if (!message.images?.length) return message
+    const rest: AiMessage = { ...message }
+    delete rest.images
+    let text = message.content ?? ''
+    const images: unknown[] = []
+    for (const ref of byMessage[index]) {
+      if (keep.has(ref.n))
+        images.push({ type: 'image_url', image_url: { url: dataUrl(ref.image) } })
+      else text += ` [gambar #${ref.n} tidak dilampirkan lagi]`
+    }
+    return { ...rest, content: [{ type: 'text', text }, ...images] }
+  })
+}

@@ -1,0 +1,77 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { Dialog } from 'bits-ui'
+  import Icon from './Icon.svelte'
+  import { overlayClass } from './styles'
+
+  interface Props {
+    open?: boolean
+    title: string
+    description?: string
+    /** Lebar panel, misalnya `max-w-xl`. */
+    width?: string
+    onclose?: () => void
+    header?: Snippet
+    footer?: Snippet
+    children: Snippet
+  }
+
+  let {
+    open = $bindable(false),
+    title,
+    description,
+    width = 'max-w-xl',
+    onclose,
+    header,
+    footer,
+    children
+  }: Props = $props()
+</script>
+
+<Dialog.Root
+  bind:open
+  onOpenChange={(value) => {
+    if (!value) onclose?.()
+  }}
+>
+  <Dialog.Portal>
+    <Dialog.Overlay class={overlayClass} />
+    <Dialog.Content
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      class={[
+        'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-card shadow-popover outline-none',
+        'state-open:animate-in state-open:slide-in-from-right state-open:duration-300',
+        'state-closed:animate-out state-closed:slide-out-to-right state-closed:duration-200',
+        width
+      ]}
+    >
+      <header class="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+        <div class="min-w-0 flex-1">
+          <Dialog.Title class="truncate text-base font-semibold tracking-tight text-zinc-50">
+            {title}
+          </Dialog.Title>
+          {#if description}
+            <Dialog.Description class="mt-0.5 text-[13px] text-zinc-400">
+              {description}
+            </Dialog.Description>
+          {/if}
+          {@render header?.()}
+        </div>
+        <Dialog.Close
+          class="-mr-1.5 rounded-md p-1.5 text-zinc-500 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
+          aria-label="Tutup"
+        >
+          <Icon name="x" />
+        </Dialog.Close>
+      </header>
+      <div class="flex min-h-0 flex-1 flex-col">
+        {@render children()}
+      </div>
+      {#if footer}
+        <footer class="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
+          {@render footer()}
+        </footer>
+      {/if}
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>
