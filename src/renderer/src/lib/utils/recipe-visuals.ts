@@ -40,6 +40,7 @@ const ICONS: Record<string, [IconName, Hue]> = {
   'wg-easy': ['network', 'fuchsia'],
   tailscale: ['network', 'indigo'],
   cloudflared: ['external', 'orange'],
+  stalwart: ['mail', 'sky'],
   command: ['terminal', 'teal'],
   service: ['activity', 'emerald'],
   packages: ['package', 'amber'],
@@ -56,6 +57,7 @@ const CATEGORY_ICONS: Record<RecipeCategory, [IconName, Hue]> = {
   database: ['database', 'indigo'],
   tools: ['package', 'blue'],
   network: ['network', 'teal'],
+  email: ['mail', 'sky'],
   actions: ['terminal', 'violet']
 }
 
@@ -72,6 +74,7 @@ export const CATEGORY_LABELS: Record<RecipeCategory, string> = {
   database: 'Database',
   tools: 'Tools',
   network: 'VPN & jaringan',
+  email: 'Email',
   actions: 'Aksi'
 }
 

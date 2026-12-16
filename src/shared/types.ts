@@ -417,6 +417,8 @@ export type RecipeCategory =
   | 'security'
   /** VPN dan jaringan, misalnya WireGuard. */
   | 'network'
+  /** Mail server untuk domain sendiri. */
+  | 'email'
   /** Langkah umum (command, service, file) yang dipakai di canvas Workflow. */
   | 'actions'
 

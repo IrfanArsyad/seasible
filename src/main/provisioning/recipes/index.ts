@@ -24,6 +24,7 @@ import {
   uptimeKumaRecipe
 } from './apps'
 import { mariadbRecipe, postgresqlRecipe, redisRecipe } from './database'
+import { stalwartRecipe } from './mail'
 import { nodejsRecipe, nvmRecipe, phpRecipe, pythonRecipe } from './runtime'
 import { fail2banRecipe, firewallRecipe } from './security'
 import { baseRecipe, swapRecipe } from './system'
@@ -66,6 +67,8 @@ export const recipes: Recipe[] = [
   wgEasyRecipe,
   tailscaleRecipe,
   cloudflaredRecipe,
+  // Mail server memakai Docker.
+  stalwartRecipe,
   // Certbot butuh Nginx yang sudah berjalan, jadi diletakkan di akhir.
   certbotRecipe,
   cleanupRecipe,
