@@ -42,7 +42,7 @@ export function describeSshError(error: unknown, target: string): Error {
           ? 'alamat tidak ditemukan'
           : code === 'EHOSTUNREACH' || code === 'ENETUNREACH'
             ? 'host tidak terjangkau dari jaringan ini'
-            : 'waktu habis, host mati atau diblokir firewall'
+            : 'waktu habis. Biasanya sementara, coba lagi sebentar. Bila sering terjadi, host mati, port SSH diblokir firewall, atau IP Anda dibatasi sementara (ufw limit / fail2ban) karena terlalu banyak koneksi'
     return new SshNetworkError(`${target}: ${reason}.`, { cause: error })
   }
   if (err?.level === 'client-authentication' || /authentication methods failed/i.test(message)) {

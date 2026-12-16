@@ -42,8 +42,8 @@ export const firewallRecipe: Recipe = {
         key: 'limitSsh',
         label: 'Batasi percobaan login SSH',
         type: 'boolean',
-        default: true,
-        hint: 'Memblokir sementara IP yang terlalu sering mencoba konek.'
+        default: false,
+        hint: 'Memblokir sementara IP yang membuka lebih dari 6 koneksi SSH dalam 30 detik, termasuk Seasible sendiri saat monitoring dan menjalankan perintah, sehingga bisa muncul "waktu habis". Untuk menangkal brute force, lebih baik pakai Fail2ban.'
       }
     ]
   },
