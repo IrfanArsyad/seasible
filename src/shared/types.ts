@@ -419,6 +419,10 @@ export type RecipeCategory =
   | 'network'
   /** Mail server untuk domain sendiri. */
   | 'email'
+  /** Pemantauan server: Zabbix, Grafana, Uptime Kuma, Netdata. */
+  | 'monitoring'
+  /** Aplikasi web self-hosted: n8n, Gitea, Vaultwarden, Adminer. */
+  | 'apps'
   /** Langkah umum (command, service, file) yang dipakai di canvas Workflow. */
   | 'actions'
 

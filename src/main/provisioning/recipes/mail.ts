@@ -142,7 +142,8 @@ export const stalwartRecipe: Recipe = {
       },
       {
         name: 'Tunggu panel admin siap',
-        'ansible.builtin.wait_for': { host: '127.0.0.1', port: 8080, timeout: 120 }
+        'ansible.builtin.wait_for': { host: '127.0.0.1', port: 8080, timeout: 120 },
+        when: 'not ansible_check_mode'
       },
       {
         name: 'Buka port email di firewall',

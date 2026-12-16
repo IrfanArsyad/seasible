@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   accessInfo,
   aptInstall,
@@ -12,6 +11,7 @@ import {
   type AnsibleTask,
   type Recipe
 } from '../recipe'
+import { dockerContainer, panelInfo } from './shared'
 
 /**
  * Resep tambahan yang umum dibutuhkan di VPS Ubuntu/Debian. Setiap resep memakai cara pasang
@@ -36,48 +36,6 @@ const SSH_KEY_LINE =
 /** Port saja berarti layanan di server itu sendiri. */
 function upstreamAddress(value: string): string {
   return /^\d+$/.test(value) ? `127.0.0.1:${value}` : value
-}
-
-/**
- * Jalankan container. Bila sudah ada dengan pengaturan sama, cukup pastikan berjalan; bila
- * pengaturannya berubah (misalnya port), container dibuat ulang. Data di named volume tetap aman.
- */
-function dockerContainer(name: string, runArgs: string): AnsibleTask {
-  const register = `seasible_${name.replace(/-/g, '_')}`
-  const want = createHash('sha256').update(runArgs).digest('hex').slice(0, 16)
-  return {
-    name: `Jalankan container ${name}`,
-    'ansible.builtin.shell': [
-      `if docker inspect ${name} >/dev/null 2>&1; then`,
-      `  if docker inspect ${name} | grep -q '"seasible.args": *"${want}"'; then`,
-      `    docker start ${name} >/dev/null`,
-      '    exit 0',
-      '  fi',
-      `  docker rm -f ${name} >/dev/null`,
-      '  echo "Pengaturan berubah: container dibuat ulang (data volume tetap)."',
-      'fi',
-      `docker run -d --name ${name} --restart=unless-stopped --label seasible.args=${want} ${runArgs}`,
-      'echo SEASIBLE_CHANGED'
-    ].join('\n'),
-    register,
-    changed_when: `'SEASIBLE_CHANGED' in ${register}.stdout`
-  }
-}
-
-function panelInfo(
-  name: string,
-  port: number,
-  publicPanel: boolean,
-  options: { scheme?: 'http' | 'https'; note?: string; username?: string } = {}
-): AnsibleTask {
-  const scheme = options.scheme ?? 'http'
-  const privateNote = `Panel hanya terbuka di server. Buka dari Seasible: menu Terminal, bagian "Panel web di server", port ${port}.`
-  return accessInfo({
-    title: name,
-    url: `${scheme}://${publicPanel ? HOST_ADDRESS : '127.0.0.1'}:${port}`,
-    username: options.username,
-    note: [publicPanel ? '' : privateNote, options.note ?? ''].filter(Boolean).join(' ')
-  })
 }
 
 /* ---------- Sistem ---------- */
@@ -901,7 +859,7 @@ export const uptimeKumaRecipe: Recipe = {
     label: 'Uptime Kuma',
     description:
       'Pantau website dan server, kirim notifikasi (Telegram, WhatsApp, email) saat down.',
-    category: 'tools',
+    category: 'monitoring',
     options: [panelOption(3001), portOption(3001, 'Port panel')]
   },
   tasks(v) {
@@ -926,7 +884,7 @@ export const netdataRecipe: Recipe = {
     label: 'Netdata',
     description:
       'Monitoring real-time yang sangat detail (CPU, disk, network, service) lewat panel web.',
-    category: 'tools',
+    category: 'monitoring',
     options: [panelOption(19999), portOption(19999, 'Port panel')]
   },
   tasks(v) {

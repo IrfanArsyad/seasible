@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { RecipeCategory, RecipeMeta } from '@shared/types'
+  import type { RecipeMeta } from '@shared/types'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import {
     CATEGORY_LABELS,
+    CATEGORY_ORDER,
     recipeVisual,
     TARGET_VISUAL,
     type Visual
@@ -42,22 +43,11 @@
 
   let query = $state('')
 
-  const ORDER: RecipeCategory[] = [
-    'actions',
-    'system',
-    'security',
-    'webserver',
-    'runtime',
-    'database',
-    'tools',
-    'network'
-  ]
-
   const sections = $derived.by(() => {
     const q = query.trim().toLowerCase()
     const match = (r: RecipeMeta): boolean =>
       !q || r.label.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)
-    return ORDER.map((category) => ({
+    return CATEGORY_ORDER.map((category) => ({
       category,
       items: provisioning.catalog.filter((r) => r.category === category && match(r))
     })).filter((s) => s.items.length > 0)

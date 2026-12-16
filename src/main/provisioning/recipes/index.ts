@@ -24,9 +24,18 @@ import {
   uptimeKumaRecipe
 } from './apps'
 import { mariadbRecipe, postgresqlRecipe, redisRecipe } from './database'
+import { memcachedRecipe, mongodbRecipe, rabbitmqRecipe } from './datastores'
 import { stalwartRecipe } from './mail'
+import {
+  grafanaRecipe,
+  nodeExporterRecipe,
+  zabbixAgentRecipe,
+  zabbixServerRecipe
+} from './monitoring'
 import { nodejsRecipe, nvmRecipe, phpRecipe, pythonRecipe } from './runtime'
 import { fail2banRecipe, firewallRecipe } from './security'
+import { adminerRecipe, giteaRecipe, n8nRecipe, vaultwardenRecipe } from './selfhosted'
+import { composerRecipe, lynisRecipe, supervisorRecipe } from './server-tools'
 import { baseRecipe, swapRecipe } from './system'
 import { dockerRecipe } from './tools'
 import { wgEasyRecipe, wireguardRecipe } from './vpn'
@@ -52,16 +61,31 @@ export const recipes: Recipe[] = [
   nvmRecipe,
   pm2Recipe,
   phpRecipe,
+  composerRecipe,
+  supervisorRecipe,
   pythonRecipe,
   goRecipe,
   javaRecipe,
   postgresqlRecipe,
   mariadbRecipe,
   redisRecipe,
+  memcachedRecipe,
+  // Node Exporter dan Zabbix Agent dari apt, sebelum resep berbasis Docker.
+  nodeExporterRecipe,
+  zabbixAgentRecipe,
   dockerRecipe,
+  // Resep di bawah ini memakai Docker.
+  mongodbRecipe,
+  rabbitmqRecipe,
   portainerRecipe,
   uptimeKumaRecipe,
   netdataRecipe,
+  zabbixServerRecipe,
+  grafanaRecipe,
+  n8nRecipe,
+  giteaRecipe,
+  vaultwardenRecipe,
+  adminerRecipe,
   wireguardRecipe,
   // wg-easy memakai Docker, jadi setelah resep Docker.
   wgEasyRecipe,
@@ -71,6 +95,8 @@ export const recipes: Recipe[] = [
   stalwartRecipe,
   // Certbot butuh Nginx yang sudah berjalan, jadi diletakkan di akhir.
   certbotRecipe,
+  // Audit setelah semua terpasang, supaya skornya mencerminkan kondisi akhir.
+  lynisRecipe,
   cleanupRecipe,
   // Aksi umum, dipakai terutama di canvas Workflow.
   packagesRecipe,

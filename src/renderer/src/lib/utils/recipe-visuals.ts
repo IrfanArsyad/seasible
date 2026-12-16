@@ -41,6 +41,20 @@ const ICONS: Record<string, [IconName, Hue]> = {
   tailscale: ['network', 'indigo'],
   cloudflared: ['external', 'orange'],
   stalwart: ['mail', 'sky'],
+  'zabbix-server': ['monitor', 'rose'],
+  'zabbix-agent': ['activity', 'rose'],
+  'node-exporter': ['activity', 'orange'],
+  grafana: ['dashboard', 'orange'],
+  mongodb: ['database', 'emerald'],
+  rabbitmq: ['layers', 'orange'],
+  memcached: ['zap', 'teal'],
+  composer: ['package', 'indigo'],
+  supervisor: ['refresh', 'violet'],
+  n8n: ['workflow', 'rose'],
+  gitea: ['git', 'emerald'],
+  vaultwarden: ['lock', 'blue'],
+  adminer: ['database', 'sky'],
+  lynis: ['search', 'amber'],
   command: ['terminal', 'teal'],
   service: ['activity', 'emerald'],
   packages: ['package', 'amber'],
@@ -58,6 +72,8 @@ const CATEGORY_ICONS: Record<RecipeCategory, [IconName, Hue]> = {
   tools: ['package', 'blue'],
   network: ['network', 'teal'],
   email: ['mail', 'sky'],
+  monitoring: ['activity', 'emerald'],
+  apps: ['layers', 'violet'],
   actions: ['terminal', 'violet']
 }
 
@@ -65,6 +81,28 @@ export const TARGET_VISUAL: Visual = {
   icon: 'target',
   tile: HUE_TILE.mint
 }
+
+/**
+ * Urutan kategori di halaman Paket dan panel node Workflow. Bertipe Record supaya kategori baru
+ * wajib diberi urutan (lupa menambah akan gagal typecheck).
+ */
+const CATEGORY_RANK: Record<RecipeCategory, number> = {
+  actions: 0,
+  system: 1,
+  security: 2,
+  webserver: 3,
+  runtime: 4,
+  database: 5,
+  tools: 6,
+  monitoring: 7,
+  apps: 8,
+  network: 9,
+  email: 10
+}
+
+export const CATEGORY_ORDER = (Object.keys(CATEGORY_RANK) as RecipeCategory[]).sort(
+  (a, b) => CATEGORY_RANK[a] - CATEGORY_RANK[b]
+)
 
 export const CATEGORY_LABELS: Record<RecipeCategory, string> = {
   system: 'Sistem',
@@ -75,6 +113,8 @@ export const CATEGORY_LABELS: Record<RecipeCategory, string> = {
   tools: 'Tools',
   network: 'VPN & jaringan',
   email: 'Email',
+  monitoring: 'Pemantauan',
+  apps: 'Aplikasi',
   actions: 'Aksi'
 }
 

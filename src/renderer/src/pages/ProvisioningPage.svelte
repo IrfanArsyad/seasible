@@ -8,18 +8,11 @@
   import { inventory } from '../lib/stores/inventory.svelte'
   import { provisioning } from '../lib/stores/provisioning.svelte'
   import { attempt } from '../lib/utils/action'
-  import { CATEGORY_LABELS } from '../lib/utils/recipe-visuals'
+  import { CATEGORY_LABELS, CATEGORY_ORDER } from '../lib/utils/recipe-visuals'
 
   /** Resep kategori "actions" hanya untuk canvas Workflow. */
-  const CATEGORIES: RecipeCategory[] = [
-    'system',
-    'security',
-    'webserver',
-    'runtime',
-    'database',
-    'tools',
-    'network'
-  ]
+  /** Kategori di halaman ini; "actions" hanya untuk canvas Workflow. */
+  const CATEGORIES: RecipeCategory[] = CATEGORY_ORDER.filter((c) => c !== 'actions')
 
   let query = $state('')
   let category = $state<RecipeCategory | 'all' | 'selected'>('all')
