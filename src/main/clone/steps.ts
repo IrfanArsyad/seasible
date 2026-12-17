@@ -468,21 +468,31 @@ export function composeUpScript(
 }
 
 /**
- * Image bertag yang tidak berasal dari registry (dibangun sendiri di server lama, misalnya
- * `app:local`, termasuk yang hanya dipakai sebagai base image di Dockerfile). Image seperti ini
- * tidak bisa di-pull di server baru, jadi harus ikut disalin.
+ * Image yang dipakai container project compose, ditambah image bertag tanpa asal registry
+ * (misalnya base image `app:local` di Dockerfile).
  */
-export const LOCAL_IMAGES_SOURCE = [
-  "docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>' | while read -r i; do",
-  `  [ "$(docker image inspect -f '{{len .RepoDigests}}' "$i" 2>/dev/null)" = 0 ] && echo "$i"`,
-  'done'
-].join('\n')
+export function projectImagesSource(projects: string[]): string {
+  return [
+    '{',
+    `  for p in ${projects.map(sq).join(' ')}; do`,
+    `    docker ps -a --filter "label=com.docker.compose.project=$p" --format '{{.Image}}'`,
+    '  done',
+    "  docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>' | while read -r i; do",
+    `    [ "$(docker image inspect -f '{{len .RepoDigests}}' "$i" 2>/dev/null)" = 0 ] && echo "$i"`,
+    '  done',
+    '} | grep -v "^sha256:" | sort -u'
+  ].join('\n')
+}
 
-/** Image yang belum ada di server baru (dari daftar). */
+/**
+ * Image yang belum ada di server baru dan tidak bisa di-pull dari registry: itu yang harus
+ * disalin dari server lama. Yang bisa di-pull langsung di-pull di sini.
+ */
 export function missingImagesTarget(images: string[]): string {
   return [
     `for i in ${images.map(sq).join(' ')}; do`,
-    '  docker image inspect "$i" >/dev/null 2>&1 || echo "$i"',
+    '  docker image inspect "$i" >/dev/null 2>&1 && continue',
+    '  docker pull -q "$i" >/dev/null 2>&1 || echo "$i"',
     'done'
   ].join('\n')
 }

@@ -81,7 +81,7 @@ import {
   networksTarget,
   IMAGES_LOAD_TARGET,
   imagesSaveSource,
-  LOCAL_IMAGES_SOURCE,
+  projectImagesSource,
   missingImagesTarget,
   volumeLabelsSource,
   volumesCreateTarget,
@@ -1125,15 +1125,16 @@ async function copy(
 }
 
 /** Salin image lokal yang dipakai project compose dan belum ada di server baru. */
-async function copyLocalImages(ctx: StepContext): Promise<number> {
+async function copyLocalImages(ctx: StepContext, projects: string[]): Promise<number> {
+  if (!projects.length) return 0
   const pick = (out: string): string[] =>
     out
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => /^[\w./:@-]+$/.test(l) && !l.startsWith('@@'))
-  const local = pick(await sh(ctx, 'source', LOCAL_IMAGES_SOURCE, 120_000))
+  const local = pick(await sh(ctx, 'source', projectImagesSource(projects), 120_000))
   if (!local.length) return 0
-  const images = pick(await sh(ctx, 'target', missingImagesTarget(local), 120_000))
+  const images = pick(await sh(ctx, 'target', missingImagesTarget(local), 1_800_000))
   if (!images.length) return 0
   ctx.log(`Menyalin image buatan sendiri: ${images.join(', ')}\n`)
   const result = await pipeRoot(
@@ -1476,17 +1477,21 @@ const STEPS: StepDef[] = [
         const made = await sh(ctx, 'target', networksTarget(networks), 120_000)
         netFail = [...made.matchAll(/^@@fail (.+)$/gm)].map((m) => m[1])
       }
-      // Image buatan sendiri (tidak ada di registry) ikut disalin supaya project bisa dinyalakan.
-      const images = await copyLocalImages(ctx)
       // Project yang semua containernya berhenti di server lama tidak dinyalakan di server baru.
       const stopped = projects.filter((p) => p.running === false)
       const up = projects.filter((p) => p.running !== false)
+      // Image yang tidak bisa di-pull di server baru (buatan sendiri) disalin dari server lama.
+      const images = await copyLocalImages(
+        ctx,
+        up.map((p) => p.name)
+      )
       if (stopped.length)
         ctx.log(
           `Tidak dinyalakan karena berhenti di server lama: ${stopped.map((p) => p.name).join(', ')}\n`
         )
       const out = await sh(ctx, 'target', composeUpScript(up, skip))
       let failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
+      let ipv6 = /Cannot read IPv6 setup/.test(out)
       // Project yang memakai network project lain bisa gagal hanya karena urutan; coba sekali lagi.
       if (failed.length) {
         ctx.log(`Mencoba lagi: ${failed.join(', ')}\n`)
@@ -1499,6 +1504,7 @@ const STEPS: StepDef[] = [
           )
         )
         failed = [...again.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
+        ipv6 = /Cannot read IPv6 setup/.test(again)
       }
       const missing = [...out.matchAll(/^@@missing (\S+)/gm)].map((m) => m[1])
       const noCompose = /^@@nocompose/m.test(out)
@@ -1509,6 +1515,9 @@ const STEPS: StepDef[] = [
           : '',
         images ? `${images} image buatan sendiri disalin` : '',
         netFail.length ? `Network: ${netFail.join('; ')}` : '',
+        ipv6
+          ? 'IPv6 dimatikan di kernel server baru (ipv6.disable=1), padahal ada project yang membuat network IPv6. Hapus ipv6.disable=1 dari GRUB lalu reboot, atau matikan enable_ipv6 di file compose project itu'
+          : '',
         noCompose ? 'docker compose tidak terpasang di server baru' : ''
       ]
         .filter(Boolean)
