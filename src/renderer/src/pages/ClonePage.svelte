@@ -4,6 +4,7 @@
   import { fade } from 'svelte/transition'
   import CloneApprovalCard from '../lib/components/features/clone/CloneApprovalCard.svelte'
   import CloneCommandList from '../lib/components/features/clone/CloneCommandList.svelte'
+  import CloneDbChoices from '../lib/components/features/clone/CloneDbChoices.svelte'
   import ClonePlanCard from '../lib/components/features/clone/ClonePlanCard.svelte'
   import CloneWorkerPicker from '../lib/components/features/clone/CloneWorkerPicker.svelte'
   import Page from '../lib/components/layout/Page.svelte'
@@ -475,6 +476,22 @@
               {/each}
             </div>
             {#if clone.selected.includes('docker')}
+              {#if scan.dbContainers?.length}
+                <div class="border-t border-border px-4 py-3">
+                  <p class="text-xs font-medium text-zinc-300">Database di container</p>
+                  <p class="mt-0.5 mb-2 text-xs text-zinc-500">
+                    {clone.useAi && clone.plan
+                      ? `${clone.agentLabel} memutuskan tiap database tetap di Docker atau dipindah ke database bawaan server baru, supaya tidak ada dua database yang berebut port.`
+                      : 'Tetap di Docker, atau pindahkan datanya ke database bawaan server baru (user dan password ikut) supaya tidak ada dua database yang berebut port.'}
+                  </p>
+                  <CloneDbChoices
+                    containers={scan.dbContainers}
+                    choices={clone.dbChoices}
+                    target={clone.target}
+                    onchange={(name, mode) => clone.setDbMode(name, mode)}
+                  />
+                </div>
+              {/if}
               <div class="border-t border-border px-4 py-3">
                 <Switch
                   label="Hentikan container sebentar saat menyalin volume"

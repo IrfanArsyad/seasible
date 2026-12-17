@@ -34,6 +34,16 @@ if has docker; then
   docker ps -a --format '{{.Names}}|{{.Image}}|{{.State}}|{{.Ports}}|project={{.Label "com.docker.compose.project"}}|dir={{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | cap 80
 fi
 
+sec dbconn
+if has docker; then
+  for n in $(docker ps --format '{{.Names}}' 2>/dev/null | head -n 40); do
+    docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$n" 2>/dev/null | grep -E '^[A-Z0-9_]*(HOST|PORT|_URL|_URI)=' | grep -E 'DB|DATABASE|POSTGRES|PG|MYSQL|MARIADB|SQL' | sed "s|^|$n: |"
+  done | cap 60
+fi
+find /var/www /srv /opt /home /root -maxdepth 4 -name .env -not -path '*/node_modules/*' 2>/dev/null | head -n 30 | while read -r f; do
+  grep -E '^(DB_HOST|DB_PORT|DB_CONNECTION|DATABASE_URL|PGHOST|PGPORT|POSTGRES_HOST|POSTGRES_PORT|MYSQL_HOST|MYSQL_PORT)=' "$f" 2>/dev/null | sed "s|^|$f: |"
+done | cap 60
+
 sec volumes
 if has docker; then
   ROOT=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null); ROOT=${'$'}{ROOT:-/var/lib/docker}

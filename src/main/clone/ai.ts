@@ -1,12 +1,14 @@
 import type {
   CloneAgent,
   CloneAiCommand,
+  CloneDbChoice,
   CloneConflict,
   CloneDecision,
   CloneScan,
   CloneStep,
   CloneTarget
 } from '@shared/types'
+import { DB_ENGINE_LABEL, suggestDbMode } from '@shared/clone-db'
 import { completeWithClaude, completeWithCodex } from '../ai/cli'
 import type { ScanDetails } from './scan'
 
@@ -165,6 +167,9 @@ Seasible punya mesin clone yang sudah teruji. Mesin itu mengerjakan setiap item 
 - postgresql: pg_dumpall --clean lalu dipulihkan (semua database, role, password).
 - mysql: dump semua database, user, dan grant.
 - docker: memasang Docker, membuat dan mengisi volume, menyalin folder project compose yang belum ikut, lalu docker compose up.
+- database di container (PostgreSQL/MySQL yang berjalan di Docker) punya dua mode:
+  - "docker": tetap di container. Volume disalin dan container dijalankan lagi. Bila database bawaan server baru memakai port yang sama dan masih kosong, mesin mematikannya (paket dan datanya tidak dihapus). Bila database bawaan itu sudah berisi data, port bentrok dan kamu yang harus membereskannya.
+  - "native": data dipindah ke database bawaan server baru (dump dari container lalu dipulihkan, termasuk user dan password). Service database itu tidak dijalankan di server baru (service lain di project yang sama dinyalakan dengan --no-deps), dan volumenya tidak disalin. Bila server baru belum punya database bawaan, mesin memasangnya.
 - PM2 dipulihkan otomatis bila folder home penggunanya ikut.
 - firewall: aturan UFW (port SSH server baru dibuka lebih dulu).
 - Terakhir pemeriksaan: service gagal dan port yang belum terbuka di server baru.
@@ -173,8 +178,9 @@ Tugasmu:
 1. Putuskan setiap item: ikut atau tidak, dengan alasan singkat. Default ikut. Lewati hanya bila jelas redundan atau merugikan, misalnya: database native kosong padahal aplikasi memakai database di container; snap bawaan saja (core, lxd); swap bila server baru sudah punya cukup; folder yang isinya hanya cache/sampah.
 2. Cegah salinan ganda dan data tidak berguna lewat pola exclude (relatif ke /, boleh glob), misalnya cache, tmp, __pycache__, .npm, file log besar. JANGAN exclude upload, backup, .env, .git, atau data aplikasi. node_modules, vendor, .venv, .next boleh di-exclude HANYA bila kamu menambahkan perintah "after" untuk membangunnya ulang dan project punya lock file; bila ragu, jangan exclude.
 3. Pilih volume Docker dan project compose. Isi null untuk semua. Lewati volume yang tidak dipakai container mana pun hanya bila ukurannya besar dan jelas sisa.
-4. Cari bentrokan dengan isi server baru: port yang sudah dipakai layanan lain (misalnya apache2 di 80 padahal server lama memakai nginx), container/volume dengan nama sama, situs default nginx yang bentrok, user dengan UID sama, versi OS/PHP/PostgreSQL berbeda, arsitektur berbeda, disk kurang, aplikasi yang sama berjalan native dan di Docker.
-5. Tulis perintah "before" (di server baru sebelum menyalin) untuk membereskan bentrokan, dan "after" (setelah semua tersalin) untuk penyesuaian: mengganti IP lama dengan IP baru di file yang menyebut IP (sebut filenya satu per satu), membangun ulang dependensi yang di-exclude, versi PHP-FPM yang berbeda, reload layanan. Jangan menulis perintah untuk hal yang sudah dikerjakan mesin (apt install daftar paket, menyalin folder, dump database, compose up).
+4. Tentukan mode setiap database di container. Tujuannya satu database saja per aplikasi, tanpa dua server database yang berebut port. Pilih "native" bila server baru sudah menjalankan database bawaan yang sejenis DAN aplikasinya terhubung lewat port host (localhost/IP server) yang sama dengan port database bawaan, misalnya aplikasi native, PM2, atau cron. Pilih "docker" bila container lain memakai database itu lewat nama service di jaringan Docker (lihat env DB_HOST/DATABASE_URL di fakta), bila portnya berbeda dan tidak ingin mengubah aplikasi, atau bila container tidak berjalan. Perhatikan versi: memindah ke database bawaan yang versinya LEBIH LAMA dari container berisiko, sebut di bentrokan. Bila memilih "native" dan aplikasi memakai port lain dari port bawaan, tulis perintah "after" untuk mengganti port di file konfigurasi aplikasi (sebut filenya). Default Seasible sudah tertulis di daftar; ikuti kecuali kamu punya alasan kuat.
+5. Cari bentrokan dengan isi server baru: port yang sudah dipakai layanan lain (misalnya apache2 di 80 padahal server lama memakai nginx), container/volume dengan nama sama, situs default nginx yang bentrok, user dengan UID sama, versi OS/PHP/PostgreSQL berbeda, arsitektur berbeda, disk kurang, aplikasi yang sama berjalan native dan di Docker.
+6. Tulis perintah "before" (di server baru sebelum menyalin) untuk membereskan bentrokan, dan "after" (setelah semua tersalin) untuk penyesuaian: mengganti IP lama dengan IP baru di file yang menyebut IP (sebut filenya satu per satu), membangun ulang dependensi yang di-exclude, versi PHP-FPM yang berbeda, reload layanan. Jangan menulis perintah untuk hal yang sudah dikerjakan mesin (apt install daftar paket, menyalin folder, dump database, compose up).
 
 Aturan perintah:
 - Dijalankan sebagai root di server BARU dengan sh (POSIX, bukan bash), non-interaktif (-y, DEBIAN_FRONTEND sudah noninteractive), idempoten, dan aman diulang.
@@ -194,6 +200,7 @@ Lalu SATU blok \`\`\`json berisi:
   "docker_volumes": null,
   "compose_projects": null,
   "stop_containers": true,
+  "db_containers": [{"name": "<nama container>", "mode": "docker|native", "reason": "alasan singkat"}],
   "conflicts": [{"severity": "high|medium|low", "title": "", "detail": "", "resolution": ""}],
   "before": [{"title": "", "why": "", "command": ""}],
   "after": [{"title": "", "why": "", "command": ""}]
@@ -222,11 +229,26 @@ export function planPrompt(input: {
     `Volume Docker: ${details.volumes.join(', ') || '-'}`,
     `Database PostgreSQL: ${details.pgDatabases.join(', ') || '-'}`,
     `Database MySQL: ${details.mysqlDatabases.join(', ') || '-'}`,
+    `Database di container:\n${
+      scan.dbContainers
+        .map((c) => {
+          const hint = suggestDbMode(c, target)
+          return `- ${c.name}: ${DB_ENGINE_LABEL[c.engine]} (${c.image}), ${c.running ? 'berjalan' : 'TIDAK berjalan'}, project ${c.project ?? '-'} service ${c.service ?? '-'}, port host ${c.ports.join(', ') || 'tidak ada'}, volume ${c.volumes.join(', ') || '-'}, bind ${c.binds.join(', ') || '-'}, container lain di project: ${c.neighbors.join(', ') || '-'}. Default Seasible: ${hint.mode} (${hint.reason})`
+        })
+        .join('\n') || '-'
+    }`,
     `Service aktif: ${details.enabled.slice(0, 60).join(', ') || '-'}`,
     `Perlu dicek manual menurut pemindai: ${scan.manual.join(' | ') || '-'}`,
     `Fakta server lama:\n${input.sourceFacts}`,
     target
-      ? `SERVER BARU: ${target.host} (${target.hostname}), ${target.os.pretty} ${target.os.arch}, ruang kosong ${Math.round(target.freeKb / 1024)} MB, ${target.manualPackages} paket manual, port SSH ${target.sshPort}, sudah berisi data: ${target.existingData.join(', ') || 'tidak'}`
+      ? `SERVER BARU: ${target.host} (${target.hostname}), ${target.os.pretty} ${target.os.arch}, ruang kosong ${Math.round(target.freeKb / 1024)} MB, ${target.manualPackages} paket manual, port SSH ${target.sshPort}, sudah berisi data: ${target.existingData.join(', ') || 'tidak'}, database bawaan yang berjalan: ${
+          (target.databases ?? [])
+            .map(
+              (d) =>
+                `${DB_ENGINE_LABEL[d.engine]} ${d.version} port ${d.port} (${d.databases} database aplikasi)`
+            )
+            .join(', ') || 'tidak ada'
+        }`
       : 'SERVER BARU: (pemeriksaan dasar tidak tersedia)',
     `Fakta server baru:\n${input.targetFacts}`,
     input.instructions
@@ -245,13 +267,19 @@ export interface ParsedPlan {
   volumes: string[] | null
   projects: string[] | null
   stopContainers: boolean
+  dbChoices: CloneDbChoice[]
   conflicts: CloneConflict[]
   before: CloneAiCommand[]
   after: CloneAiCommand[]
   rejected: ParsedCommands['rejected']
 }
 
-export function parsePlan(raw: string, scan: CloneScan, details: ScanDetails): ParsedPlan {
+export function parsePlan(
+  raw: string,
+  scan: CloneScan,
+  details: ScanDetails,
+  target: CloneTarget | null
+): ParsedPlan {
   const data = record(extractJson(raw))
   const known = new Set(scan.items.map((i) => i.id))
   const given = new Map<string, CloneDecision>()
@@ -272,6 +300,18 @@ export function parsePlan(raw: string, scan: CloneScan, details: ScanDetails): P
   }
   const severity = (v: unknown): CloneConflict['severity'] =>
     v === 'high' || v === 'low' ? v : 'medium'
+  const chosen = new Map<string, CloneDbChoice>()
+  for (const entry of list(data.db_containers)) {
+    const r = record(entry)
+    const name = str(r.name, 200)
+    const mode = r.mode === 'native' ? 'native' : r.mode === 'docker' ? 'docker' : null
+    if (mode) chosen.set(name, { container: name, mode, reason: str(r.reason, 400) })
+  }
+  // Container yang tidak dibahas, atau tidak bisa di-dump, memakai default Seasible.
+  const dbChoices = scan.dbContainers.map((c) => {
+    const pick = chosen.get(c.name)
+    return pick && (pick.mode === 'docker' || c.running) ? pick : suggestDbMode(c, target)
+  })
   const before = parseCommands(data.before, 'b')
   const after = parseCommands(data.after, 'a')
   return {
@@ -290,6 +330,7 @@ export function parsePlan(raw: string, scan: CloneScan, details: ScanDetails): P
       details.composeProjects.map((p) => p.name)
     ),
     stopContainers: data.stop_containers !== false,
+    dbChoices,
     conflicts: list(data.conflicts)
       .slice(0, 20)
       .map((c) => {

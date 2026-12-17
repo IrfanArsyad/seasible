@@ -252,16 +252,41 @@ const MYSQL_SKIP_USERS =
   "user not in ('root','mysql.sys','mysql.session','mysql.infoschema','mariadb.sys','debian-sys-maint','') and user not like 'mysql.%'"
 const MYSQL_SYSTEM_DBS = "('mysql','information_schema','performance_schema','sys')"
 
-export const MYSQL_SOURCE = [
-  'M=$(command -v mariadb || command -v mysql); D=$(command -v mariadb-dump || command -v mysqldump)',
+/** Isi dump MySQL: user, grant, lalu semua database aplikasi. `$M` dan `$D` sudah diisi. */
+const MYSQL_DUMP = [
   '{',
   `  { echo 'SET SESSION print_identified_with_as_hex=1;'; $M -N -B -e "select concat('SHOW CREATE USER ', quote(user), '@', quote(host), ';') from mysql.user where ${MYSQL_SKIP_USERS}"; } | $M -N -B --force 2>/dev/null | sed 's/^CREATE USER /CREATE USER IF NOT EXISTS /; s/$/;/'`,
   `  $M -N -B -e "select concat('SHOW GRANTS FOR ', quote(user), '@', quote(host), ';') from mysql.user where ${MYSQL_SKIP_USERS}" | $M -N -B --force 2>/dev/null | sed 's/$/;/'`,
   `  DBS=$($M -N -B -e "select schema_name from information_schema.schemata where schema_name not in ${MYSQL_SYSTEM_DBS}")`,
   '  [ -n "$DBS" ] && $D --single-transaction --quick --routines --triggers --events --databases $DBS',
   '  echo "FLUSH PRIVILEGES;"',
-  `} | ${GZIP}`
+  '}'
 ].join('\n')
+
+export const MYSQL_SOURCE = [
+  'M=$(command -v mariadb || command -v mysql); D=$(command -v mariadb-dump || command -v mysqldump)',
+  `${MYSQL_DUMP} | ${GZIP}`
+].join('\n')
+
+/**
+ * Dump database yang berjalan di container server lama, lewat docker exec (hanya membaca).
+ * Kredensial diambil dari variabel lingkungan container itu sendiri.
+ */
+export function containerDumpSource(c: { name: string; engine: 'postgresql' | 'mysql' }): string {
+  const inner =
+    c.engine === 'postgresql'
+      ? [
+          'U="${POSTGRES_USER:-postgres}"',
+          'export PGPASSWORD="${POSTGRES_PASSWORD:-$PGPASSWORD}"',
+          'pg_dumpall --clean --if-exists -U "$U"'
+        ].join('\n')
+      : [
+          'export MYSQL_PWD="${MYSQL_ROOT_PASSWORD:-${MARIADB_ROOT_PASSWORD:-}}"',
+          'M="$(command -v mariadb || command -v mysql) -uroot"; D="$(command -v mariadb-dump || command -v mysqldump) -uroot"',
+          MYSQL_DUMP
+        ].join('\n')
+  return `docker exec -i ${sq(c.name)} sh -c ${sq(inner)} | ${GZIP}`
+}
 
 export const MYSQL_PREPARE = [
   'if ! command -v mysql >/dev/null 2>&1 && ! command -v mariadb >/dev/null 2>&1; then apt-get install -y -q mariadb-server 2>&1 | tail -n 5; fi',
@@ -334,16 +359,65 @@ export function volumesTarget(): string {
   ].join('\n')
 }
 
-export function composeUpScript(projects: { name: string; dir: string }[]): string {
+/**
+ * docker compose up per project. Service di `skip` (database yang dipindah ke bawaan) tidak
+ * dijalankan; service lain dinyalakan dengan --no-deps supaya service itu tidak ikut naik.
+ */
+export function composeUpScript(
+  projects: { name: string; dir: string }[],
+  skip: Record<string, string[]> = {}
+): string {
+  const compose = (name: string, args: string): string =>
+    `{ docker compose -p ${sq(name)} ${args} 2>&1 || docker-compose -p ${sq(name)} ${args} 2>&1; }`
   return projects
-    .map((p) =>
-      [
+    .map((p) => {
+      const skipped = skip[p.name] ?? []
+      const up = skipped.length
+        ? [
+            `  S=$(${compose(p.name, 'config --services').replace(/ 2>&1/g, ' 2>/dev/null')} | grep -vxF ${skipped.map((s) => `-e ${sq(s)}`).join(' ')} | tr '\\n' ' ')`,
+            `  if [ -n "$S" ]; then cd ${sq(p.dir)} && ${compose(p.name, 'up -d --no-deps $S')} | tail -n 8; echo "@@project ${p.name} $?"`,
+            `  else echo "${p.name}: hanya berisi database yang dipindah, tidak dijalankan"; echo "@@project ${p.name} 0"; fi`
+          ]
+        : [
+            `  cd ${sq(p.dir)} && ${compose(p.name, 'up -d')} | tail -n 8`,
+            `  echo "@@project ${p.name} $?"`
+          ]
+      return [
         `if [ -d ${sq(p.dir)} ]; then`,
-        `  cd ${sq(p.dir)} && { docker compose -p ${sq(p.name)} up -d 2>&1 || docker-compose -p ${sq(p.name)} up -d 2>&1; } | tail -n 8`,
-        `  echo "@@project ${p.name} $?"`,
+        `  cd ${sq(p.dir)}`,
+        ...up,
         `else echo "@@missing ${p.name} ${p.dir}"; fi`
       ].join('\n')
-    )
+    })
+    .join('\n')
+}
+
+/**
+ * Database bawaan server baru yang memakai port container database (tetap di Docker).
+ * Yang masih kosong dimatikan dan tidak dinyalakan saat boot (paket dan datanya tetap ada);
+ * yang sudah berisi data dibiarkan dan dilaporkan.
+ */
+export function freeDbPortsScript(
+  clashes: { container: string; engine: 'postgresql' | 'mysql'; port: number; empty: boolean }[]
+): string {
+  return clashes
+    .map((c) => {
+      if (!c.empty)
+        return `echo "@@skip port ${c.port} dipakai ${c.engine === 'postgresql' ? 'PostgreSQL' : 'MySQL/MariaDB'} bawaan yang berisi data; container ${c.container} tidak bisa memakai port ini"`
+      return c.engine === 'postgresql'
+        ? [
+            `pg_lsclusters -h 2>/dev/null | awk '$3==${c.port} {print $1" "$2}' | while read -r v n; do`,
+            '  [ -f "/etc/postgresql/$v/$n/start.conf" ] && echo manual > "/etc/postgresql/$v/$n/start.conf"',
+            '  pg_ctlcluster "$v" "$n" stop 2>&1 | tail -n 2',
+            '  systemctl disable "postgresql@$v-$n" >/dev/null 2>&1',
+            `  echo "PostgreSQL bawaan $v/$n (port ${c.port}, kosong) dimatikan supaya container ${c.container} bisa memakai port ini"`,
+            'done'
+          ].join('\n')
+        : [
+            '(systemctl disable --now mariadb || systemctl disable --now mysql) >/dev/null 2>&1 || (service mariadb stop || service mysql stop) >/dev/null 2>&1',
+            `echo "MySQL/MariaDB bawaan (port ${c.port}, kosong) dimatikan supaya container ${c.container} bisa memakai port ini"`
+          ].join('\n')
+    })
     .join('\n')
 }
 
@@ -406,5 +480,10 @@ export const VERIFY_SCRIPT = [
   'echo @@failed',
   "systemctl --failed --no-legend --plain --no-pager 2>/dev/null | awk '{print $1}'",
   'echo @@ports',
-  "ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/.*:([0-9]+)$/\\1/' | sort -un"
+  'if command -v ss >/dev/null 2>&1; then',
+  "  ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/.*:([0-9]+)$/\\1/' | sort -un",
+  // Tanpa iproute2: port LISTEN (status 0A) dibaca langsung dari kernel.
+  'else',
+  `  awk 'FNR>1 && $4=="0A" {split($2,a,":"); print a[2]}' /proc/net/tcp /proc/net/tcp6 2>/dev/null | while read -r h; do printf '%d\\n' "0x$h"; done | sort -un`,
+  'fi'
 ].join('\n')

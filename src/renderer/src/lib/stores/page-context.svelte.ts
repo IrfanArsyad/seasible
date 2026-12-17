@@ -202,6 +202,10 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
           `Perintah AI ${clone.commandIds.includes(c.id) ? '[x]' : '[ ]'} ${c.title}: ${c.command}`
         )
     }
+    for (const d of clone.dbChoices)
+      lines.push(
+        `Database container ${d.container}: ${d.mode === 'native' ? 'pindah ke database bawaan server baru' : 'tetap di Docker'} (${d.by === 'ai' ? 'keputusan AI' : d.by === 'user' ? 'diubah pengguna' : 'default'}): ${d.reason}`
+      )
     if (clone.planError) lines.push(`Rencana AI gagal: ${clone.planError}`)
     if (clone.scan)
       lines.push(

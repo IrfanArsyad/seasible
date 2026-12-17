@@ -1088,7 +1088,50 @@ export interface CloneScan {
   manual: string[]
   /** Domain dari konfigurasi web server, untuk pengingat DNS setelah pindah. */
   domains: string[]
+  /** Database (PostgreSQL/MySQL) yang berjalan di container Docker. */
+  dbContainers: CloneDbContainer[]
   scannedAt: string
+}
+
+export type CloneDbEngine = 'postgresql' | 'mysql'
+
+/** Database di container server lama. */
+export interface CloneDbContainer {
+  name: string
+  engine: CloneDbEngine
+  image: string
+  running: boolean
+  project?: string
+  service?: string
+  /** Port di host yang diteruskan ke container. */
+  ports: number[]
+  /** Volume bernama yang dipasang. */
+  volumes: string[]
+  /** Folder host yang dipasang (bind mount). */
+  binds: string[]
+  /** Container lain di project compose yang sama, yang mungkin memakai database ini. */
+  neighbors: string[]
+}
+
+/**
+ * `docker`: tetap di container (volume disalin, container dijalankan lagi).
+ * `native`: data dipindah ke database bawaan server baru; containernya tidak dijalankan.
+ */
+export type CloneDbMode = 'docker' | 'native'
+
+export interface CloneDbChoice {
+  container: string
+  mode: CloneDbMode
+  reason: string
+}
+
+/** Database bawaan (bukan container) yang berjalan di server baru. */
+export interface CloneNativeDb {
+  engine: CloneDbEngine
+  version: string
+  port: number
+  /** Jumlah database aplikasi (di luar database bawaan). */
+  databases: number
 }
 
 /** Kondisi server tujuan sebelum clone. */
@@ -1104,6 +1147,8 @@ export interface CloneTarget {
   /** Folder aplikasi yang sudah berisi data. */
   existingData: string[]
   sshPort: number
+  /** PostgreSQL/MySQL bawaan yang sudah berjalan. */
+  databases: CloneNativeDb[]
 }
 
 export interface CloneRequest {
@@ -1118,6 +1163,8 @@ export interface CloneRequest {
   volumes?: string[]
   /** Hanya project compose ini. Kosong/tidak ada: semua project. */
   projects?: string[]
+  /** Tempat database di container, per nama container. Tidak ada: pilihan default. */
+  dbModes?: Record<string, CloneDbMode>
   /** Clone dikerjakan dan diawasi AI sesuai rencana yang sudah disusun. */
   ai?: {
     planId: string
@@ -1184,6 +1231,8 @@ export interface ClonePlan {
   volumes: string[] | null
   projects: string[] | null
   stopContainers: boolean
+  /** Database di container: tetap di Docker atau pindah ke database bawaan server baru. */
+  dbChoices: CloneDbChoice[]
   conflicts: CloneConflict[]
   /** Dijalankan di server baru sebelum menyalin. */
   before: CloneAiCommand[]

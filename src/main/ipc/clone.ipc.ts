@@ -1,5 +1,5 @@
 import { IpcChannels } from '@shared/ipc'
-import type { CloneAgent, ClonePlanRequest, CloneRequest } from '@shared/types'
+import type { CloneAgent, ClonePlanRequest, CloneDbMode, CloneRequest } from '@shared/types'
 import type { CloneService } from '../services/clone.service'
 import { handle } from './handle'
 
@@ -21,6 +21,7 @@ export function registerCloneIpc(clone: CloneService): void {
       excludes: strings(request?.excludes),
       volumes: strings(request?.volumes),
       projects: strings(request?.projects),
+      dbModes: dbModes(request?.dbModes),
       ai: request?.ai
         ? {
             planId: String(request.ai.planId ?? ''),
@@ -45,4 +46,13 @@ export function registerCloneIpc(clone: CloneService): void {
   handle(ch.approve, (approvalId: string, allowed: boolean) =>
     clone.approve(String(approvalId), allowed === true)
   )
+}
+
+/** Hanya nama container dengan mode yang dikenal. */
+function dbModes(value: unknown): Record<string, CloneDbMode> | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const modes: Record<string, CloneDbMode> = {}
+  for (const [name, mode] of Object.entries(value as Record<string, unknown>))
+    if (mode === 'docker' || mode === 'native') modes[String(name).slice(0, 200)] = mode
+  return modes
 }

@@ -1,4 +1,11 @@
-import type { CloneItem, CloneOs, CloneScan, CloneTarget } from '@shared/types'
+import type {
+  CloneDbContainer,
+  CloneItem,
+  CloneNativeDb,
+  CloneOs,
+  CloneScan,
+  CloneTarget
+} from '@shared/types'
 
 /**
  * Pemindaian server sumber untuk clone. Hanya membaca. Output dibagi per bagian `@@nama`.
@@ -161,11 +168,14 @@ grep -RhoiE '^\s*Server(Name|Alias)\s+.+' /etc/apache2/sites-enabled 2>/dev/null
 sec pg
 if command -v psql >/dev/null 2>&1 && id postgres >/dev/null 2>&1; then
   PORT=$(pg_lsclusters -h 2>/dev/null | awk '$4=="online"{print $3; exit}')
-  psql -V | awk '{print "version "$3}'
-  runuser -u postgres -- psql -p "${'$'}{PORT:-5432}" -XAtqc "select datname||'|'||pg_database_size(datname) from pg_database where not datistemplate and datname<>'postgres'" 2>&1 | sed 's/^/db /'
+  # Hanya bila servernya berjalan: klien psql saja (untuk database di Docker) tidak dihitung.
+  if L=$(runuser -u postgres -- psql -p "${'$'}{PORT:-5432}" -XAtqc "select datname||'|'||pg_database_size(datname) from pg_database where not datistemplate and datname<>'postgres'" 2>/dev/null); then
+    psql -V | awk '{print "version "$3}'
+    [ -n "$L" ] && printf '%s\n' "$L" | sed 's/^/db /'
+  fi
 fi
 sec mysql
-if command -v mysql >/dev/null 2>&1; then
+if command -v mysql >/dev/null 2>&1 && mysql -N -B -e 'select 1' >/dev/null 2>&1; then
   mysql -V | sed 's/^/version /'
   mysql -N -B -e "select s.schema_name, coalesce(sum(t.data_length+t.index_length),0) from information_schema.schemata s left join information_schema.tables t on t.table_schema=s.schema_name where s.schema_name not in ('mysql','information_schema','performance_schema','sys') group by s.schema_name" 2>&1 | sed 's/^/db /'
 fi
@@ -176,6 +186,13 @@ if command -v docker >/dev/null 2>&1; then
   for v in $(docker volume ls -q 2>/dev/null); do
     p=$(docker volume inspect -f '{{.Mountpoint}}' "$v" 2>/dev/null)
     echo "vol $v $(du -sxk "$p" 2>/dev/null | awk '{print $1}')"
+  done
+  docker ps -a --format '{{.Names}}|{{.Image}}' 2>/dev/null | while IFS='|' read -r n i; do
+    case "${'$'}{i##*/}" in
+      *exporter*|*admin*|*backup*) ;;
+      *postgres*|*postgis*|*timescaledb*|*mysql*|*mariadb*)
+        echo "dbc $n|$i|$(docker inspect -f '{{.State.Running}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}},{{end}}{{end}}|{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}},{{end}}{{end}}|{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}},{{end}}{{end}}' "$n" 2>/dev/null)" ;;
+    esac
   done
 fi
 sec ufw
@@ -202,6 +219,19 @@ done
 command -v docker >/dev/null 2>&1 && [ -n "$(docker ps -aq 2>/dev/null)" ] && echo "container Docker"
 sec ssh
 sshd -T 2>/dev/null | awk '$1=="port"{print $2}'
+sec dbs
+if command -v pg_lsclusters >/dev/null 2>&1; then
+  pg_lsclusters -h 2>/dev/null | while read -r v c p st rest; do
+    case "$st" in online*)
+      n=$(runuser -u postgres -- psql -p "$p" -XAtqc "select count(*) from pg_database where not datistemplate and datname<>'postgres'" 2>/dev/null)
+      echo "postgresql $v $p ${'$'}{n:-0}" ;;
+    esac
+  done
+fi
+M=$(command -v mariadb || command -v mysql)
+if [ -n "$M" ] && $M -N -B -e 'select 1' >/dev/null 2>&1; then
+  echo "mysql $($M -N -B -e 'select version()' | cut -d- -f1) $($M -N -B -e 'select @@port') $($M -N -B -e "select count(*) from information_schema.schemata where schema_name not in ('mysql','information_schema','performance_schema','sys')")"
+fi
 sec end
 `
 
@@ -265,6 +295,10 @@ export interface ScanDetails {
   ufw: { active: boolean; rules: string[] }
   timezone: string
   swapBytes: number
+  /** Database di container yang dipindah ke database bawaan server baru (ditentukan saat mulai). */
+  dbNative: CloneDbContainer[]
+  /** Database di container yang tetap di Docker. */
+  dbDocker: CloneDbContainer[]
 }
 
 /** Ubah output pemindaian menjadi daftar pilihan clone dan detail untuk langkah-langkahnya. */
@@ -338,9 +372,17 @@ export function parseScan(
       selected: true
     })
 
-  const etc = sizes(get('etc'))
+  // Konfigurasi database yang servernya tidak berjalan di server lama (hanya klien, atau
+  // databasenya di Docker) tidak disalin: bisa menimpa konfigurasi database server baru.
+  const idleDb = [
+    !get('pg').some((l) => l.startsWith('version')) && '/etc/postgresql',
+    !get('mysql').some((l) => l.startsWith('version')) && '/etc/mysql'
+  ].filter((d): d is string => Boolean(d))
+  const keep = (path: string): boolean => !idleDb.some((d) => path.startsWith(d))
+  const etc = new Map([...sizes(get('etc'))].filter(([path]) => keep(path)))
   const conffiles = get('conffiles').filter(
-    (f) => f.startsWith('/etc/') && !ETC_EXCLUDES.some((x) => matchesExclude(f.slice(1), x))
+    (f) =>
+      f.startsWith('/etc/') && keep(f) && !ETC_EXCLUDES.some((x) => matchesExclude(f.slice(1), x))
   )
   const etcDirs = [...etc.keys()].map((p) => p.replace(/^\/etc\//, ''))
   const etcKb = [...etc.values()].reduce((a, b) => a + b, 0)
@@ -481,6 +523,7 @@ export function parseScan(
   ]
   const volumes = dockerLines.filter((l) => l.startsWith('vol ')).map((l) => l.split(' '))
   const loose = containers.filter((c) => !c.project)
+  const dbContainers = parseDbContainers(dockerLines, containers)
   if (containers.length || volumes.length) {
     const volumeKb = volumes.reduce((sum, v) => sum + (Number(v[2]) || 0), 0)
     items.push({
@@ -540,6 +583,7 @@ export function parseScan(
     items,
     manual,
     domains,
+    dbContainers,
     scannedAt: new Date().toISOString()
   }
   return {
@@ -560,7 +604,9 @@ export function parseScan(
       volumes: volumes.map((v) => v[1]),
       ufw,
       timezone,
-      swapBytes
+      swapBytes,
+      dbNative: [],
+      dbDocker: dbContainers
     }
   }
 }
@@ -598,6 +644,54 @@ export function parseTarget(output: string, host: { id: string; name: string }):
     root: true,
     manualPackages: Number(get('manual')[0]) || 0,
     existingData: get('data'),
-    sshPort: Number(get('ssh')[0]) || 22
+    sshPort: Number(get('ssh')[0]) || 22,
+    databases: parseNativeDbs(get('dbs'))
   }
+}
+
+const csv = (value = ''): string[] => [...new Set(value.split(',').filter(Boolean))]
+
+/** Baris `dbc nama|image|running|project|service|port,|volume,|bind,` dari pemindai. */
+export function parseDbContainers(
+  lines: string[],
+  containers: { name: string; project: string }[]
+): CloneDbContainer[] {
+  return lines
+    .filter((l) => l.startsWith('dbc '))
+    .map((l) => {
+      const [name, image, running, project, service, ports, volumes, binds] = l.slice(4).split('|')
+      const base = (image ?? '').split('/').pop() ?? ''
+      return {
+        name,
+        engine: /mysql|mariadb/i.test(base) ? ('mysql' as const) : ('postgresql' as const),
+        image,
+        running: running === 'true',
+        project: project || undefined,
+        service: service || undefined,
+        ports: csv(ports)
+          .map(Number)
+          .filter((p) => p > 0),
+        volumes: csv(volumes),
+        binds: csv(binds).filter((b) => b.startsWith('/')),
+        neighbors: project
+          ? containers.filter((c) => c.project === project && c.name !== name).map((c) => c.name)
+          : []
+      }
+    })
+    .filter((c) => c.name && c.image)
+}
+
+/** Baris `postgresql 16 5432 3` / `mysql 10.11.6 3306 0` dari pemeriksaan server baru. */
+export function parseNativeDbs(lines: string[]): CloneNativeDb[] {
+  return lines
+    .map((l) => l.trim().split(/\s+/))
+    .filter(
+      ([engine, , port]) => (engine === 'postgresql' || engine === 'mysql') && Number(port) > 0
+    )
+    .map(([engine, version, port, count]) => ({
+      engine: engine as CloneNativeDb['engine'],
+      version: version ?? '',
+      port: Number(port),
+      databases: Number(count) || 0
+    }))
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Client } from 'ssh2'
+import { DB_ENGINE_LABEL, nativeDb, resolveDbModes } from '@shared/clone-db'
 import { toMessage } from '@shared/errors'
 import { IpcChannels } from '@shared/ipc'
 import type {
@@ -29,6 +30,7 @@ import {
   needsReview,
   parseFix,
   parsePlan,
+  type ParsedPlan,
   PLAN_SYSTEM,
   planPrompt,
   SUMMARY_SYSTEM,
@@ -47,9 +49,11 @@ import {
 import {
   composeUpScript,
   CONFIG_EXCLUDES,
+  containerDumpSource,
   configPaths,
   DOCKER_INSTALL,
   firewallScript,
+  freeDbPortsScript,
   HOME_EXCLUDES,
   MYSQL_PREPARE,
   MYSQL_SOURCE,
@@ -279,10 +283,11 @@ export class CloneService {
       if (signal.aborted) throw new Error('Dibatalkan.')
       const { ai } = await this.deps.settings.getSettings()
       const model = request.agent === 'claude' ? ai.claudeModel : ai.codexModel
+      const target = this.targets.get(request.targetId) ?? null
       const prompt = planPrompt({
         scan,
         details,
-        target: this.targets.get(request.targetId) ?? null,
+        target,
         sourceFacts,
         targetFacts,
         instructions: (request.instructions ?? '').trim().slice(0, 2000)
@@ -307,9 +312,9 @@ export class CloneService {
         signal,
         onText
       })
-      let parsed
+      let parsed: ParsedPlan
       try {
-        parsed = parsePlan(raw, scan, details)
+        parsed = parsePlan(raw, scan, details, target)
       } catch {
         // Sekali lagi dengan pengingat format; jawaban pertama ikut sebagai konteks.
         say('\n\nMerapikan format rencana...\n')
@@ -320,7 +325,7 @@ export class CloneService {
           prompt: `${prompt}\n\nJawaban sebelumnya tidak berisi JSON yang valid:\n${raw.slice(-6000)}\n\nKirim ulang HANYA blok \`\`\`json sesuai format.`,
           signal
         })
-        parsed = parsePlan(raw, scan, details)
+        parsed = parsePlan(raw, scan, details, target)
       }
 
       const plan: ClonePlan = {
@@ -366,15 +371,38 @@ export class CloneService {
     const targetHost = hosts.find((h) => h.id === request.targetId)
     if (!sourceHost || !targetHost) throw new Error('Host tidak ditemukan di Inventory.')
 
+    // Database di container: tetap di Docker, atau dipindah ke database bawaan server baru.
+    const modes = resolveDbModes(
+      scan.dbContainers,
+      this.targets.get(request.targetId) ?? null,
+      request.dbModes
+    )
+    const dbNative = scan.dbContainers.filter((c) => modes[c.name] === 'native')
+    const nativeVolumes = new Set(dbNative.flatMap((c) => c.volumes))
+    // Data database yang dipindah tidak perlu ikut disalin sebagai file.
+    request.excludes = [
+      ...new Set([
+        ...(request.excludes ?? []),
+        ...dbNative
+          .flatMap((c) => c.binds)
+          .map(cleanExclude)
+          .filter((e): e is string => Boolean(e))
+      ])
+    ]
+    request.dbModes = modes
+
     // Volume dan project compose yang dipilih (undefined: semua).
     const details: ScanDetails = {
       ...scanned,
-      volumes: request.volumes
+      volumes: (request.volumes
         ? scanned.volumes.filter((v) => request.volumes!.includes(v))
-        : scanned.volumes,
+        : scanned.volumes
+      ).filter((v) => !nativeVolumes.has(v)),
       composeProjects: request.projects
         ? scanned.composeProjects.filter((p) => request.projects!.includes(p.name))
-        : scanned.composeProjects
+        : scanned.composeProjects,
+      dbNative,
+      dbDocker: scan.dbContainers.filter((c) => modes[c.name] !== 'native')
     }
 
     let supervisor: Supervisor | null = null
@@ -1026,12 +1054,80 @@ const STEPS: StepDef[] = [
     }
   },
   {
+    id: 'db-containers',
+    label: 'Database dari container ke database bawaan server baru',
+    when: (ctx) => ctx.selected.has('docker') && ctx.details.dbNative.length > 0,
+    run: async (ctx) => {
+      let warn = false
+      const done: string[] = []
+      const prepared = new Set<string>()
+      for (const c of ctx.details.dbNative) {
+        const label = DB_ENGINE_LABEL[c.engine]
+        if (!prepared.has(c.engine)) {
+          prepared.add(c.engine)
+          await sh(ctx, 'target', c.engine === 'postgresql' ? PG_PREPARE : MYSQL_PREPARE, 1_800_000)
+        }
+        ctx.log(`\n${c.name} → ${label} bawaan\n`)
+        const result = await pipeRoot(
+          {
+            client: ctx.source.client,
+            command: containerDumpSource(c),
+            password: ctx.source.password
+          },
+          {
+            client: ctx.target.client,
+            command: c.engine === 'postgresql' ? PG_TARGET : MYSQL_TARGET,
+            password: ctx.target.password
+          },
+          {
+            signal: ctx.signal,
+            onBytes: (b) => (
+              (ctx.step.detail = `${c.name}: ${formatBytes(b)} dump terkirim`),
+              ctx.log('')
+            )
+          }
+        )
+        noDatabase(result.target.stdout)
+        if (!result.bytes || result.bytes < 100)
+          throw new Error(
+            `Dump dari container ${c.name} kosong atau gagal.\n${tailLines(result.source.stderr, 6)}`
+          )
+        const errors = hidden(result.target.stdout).trim()
+        if (errors) {
+          warn = true
+          ctx.log(errors + '\n')
+        }
+        done.push(`${c.name} (${formatBytes(result.bytes)})`)
+      }
+      ctx.step.detail = `${done.join(', ')} dipulihkan ke database bawaan${warn ? ', ada galat (lihat log)' : ''}`
+      return warn ? 'warning' : 'done'
+    }
+  },
+  {
     id: 'docker',
     label: 'Docker: volume dan project compose',
     when: has('docker'),
     run: async (ctx) => {
-      await sh(ctx, 'target', DOCKER_INSTALL, 1_800_000)
+      // Project yang semua containernya database yang dipindah ke bawaan tidak perlu dijalankan.
+      const moved = new Set(ctx.details.dbNative.map((c) => c.name))
+      const movedProjects = new Set(
+        ctx.details.dbNative
+          .filter((c) => c.project && c.neighbors.every((n) => moved.has(n)))
+          .map((c) => c.project!)
+      )
+      const projects = ctx.details.composeProjects.filter((p) => !movedProjects.has(p.name))
       const volumes = ctx.details.volumes
+      if (!volumes.length && !projects.length) {
+        ctx.step.detail =
+          'Tidak ada container yang perlu dijalankan di server baru, jadi Docker tidak dipasang.'
+        ctx.log(
+          movedProjects.size
+            ? `Project ${[...movedProjects].join(', ')} hanya berisi database yang sudah dipindah ke database bawaan.\n`
+            : 'Tidak ada volume atau project compose yang dipilih.\n'
+        )
+        return 'done'
+      }
+      await sh(ctx, 'target', DOCKER_INSTALL, 1_800_000)
       let status: CloneStepStatus = 'done'
       if (volumes.length) {
         const labels = await runRoot(
@@ -1066,15 +1162,41 @@ const STEPS: StepDef[] = [
       const copied = [...ctx.selected]
         .filter((id) => id.startsWith('path:'))
         .map((id) => id.slice(5))
-      const extra = ctx.details.composeProjects
+      const extra = projects
         .map((p) => p.dir)
         .filter((dir) => !copied.some((c) => dir === c || dir.startsWith(c + '/')))
       if (extra.length)
         await copy(ctx, [...new Set(extra)], [...HOME_EXCLUDES, ...(ctx.request.excludes ?? [])])
-      const out = await sh(ctx, 'target', composeUpScript(ctx.details.composeProjects))
+      // Database bawaan server baru yang memakai port container database: yang kosong dimatikan.
+      const clashes = ctx.details.dbDocker.flatMap((c) => {
+        const native = nativeDb(ctx.targetInfo, c.engine)
+        return native && c.ports.includes(native.port)
+          ? [
+              {
+                container: c.name,
+                engine: c.engine,
+                port: native.port,
+                // Kosong juga berarti tidak sedang diisi clone ini (database native server lama atau
+                // container lain yang dipindah ke bawaan).
+                empty:
+                  native.databases === 0 &&
+                  !ctx.selected.has(c.engine) &&
+                  !ctx.details.dbNative.some((n) => n.engine === c.engine)
+              }
+            ]
+          : []
+      })
+      if (clashes.length) {
+        const freed = await sh(ctx, 'target', freeDbPortsScript(clashes), 120_000)
+        if (/^@@skip/m.test(freed)) status = 'warning'
+      }
+      const skip: Record<string, string[]> = {}
+      for (const c of ctx.details.dbNative)
+        if (c.project && c.service) (skip[c.project] ??= []).push(c.service)
+      const out = await sh(ctx, 'target', composeUpScript(projects, skip))
       const failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
       const missing = [...out.matchAll(/^@@missing (\S+)/gm)].map((m) => m[1])
-      ctx.step.detail = `${volumes.length} volume, ${ctx.details.composeProjects.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
+      ctx.step.detail = `${volumes.length} volume, ${projects.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
       return failed.length || missing.length ? 'warning' : status
     }
   },

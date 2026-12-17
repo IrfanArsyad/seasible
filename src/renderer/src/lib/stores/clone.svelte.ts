@@ -1,6 +1,9 @@
+import { suggestDbMode } from '@shared/clone-db'
 import type {
   CloneAgent,
   CloneAgentStatus,
+  CloneDbChoice,
+  CloneDbMode,
   CloneDecision,
   CloneJob,
   ClonePlan,
@@ -50,6 +53,8 @@ class CloneStore {
   commandIds = $state<string[]>([])
   /** AI boleh langsung menjalankan perbaikan tanpa bertanya. */
   autoFix = $state(false)
+  /** Mode database di container yang diubah pengguna (selain itu ikut AI atau default). */
+  dbOverrides = $state<Record<string, CloneDbMode>>({})
 
   private subscribed = false
 
@@ -116,6 +121,24 @@ class CloneStore {
       (this.useAi && (this.planning || !this.plan))
   )
 
+  /** Tempat tiap database di container: keputusan AI (atau default) plus ubahan pengguna. */
+  dbChoices = $derived.by<(CloneDbChoice & { by: 'ai' | 'default' | 'user' })[]>(() =>
+    (this.scan?.dbContainers ?? []).map((c) => {
+      const planned = this.useAi
+        ? this.plan?.dbChoices.find((d) => d.container === c.name)
+        : undefined
+      const base = planned ?? suggestDbMode(c, this.target)
+      const override = this.dbOverrides[c.name]
+      return override && override !== base.mode
+        ? { ...base, mode: override, by: 'user' as const }
+        : { ...base, by: planned ? ('ai' as const) : ('default' as const) }
+    })
+  )
+
+  setDbMode(container: string, mode: CloneDbMode): void {
+    this.dbOverrides = { ...this.dbOverrides, [container]: mode }
+  }
+
   decision(itemId: string): CloneDecision | null {
     return this.plan?.decisions.find((d) => d.itemId === itemId) ?? null
   }
@@ -163,6 +186,7 @@ class CloneStore {
     }
     this.plan = null
     this.planError = null
+    this.dbOverrides = {}
     if (this.useAi && this.scan && this.target && this.agentStatus?.ok !== false)
       await this.makePlan()
   }
@@ -209,6 +233,7 @@ class CloneStore {
       this.excludes = [...plan.excludes]
       this.stopContainers = plan.stopContainers
       this.commandIds = [...plan.before, ...plan.after].map((c) => c.id)
+      this.dbOverrides = {}
     } catch (error) {
       this.planError = (error as Error).message
     } finally {
@@ -274,6 +299,7 @@ class CloneStore {
       excludes: [...this.excludes],
       volumes: plan?.volumes ?? undefined,
       projects: plan?.projects ?? undefined,
+      dbModes: Object.fromEntries(this.dbChoices.map((d) => [d.container, d.mode])),
       ai: plan
         ? { planId: plan.id, commands: [...this.commandIds], autoFix: this.autoFix }
         : undefined
