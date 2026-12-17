@@ -124,7 +124,9 @@ const api: SeasibleApi = {
     forgetHostKey: (hostId) => invoke(monitoring.forgetHostKey, hostId),
     serviceAction: (hostId, unit, action) => invoke(monitoring.serviceAction, hostId, unit, action),
     inspect: (hostId, section) => invoke(monitoring.inspect, hostId, section),
-    diskUsage: (hostId, path) => invoke(monitoring.diskUsage, hostId, path),
+    diskBrowse: (hostId, path) => invoke(monitoring.diskBrowse, hostId, path),
+    diskAnalyze: (hostId, mount) => invoke(monitoring.diskAnalyze, hostId, mount),
+    diskCleanup: (hostId, mount, action) => invoke(monitoring.diskCleanup, hostId, mount, action),
     processAction: (hostId, pid, force) => invoke(monitoring.processAction, hostId, pid, force),
     containerAction: (hostId, id, action) => invoke(monitoring.containerAction, hostId, id, action)
   },

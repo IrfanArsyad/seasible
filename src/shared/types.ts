@@ -833,9 +833,64 @@ export interface HostInspect {
   docker?: { installed: boolean; accessible: boolean; containers: InspectContainer[] }
 }
 
-export interface DirUsage {
+/** Isi satu folder: subfolder dan file, diurutkan dari yang terbesar. */
+export interface DiskEntry {
   path: string
   sizeKb: number
+  kind: 'dir' | 'file'
+}
+
+export interface DiskBrowse {
+  path: string
+  /** Total folder ini menurut du (hanya filesystem yang sama). */
+  totalKb: number
+  entries: DiskEntry[]
+  /** Pemindaian berjalan sebagai root. Tanpa root, folder milik user lain tidak terhitung. */
+  root: boolean
+}
+
+export interface DiskLargeFile {
+  path: string
+  sizeKb: number
+  /** Waktu terakhir diubah, ISO. */
+  modified: string
+}
+
+/** File yang sudah dihapus tetapi masih dibuka proses: ruangnya belum kembali. */
+export interface DiskDeletedFile {
+  path: string
+  sizeKb: number
+  pid: number
+  process: string
+  /** Service systemd pemilik proses, bila ada. */
+  unit?: string
+}
+
+export type DiskCleanup =
+  'journal' | 'rotated-logs' | 'apt' | 'docker' | 'snap' | 'crash' | 'autoremove'
+
+/** Tempat yang sering diam-diam memakan disk. */
+export interface DiskHog {
+  id: string
+  label: string
+  path: string
+  sizeKb: number
+  hint: string
+  cleanup?: DiskCleanup
+}
+
+export interface DiskAnalysis {
+  mount: string
+  device: string
+  sizeKb: number
+  usedKb: number
+  root: boolean
+  hogs: DiskHog[]
+  largeFiles: DiskLargeFile[]
+  deleted: DiskDeletedFile[]
+  /** Blok cadangan root ext4: tidak terhitung "terpakai" tetapi juga tidak tersedia. */
+  reservedKb?: number
+  kernels?: { installed: number; running: string }
 }
 
 export type ContainerAction = 'logs' | 'restart' | 'stop' | 'start'

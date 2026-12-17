@@ -2,7 +2,9 @@ import type { Client } from 'ssh2'
 import { toMessage } from '@shared/errors'
 import type {
   ContainerAction,
-  DirUsage,
+  DiskAnalysis,
+  DiskBrowse,
+  DiskCleanup,
   Host,
   HostInspect,
   HostMetrics,
@@ -22,13 +24,19 @@ import {
   CONTAINER_ID,
   SAFE_PATH,
   containerScript,
-  dirUsageScript,
   inspectScript,
   killScript,
-  parseDirUsage,
   parseInspect
 } from '../monitoring/inspect'
 import { diagnoseScript, parseDiagnosis, PROTECTED_UNITS } from '../monitoring/diagnose'
+import {
+  analyzeScript,
+  browseScript,
+  CLEANUPS,
+  cleanupScript,
+  parseAnalysis,
+  parseBrowse
+} from '../monitoring/disk'
 import { execScript } from '../ssh/connect'
 import type { HostConnector } from '../ssh/host-connector'
 import { issueOf, SshNetworkError } from '../ssh/issue'
@@ -70,6 +78,20 @@ const clip = (output: string): string =>
   output.length > MAX_ACTION_OUTPUT ? `...(dipotong)\n${output.slice(-MAX_ACTION_OUTPUT)}` : output
 const NO_ROOT = /@@root 0/
 const BAD_PASSWORD = /incorrect password|sorry, try again|authentication failed/i
+
+/** Path untuk analisa disk: absolut, tanpa karakter aneh dan tanpa "..". */
+function safeDiskPath(path: string): string {
+  const clean = String(path ?? '').replace(/\/+$/, '') || '/'
+  if (!SAFE_PATH.test(clean) || clean.split('/').includes('..'))
+    throw new Error('Path tidak valid.')
+  return clean
+}
+
+function formatSize(kb: number): string {
+  if (kb >= 1024 * 1024) return `${(kb / 1024 / 1024).toFixed(1)} GB`
+  if (kb >= 1024) return `${Math.round(kb / 1024)} MB`
+  return `${kb} KB`
+}
 
 const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
 
@@ -250,15 +272,57 @@ export class MonitoringService {
     return parseInspect(section, output)
   }
 
-  /** Ukuran tiap subfolder (du satu tingkat), untuk mencari apa yang memenuhi disk. */
-  async diskUsage(hostId: string, path: string): Promise<DirUsage[]> {
-    const clean = path.replace(/\/+$/, '') || '/'
-    if (!SAFE_PATH.test(clean) || clean.split('/').includes('..')) {
-      throw new Error('Path tidak valid.')
-    }
+  /** Isi satu folder: subfolder dan file terbesar, beserta total folder itu. */
+  async diskBrowse(hostId: string, path: string): Promise<DiskBrowse> {
+    const clean = safeDiskPath(path)
     const host = await this.activeHost(hostId)
-    const output = await this.run(host, (pw) => dirUsageScript(clean, pw), 120_000)
-    return parseDirUsage(output, clean)
+    const output = await this.run(host, (pw) => browseScript(clean, pw), 180_000)
+    return parseBrowse(output, clean)
+  }
+
+  /**
+   * Cari penyebab disk penuh di satu filesystem: file terbesar, file terhapus yang masih dibuka
+   * proses, dan tempat yang sering memakan disk (journal, Docker, cache, snap, dan lainnya).
+   */
+  async diskAnalyze(hostId: string, mount: string): Promise<DiskAnalysis> {
+    const clean = safeDiskPath(mount)
+    const host = await this.activeHost(hostId)
+    const output = await this.run(host, (pw) => analyzeScript(clean, pw), 240_000)
+    return parseAnalysis(output, clean)
+  }
+
+  /** Pembersihan aman yang dipilih pengguna; melaporkan ruang yang kembali. */
+  async diskCleanup(
+    hostId: string,
+    mount: string,
+    action: DiskCleanup
+  ): Promise<ServiceActionResult> {
+    if (!(action in CLEANUPS)) throw new Error('Aksi pembersihan tidak dikenal.')
+    const clean = safeDiskPath(mount)
+    const host = await this.activeHost(hostId)
+    const output = await this.run(host, (pw) => cleanupScript(action, clean, pw), 600_000)
+    if (/@@noroot/.test(output)) {
+      return {
+        ok: false,
+        message: `Pembersihan butuh akses root di ${host.name}. Isi password sudo di Edit host.`,
+        output: ''
+      }
+    }
+    if (BAD_PASSWORD.test(output)) {
+      return { ok: false, message: `Password sudo ${host.name} yang tersimpan salah.`, output: '' }
+    }
+    const body = output
+      .split('@@out')
+      .slice(1)
+      .join('')
+      .replace(/^@@\w+.*\n?/gm, '')
+      .trim()
+    const code = /@@code (\d+)/.exec(output)?.[1]
+    const freedKb = Number(/@@freed (-?\d+)/.exec(output)?.[1] ?? 0)
+    const freed = freedKb > 0 ? ` ${formatSize(freedKb)} kembali tersedia.` : ''
+    return code === '0'
+      ? { ok: true, message: `${CLEANUPS[action].label}: selesai.${freed}`, output: body }
+      : { ok: false, message: `${CLEANUPS[action].label} gagal.`, output: body }
   }
 
   /** Hentikan proses: TERM dulu, KILL bila dipaksa. */

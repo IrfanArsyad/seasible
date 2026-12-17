@@ -1,5 +1,5 @@
 import { IpcChannels } from '@shared/ipc'
-import type { ContainerAction, InspectSection, ServiceAction } from '@shared/types'
+import type { ContainerAction, DiskCleanup, InspectSection, ServiceAction } from '@shared/types'
 import type { MonitoringService } from '../services/monitoring.service'
 import { handle } from './handle'
 
@@ -16,8 +16,14 @@ export function registerMonitoringIpc(monitoring: MonitoringService): void {
   handle(ch.inspect, (hostId: string, section: InspectSection) =>
     monitoring.inspect(String(hostId), section)
   )
-  handle(ch.diskUsage, (hostId: string, path: string) =>
-    monitoring.diskUsage(String(hostId), String(path))
+  handle(ch.diskBrowse, (hostId: string, path: string) =>
+    monitoring.diskBrowse(String(hostId), String(path))
+  )
+  handle(ch.diskAnalyze, (hostId: string, mount: string) =>
+    monitoring.diskAnalyze(String(hostId), String(mount))
+  )
+  handle(ch.diskCleanup, (hostId: string, mount: string, action: DiskCleanup) =>
+    monitoring.diskCleanup(String(hostId), String(mount), action)
   )
   handle(ch.processAction, (hostId: string, pid: number, force: boolean) =>
     monitoring.processAction(String(hostId), Number(pid), Boolean(force))

@@ -41,7 +41,9 @@ import type {
   SettingsView,
   ServiceAction,
   ContainerAction,
-  DirUsage,
+  DiskAnalysis,
+  DiskBrowse,
+  DiskCleanup,
   HostInspect,
   InspectSection,
   ServiceActionResult,
@@ -125,7 +127,9 @@ export const IpcChannels = {
     forgetHostKey: 'monitoring:forget-host-key',
     serviceAction: 'monitoring:service-action',
     inspect: 'monitoring:inspect',
-    diskUsage: 'monitoring:disk-usage',
+    diskBrowse: 'monitoring:disk-browse',
+    diskAnalyze: 'monitoring:disk-analyze',
+    diskCleanup: 'monitoring:disk-cleanup',
     processAction: 'monitoring:process-action',
     containerAction: 'monitoring:container-action'
   },
@@ -280,8 +284,12 @@ export interface SeasibleApi {
     serviceAction(hostId: string, unit: string, action: ServiceAction): Promise<ServiceActionResult>
     /** Detail server per bagian (proses, service, jaringan, ...), hanya membaca. */
     inspect(hostId: string, section: InspectSection): Promise<HostInspect>
-    /** Ukuran subfolder satu tingkat di bawah path. */
-    diskUsage(hostId: string, path: string): Promise<DirUsage[]>
+    /** Isi satu folder (subfolder dan file) beserta totalnya. */
+    diskBrowse(hostId: string, path: string): Promise<DiskBrowse>
+    /** File terbesar, file terhapus yang masih dibuka, dan pemakan disk umum di satu mount. */
+    diskAnalyze(hostId: string, mount: string): Promise<DiskAnalysis>
+    /** Pembersihan aman (journal, cache apt, Docker, snap, dan lainnya). */
+    diskCleanup(hostId: string, mount: string, action: DiskCleanup): Promise<ServiceActionResult>
     /** Kirim TERM (atau KILL bila force) ke satu proses. */
     processAction(hostId: string, pid: number, force: boolean): Promise<ServiceActionResult>
     /** Log, restart, stop, atau start container Docker. */

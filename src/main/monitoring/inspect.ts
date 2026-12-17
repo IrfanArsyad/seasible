@@ -1,6 +1,5 @@
 import type {
   ContainerAction,
-  DirUsage,
   HostInspect,
   InspectContainer,
   InspectFilesystem,
@@ -437,19 +436,6 @@ export function parseInspect(section: InspectSection, output: string): HostInspe
 
 /** Path folder yang aman dipakai di skrip. */
 export const SAFE_PATH = /^\/[\w@.+/ -]*$/
-
-export function dirUsageScript(path: string, sudoPassword: string | null): string {
-  return `${rootPrelude(sudoPassword)}\necho @@du\nrun du -xk --max-depth=1 ${quote(path)} 2>/dev/null | sort -rn | head -n 25\n`
-}
-
-export function parseDirUsage(output: string, path: string): DirUsage[] {
-  return lines(sections(output), 'du')
-    .map((line) => {
-      const [size, ...rest] = line.split('\t')
-      return { path: rest.join('\t').trim(), sizeKb: num(size) }
-    })
-    .filter((row) => row.path && row.path !== path)
-}
 
 export function killScript(pid: number, force: boolean, sudoPassword: string | null): string {
   return `${rootPrelude(sudoPassword)}\nrun kill -${force ? 'KILL' : 'TERM'} ${pid} 2>&1; echo "@@code $?"\n`
