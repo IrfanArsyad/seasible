@@ -81,7 +81,7 @@ import {
   networksTarget,
   IMAGES_LOAD_TARGET,
   imagesSaveSource,
-  localImagesSource,
+  LOCAL_IMAGES_SOURCE,
   missingImagesTarget,
   volumeLabelsSource,
   volumesCreateTarget,
@@ -1125,14 +1125,13 @@ async function copy(
 }
 
 /** Salin image lokal yang dipakai project compose dan belum ada di server baru. */
-async function copyLocalImages(ctx: StepContext, projects: string[]): Promise<number> {
-  if (!projects.length) return 0
+async function copyLocalImages(ctx: StepContext): Promise<number> {
   const pick = (out: string): string[] =>
     out
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => /^[\w./:@-]+$/.test(l) && !l.startsWith('@@'))
-  const local = pick(await sh(ctx, 'source', localImagesSource(projects), 120_000))
+  const local = pick(await sh(ctx, 'source', LOCAL_IMAGES_SOURCE, 120_000))
   if (!local.length) return 0
   const images = pick(await sh(ctx, 'target', missingImagesTarget(local), 120_000))
   if (!images.length) return 0
@@ -1472,24 +1471,49 @@ const STEPS: StepDef[] = [
           const [name, driver, subnet, gateway] = l.trim().split('|')
           return { name, driver, subnet: subnet ?? '', gateway: gateway ?? '' }
         })
-      if (networks.length) await sh(ctx, 'target', networksTarget(networks), 120_000)
+      let netFail: string[] = []
+      if (networks.length) {
+        const made = await sh(ctx, 'target', networksTarget(networks), 120_000)
+        netFail = [...made.matchAll(/^@@fail (.+)$/gm)].map((m) => m[1])
+      }
       // Image buatan sendiri (tidak ada di registry) ikut disalin supaya project bisa dinyalakan.
-      const images = await copyLocalImages(
-        ctx,
-        projects.map((p) => p.name)
-      )
-      const out = await sh(ctx, 'target', composeUpScript(projects, skip))
-      const failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
+      const images = await copyLocalImages(ctx)
+      // Project yang semua containernya berhenti di server lama tidak dinyalakan di server baru.
+      const stopped = projects.filter((p) => p.running === false)
+      const up = projects.filter((p) => p.running !== false)
+      if (stopped.length)
+        ctx.log(
+          `Tidak dinyalakan karena berhenti di server lama: ${stopped.map((p) => p.name).join(', ')}\n`
+        )
+      const out = await sh(ctx, 'target', composeUpScript(up, skip))
+      let failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
+      // Project yang memakai network project lain bisa gagal hanya karena urutan; coba sekali lagi.
+      if (failed.length) {
+        ctx.log(`Mencoba lagi: ${failed.join(', ')}\n`)
+        const again = await sh(
+          ctx,
+          'target',
+          composeUpScript(
+            up.filter((p) => failed.includes(p.name)),
+            skip
+          )
+        )
+        failed = [...again.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
+      }
       const missing = [...out.matchAll(/^@@missing (\S+)/gm)].map((m) => m[1])
       const noCompose = /^@@nocompose/m.test(out)
       ctx.step.detail = [
-        `${volumes.length} volume, ${projects.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`,
+        `${volumes.length} volume, ${up.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}${missing.length ? `, foldernya tidak ada: ${missing.join(', ')}` : ''}`,
+        stopped.length
+          ? `${stopped.length} project tidak dinyalakan karena berhenti di server lama (${stopped.map((p) => p.name).join(', ')})`
+          : '',
         images ? `${images} image buatan sendiri disalin` : '',
+        netFail.length ? `Network: ${netFail.join('; ')}` : '',
         noCompose ? 'docker compose tidak terpasang di server baru' : ''
       ]
         .filter(Boolean)
         .join('. ')
-      return failed.length || missing.length || noCompose ? 'warning' : status
+      return failed.length || missing.length || noCompose || netFail.length ? 'warning' : status
     }
   },
   {

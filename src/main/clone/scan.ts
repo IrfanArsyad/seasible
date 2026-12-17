@@ -290,7 +290,8 @@ export interface ScanDetails {
   appDirs: string[]
   pgDatabases: string[]
   mysqlDatabases: string[]
-  composeProjects: { name: string; dir: string }[]
+  /** `running`: ada container project ini yang berjalan di server lama. */
+  composeProjects: { name: string; dir: string; running: boolean }[]
   volumes: string[]
   ufw: { active: boolean; rules: string[] }
   timezone: string
@@ -518,7 +519,14 @@ export function parseScan(
     ...new Map(
       containers
         .filter((c) => c.project && c.dir)
-        .map((c) => [c.project, { name: c.project, dir: c.dir }])
+        .map((c) => [
+          c.project,
+          {
+            name: c.project,
+            dir: c.dir,
+            running: containers.some((o) => o.project === c.project && o.state === 'running')
+          }
+        ])
     ).values()
   ]
   const volumes = dockerLines.filter((l) => l.startsWith('vol ')).map((l) => l.split(' '))

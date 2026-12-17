@@ -468,19 +468,15 @@ export function composeUpScript(
 }
 
 /**
- * Image yang dipakai container project compose tetapi tidak berasal dari registry (dibangun
- * sendiri di server lama, misalnya `app:local`). Image seperti ini tidak bisa di-pull di server
- * baru, jadi harus ikut disalin.
+ * Image bertag yang tidak berasal dari registry (dibangun sendiri di server lama, misalnya
+ * `app:local`, termasuk yang hanya dipakai sebagai base image di Dockerfile). Image seperti ini
+ * tidak bisa di-pull di server baru, jadi harus ikut disalin.
  */
-export function localImagesSource(projects: string[]): string {
-  return [
-    `for p in ${projects.map(sq).join(' ')}; do`,
-    `  docker ps -a --filter "label=com.docker.compose.project=$p" --format '{{.Image}}'`,
-    'done | sort -u | while read -r i; do',
-    `  [ "$(docker image inspect -f '{{len .RepoDigests}}' "$i" 2>/dev/null)" = 0 ] && echo "$i"`,
-    'done'
-  ].join('\n')
-}
+export const LOCAL_IMAGES_SOURCE = [
+  "docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>' | while read -r i; do",
+  `  [ "$(docker image inspect -f '{{len .RepoDigests}}' "$i" 2>/dev/null)" = 0 ] && echo "$i"`,
+  'done'
+].join('\n')
 
 /** Image yang belum ada di server baru (dari daftar). */
 export function missingImagesTarget(images: string[]): string {
@@ -508,27 +504,52 @@ export const NETWORKS_SOURCE = [
   'done'
 ].join('\n')
 
-/** Buat network yang belum ada; bila subnetnya bentrok, buat tanpa subnet. */
+/**
+ * Buat network yang dipakai project sebagai `external`, dengan subnet yang sama seperti di server
+ * lama (container dengan IP tetap membutuhkannya). Network kosong yang memegang subnet itu
+ * dilepas; network dengan subnet berbeda dibuat ulang lalu containernya disambungkan kembali.
+ */
 export function networksTarget(
   networks: { name: string; driver: string; subnet: string; gateway: string }[]
 ): string {
-  return networks
-    .map((n) => {
-      const ipam = [
-        n.subnet ? `--subnet ${sq(n.subnet)}` : '',
-        n.subnet && n.gateway ? `--gateway ${sq(n.gateway)}` : ''
-      ]
-        .filter(Boolean)
-        .join(' ')
-      const create = `docker network create --driver ${sq(n.driver || 'bridge')}`
-      return [
-        `if ! docker network inspect ${sq(n.name)} >/dev/null 2>&1; then`,
-        `  ${create} ${ipam} ${sq(n.name)} >/dev/null 2>&1 || ${create} ${sq(n.name)} >/dev/null 2>&1`,
-        `  docker network inspect ${sq(n.name)} >/dev/null 2>&1 && echo "network ${n.name} dibuat" || echo "@@fail network ${n.name}"`,
-        'fi'
-      ].join('\n')
-    })
-    .join('\n')
+  const fn = [
+    'subnet_of() { docker network inspect -f \'{{range .IPAM.Config}}{{.Subnet}}{{end}}\' "$1" 2>/dev/null; }',
+    'ensure_net() {',
+    '  N=$1; D=$2; SUB=$3; GW=$4',
+    '  if docker network inspect "$N" >/dev/null 2>&1 && { [ -z "$SUB" ] || [ "$(subnet_of "$N")" = "$SUB" ]; }; then return 0; fi',
+    '  if [ -n "$SUB" ]; then',
+    "    for o in $(docker network ls --filter type=custom --format '{{.Name}}'); do",
+    '      [ "$o" = "$N" ] && continue',
+    '      [ "$(subnet_of "$o")" = "$SUB" ] || continue',
+    '      if [ "$(docker network inspect -f \'{{len .Containers}}\' "$o")" = 0 ]; then',
+    '        docker network rm "$o" >/dev/null 2>&1 && echo "network $o (kosong) dilepas dari subnet $SUB"',
+    '      else echo "@@fail network $N: subnet $SUB dipakai network $o yang berisi container"; fi',
+    '    done',
+    '  fi',
+    '  ATT=""',
+    '  if docker network inspect "$N" >/dev/null 2>&1; then',
+    '    ATT=$(docker network inspect -f \'{{range $k, $v := .Containers}}{{$v.Name}} {{end}}\' "$N")',
+    '    for c in $ATT; do docker network disconnect -f "$N" "$c" >/dev/null 2>&1; done',
+    '    docker network rm "$N" >/dev/null 2>&1 && echo "network $N dibuat ulang dengan subnet $SUB"',
+    '  fi',
+    '  if [ -n "$SUB" ]; then',
+    '    if [ -n "$GW" ]; then docker network create --driver "$D" --subnet "$SUB" --gateway "$GW" "$N" >/dev/null 2>&1',
+    '    else docker network create --driver "$D" --subnet "$SUB" "$N" >/dev/null 2>&1; fi',
+    '  fi',
+    '  docker network inspect "$N" >/dev/null 2>&1 || { docker network create --driver "$D" "$N" >/dev/null 2>&1 && [ -n "$SUB" ] && echo "@@fail network $N dibuat tanpa subnet $SUB (bentrok)"; }',
+    '  docker network inspect "$N" >/dev/null 2>&1 && echo "network $N siap ($(subnet_of "$N"))" || echo "@@fail network $N"',
+    '  for c in $ATT; do',
+    '    A=$(docker inspect -f \'{{index .Config.Labels "com.docker.compose.service"}}\' "$c" 2>/dev/null)',
+    '    if [ -n "$A" ]; then docker network connect --alias "$A" "$N" "$c" >/dev/null 2>&1; else docker network connect "$N" "$c" >/dev/null 2>&1; fi',
+    '  done',
+    '}'
+  ]
+  return [
+    ...fn,
+    ...networks.map(
+      (n) => `ensure_net ${sq(n.name)} ${sq(n.driver || 'bridge')} ${sq(n.subnet)} ${sq(n.gateway)}`
+    )
+  ].join('\n')
 }
 
 /**
