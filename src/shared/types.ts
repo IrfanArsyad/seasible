@@ -216,6 +216,42 @@ export interface RunRequest {
   verbosity: number
   /** Nilai mentah untuk `-e`, misalnya `version=1.2 env=prod`. */
   extraVars: string
+  /** Id environment yang variabelnya ikut dipakai. Kosong berarti tanpa environment. */
+  environment?: string
+}
+
+/* ---------- Environment: variabel dan rahasia untuk playbook ---------- */
+
+export interface EnvVariable {
+  id: string
+  name: string
+  /** Rahasia disimpan terenkripsi dan nilainya tidak pernah dikirim ke tampilan atau AI. */
+  secret: boolean
+  /** Nilai variabel biasa. Selalu kosong untuk rahasia. */
+  value: string
+  /** Rahasia sudah punya nilai tersimpan. */
+  hasValue: boolean
+}
+
+export interface PlaybookEnvironment {
+  id: string
+  name: string
+  variables: EnvVariable[]
+}
+
+export interface EnvVariableInput {
+  /** Kosong untuk variabel baru. */
+  id?: string
+  name: string
+  secret: boolean
+  /** Untuk rahasia yang sudah ada: kosong berarti nilai lama tidak diubah. */
+  value?: string
+}
+
+export interface EnvironmentInput {
+  id?: string
+  name: string
+  variables: EnvVariableInput[]
 }
 
 export interface RunSummary {
@@ -230,6 +266,9 @@ export interface RunSummary {
   controlNode?: string
   verbosity?: number
   extraVars?: string
+  /** Environment yang dipakai run ini (id untuk jalankan ulang, nama untuk ditampilkan). */
+  environmentId?: string
+  environmentName?: string
   /**
    * Bisa dijalankan ulang dari halaman Runs. False bila run membawa file rahasia sementara
    * (misalnya password database), yang tidak ikut disimpan. Kosong pada run lama.

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { maskSecrets } from '@shared/env-vars'
 import { toMessage } from '@shared/errors'
 import { IpcChannels } from '@shared/ipc'
 import type { Host, PlaybookFile, RunRequest, RunSummary } from '@shared/types'
@@ -14,6 +15,7 @@ import type { ExecutorFactory } from '../ansible/executor-factory'
 import type { EventBus } from '../app/event-bus'
 import type { JsonStore } from '../storage/json-store'
 import type { HostKeyVerifier } from '../ssh/known-hosts'
+import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
 import type { PlaybookService } from './playbook.service'
 import type { SettingsService } from './settings.service'
@@ -43,6 +45,8 @@ export interface RunServiceDeps {
   executors: ExecutorFactory
   events: EventBus
   knownHosts: HostKeyVerifier
+  /** Variabel dan rahasia environment yang bisa dipilih saat run. */
+  environments?: EnvironmentService
 }
 
 function normalizeRequest(request: RunRequest): RunRequest {
@@ -52,7 +56,8 @@ function normalizeRequest(request: RunRequest): RunRequest {
     limit: request.limit?.trim() ?? '',
     checkMode: Boolean(request.checkMode),
     verbosity: Math.max(0, Math.min(4, Math.trunc(Number(request.verbosity) || 0))),
-    extraVars: request.extraVars?.trim() ?? ''
+    extraVars: request.extraVars?.trim() ?? '',
+    environment: request.environment?.trim() || undefined
   }
 }
 
@@ -115,6 +120,9 @@ export class RunService {
     if (named.length) {
       throw new Error(`Host ${named.join(', ')} sedang nonaktif. Aktifkan dulu di Inventory.`)
     }
+    const environment = request.environment
+      ? await this.resolveEnvironment(request.environment)
+      : null
     const [snapshot, settings, executor] = await Promise.all([
       this.deps.inventory.snapshot(),
       this.deps.settings.getSettings(),
@@ -145,6 +153,7 @@ export class RunService {
         executor.kind === 'ssh' ? `${ssh.username}@${ssh.host}:${ssh.port || 22}` : undefined,
       verbosity: request.verbosity,
       extraVars: request.extraVars,
+      ...(environment ? { environmentId: environment.id, environmentName: environment.name } : {}),
       rerunnable,
       status: 'running',
       exitCode: null,
@@ -160,7 +169,7 @@ export class RunService {
     }
     this.deps.events.emit(IpcChannels.runs.status, run)
 
-    const done = this.execute(run, executor, warnings, {
+    const done = this.execute(run, executor, warnings, environment?.secrets ?? [], {
       runId: run.id,
       inventory: (workDir) =>
         renderInventoryIni(
@@ -176,7 +185,13 @@ export class RunService {
               }
             : {}
         ),
-      files: [...keys.values(), ...sudoFiles, ...knownHostsFile, ...(options.files ?? [])],
+      files: [
+        ...keys.values(),
+        ...sudoFiles,
+        ...knownHostsFile,
+        ...(environment ? [environment.file] : []),
+        ...(options.files ?? [])
+      ],
       playbook,
       request,
       ansible: settings.ansible,
@@ -228,7 +243,8 @@ export class RunService {
         limit: run.limit,
         checkMode: run.checkMode,
         verbosity: run.verbosity ?? 0,
-        extraVars: run.extraVars ?? ''
+        extraVars: run.extraVars ?? '',
+        environment: run.environmentId
       }),
       { label: run.label }
     )
@@ -277,6 +293,8 @@ export class RunService {
     executor: Executor,
     /** Peringatan persiapan (misalnya key yang tidak bisa dibuka), dicetak di awal log. */
     warnings: string[],
+    /** Nilai rahasia environment: disensor sebelum ditulis ke log atau dikirim ke tampilan. */
+    secrets: string[],
     job: PlaybookJob
   ): Promise<RunSummary> {
     const controller = new AbortController()
@@ -287,7 +305,8 @@ export class RunService {
     log.on('error', () => undefined)
 
     const parser = new RunOutputParser()
-    const emit = (chunk: string): void => {
+    const emit = (raw: string): void => {
+      const chunk = maskSecrets(raw, secrets)
       log.write(chunk)
       parser.feed(chunk)
       this.deps.events.emit(IpcChannels.runs.output, { runId: run.id, chunk })
@@ -385,6 +404,23 @@ export class RunService {
   }
 
   /** Sisipkan atau perbarui satu run, lalu buang riwayat lama beserta log-nya. */
+  /** Siapkan environment untuk run; gagal lebih awal bila ada rahasia yang belum diisi. */
+  private async resolveEnvironment(id: string): Promise<{
+    id: string
+    name: string
+    file: JobFile
+    secrets: string[]
+  }> {
+    if (!this.deps.environments) throw new Error('Environment tidak tersedia.')
+    const env = await this.deps.environments.resolve(id)
+    if (env.missing.length) {
+      throw new Error(
+        `Rahasia ${env.missing.join(', ')} di environment "${env.name}" belum diisi. Isi dulu lewat tombol Environment di halaman Playbooks.`
+      )
+    }
+    return env
+  }
+
   private async save(run: RunSummary): Promise<void> {
     let removed: RunSummary[] = []
 

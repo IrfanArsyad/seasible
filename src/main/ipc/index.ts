@@ -16,7 +16,7 @@ import { registerWorkflowIpc } from './workflows.ipc'
 
 export function registerIpc(container: Container): void {
   registerInventoryIpc(container.inventory)
-  registerPlaybookIpc(container.playbooks)
+  registerPlaybookIpc(container.playbooks, container.environments)
   registerRunIpc(container.runs)
   registerProvisioningIpc(container.provisioning)
   registerSettingsIpc(container.settings, container.executors, container.inventory)

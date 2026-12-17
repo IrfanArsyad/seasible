@@ -8,7 +8,8 @@ export const emptyRunRequest = (): RunRequest => ({
   limit: '',
   checkMode: false,
   verbosity: 0,
-  extraVars: ''
+  extraVars: '',
+  environment: ''
 })
 
 class RunStore {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { parse as parseYaml } from 'yaml'
 import { dangerReason } from '@shared/dangerous-command'
+import { findHardcodedSecrets, redactHardcodedSecrets } from '@shared/env-vars'
 import { PLAYBOOK_FILENAME } from '@shared/validation'
 import { toMessage } from '@shared/errors'
 import { IpcChannels } from '@shared/ipc'
@@ -23,6 +24,7 @@ import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-t
 import { recipeCatalog } from '../provisioning/composer'
 import type { EventBus } from '../app/event-bus'
 import type { CommandService } from './command.service'
+import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
 import type { MonitoringService } from './monitoring.service'
 import type { PlaybookService } from './playbook.service'
@@ -64,6 +66,9 @@ Playbook:
 - Sebelum mengubah playbook yang ada, baca dulu dengan read_playbook. Mengganti isi playbook yang ada butuh persetujuan pengguna.
 - Untuk hal yang ada di katalog paket (Nginx, Docker, database, monitoring, dll), workflow lebih cocok; playbook untuk kebutuhan custom.
 - Hanya panggil run_playbook bila pengguna meminta dijalankan; sarankan check mode untuk percobaan pertama.
+- JANGAN menulis password, token, API key, atau private key langsung di playbook. Pakai variabel "{{ nama_variabel }}", lalu minta pengguna mengisi nilainya di Environment (tombol Environment di halaman Playbooks, centang Rahasia) dan memilih environment itu saat menjalankan. save_playbook menolak rahasia yang tertulis langsung.
+- Panggil list_environments untuk melihat environment dan nama variabelnya. Nilai rahasia tidak pernah bisa kamu lihat, dan itu disengaja; jangan minta pengguna menempelkan password ke chat.
+- Saat menjalankan playbook yang memakai variabel environment, isi parameter environment di run_playbook.
 
 Halaman aplikasi (asisten bisa dibuka dari halaman mana pun):
 - Dashboard: ringkasan server dan run terakhir.
@@ -269,6 +274,15 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_environments',
+      description:
+        'Daftar environment (kumpulan variabel playbook, misalnya production/staging) beserta nama variabelnya. Nilai variabel biasa ikut, nilai rahasia tidak pernah ditampilkan.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'run_playbook',
       description:
         'Jalankan playbook dari halaman Playbooks. Pengguna harus menyetujui dulu. Mengembalikan hasil dan log.',
@@ -281,7 +295,12 @@ const TOOLS = [
             description:
               'Batasi ke host atau group (--limit). Kosong berarti sesuai hosts di playbook.'
           },
-          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' }
+          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' },
+          environment: {
+            type: 'string',
+            description:
+              'Nama environment yang variabelnya dipakai (dari list_environments). Kosong bila tidak perlu.'
+          }
         },
         required: ['name', 'target', 'check_mode']
       }
@@ -385,6 +404,7 @@ export class AiService {
       runs: RunService
       commands: CommandService
       playbooks: PlaybookService
+      environments: EnvironmentService
       events: EventBus
     }
   ) {}
@@ -772,9 +792,25 @@ export class AiService {
             status: 'done',
             playbook: file.name
           })
-          return file.content.length > MAX_PLAYBOOK_READ
-            ? `${file.content.slice(0, MAX_PLAYBOOK_READ)}\n...(dipotong)`
-            : file.content
+          // Rahasia yang tertulis langsung tidak ikut dikirim ke provider AI.
+          const content = redactHardcodedSecrets(file.content)
+          return content.length > MAX_PLAYBOOK_READ
+            ? `${content.slice(0, MAX_PLAYBOOK_READ)}\n...(dipotong)`
+            : content
+        }
+        case 'list_environments': {
+          this.emit({ ...base, summary: 'Melihat daftar environment', status: 'done' })
+          const envs = await this.deps.environments.list()
+          return JSON.stringify(
+            envs.map((env) => ({
+              name: env.name,
+              variables: env.variables.map((v) =>
+                v.secret
+                  ? { name: v.name, secret: true, filled: v.hasValue }
+                  : { name: v.name, value: v.value }
+              )
+            }))
+          )
         }
         case 'save_playbook':
           return await this.savePlaybook(chatId, base, args, signal)
@@ -866,6 +902,16 @@ export class AiService {
       )
     const problem = playbookProblem(content)
     if (problem) return fail(`Playbook belum disimpan: ${problem} Perbaiki lalu panggil lagi.`)
+    const hardcoded = findHardcodedSecrets(content)
+    if (hardcoded.length) {
+      return fail(
+        `Playbook belum disimpan: ada nilai rahasia yang ditulis langsung (${hardcoded
+          .map((s) => `baris ${s.line} ${s.key}`)
+          .join(
+            ', '
+          )}). Ganti dengan "{{ nama_variabel }}", simpan lagi, lalu minta pengguna mengisi nilainya sebagai Rahasia di Environment.`
+      )
+    }
 
     const exists = (await this.deps.playbooks.list()).some((p) => p.name === name)
     if (exists) {
@@ -912,13 +958,18 @@ export class AiService {
     const name = String(args.name ?? '').trim()
     const target = String(args.target ?? '').trim()
     const checkMode = Boolean(args.check_mode)
+    const envName = String(args.environment ?? '').trim()
     const base = { chatId, type: 'tool' as const, callId: call.id, name: 'run_playbook' }
+    const environment = envName ? await this.deps.environments.find(envName) : null
+    if (envName && !environment) {
+      return `Environment "${envName}" tidak ada. Panggil list_environments untuk melihat nama yang benar.`
+    }
     const summary = `Playbook ${name}${target ? ` · ${target}` : ''}${checkMode ? ' (check mode)' : ''}`
     const file = await this.deps.playbooks.read(name)
 
     const allowed = await this.askApproval(chatId, signal, {
       title: checkMode ? 'AI ingin mensimulasikan playbook di' : 'AI ingin menjalankan playbook di',
-      command: `# ${file.name}${checkMode ? ' (check mode, tidak mengubah server)' : ''}\n${file.content}`,
+      command: `# ${file.name}${checkMode ? ' (check mode, tidak mengubah server)' : ''}${environment ? `\n# environment: ${environment.name}` : ''}\n${file.content}`,
       target: target || 'host sesuai playbook',
       asRoot: /become:\s*(true|yes)/i.test(file.content),
       reason: ''
@@ -934,7 +985,8 @@ export class AiService {
       limit: target,
       checkMode,
       verbosity: 0,
-      extraVars: ''
+      extraVars: '',
+      environment: environment?.id
     })
     this.emit({ ...base, summary, status: 'running', runId: run.id, playbook: name })
     const done = await this.deps.runs.waitFor(run.id)

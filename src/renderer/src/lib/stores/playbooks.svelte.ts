@@ -1,4 +1,9 @@
-import type { PlaybookFile, PlaybookMeta } from '@shared/types'
+import type {
+  EnvironmentInput,
+  PlaybookEnvironment,
+  PlaybookFile,
+  PlaybookMeta
+} from '@shared/types'
 import { api } from '../api/client'
 
 class PlaybookStore {
@@ -41,6 +46,24 @@ class PlaybookStore {
 
   openFolder(): Promise<void> {
     return api.playbooks.openFolder()
+  }
+
+  /** Environment: variabel dan rahasia yang dipilih saat menjalankan playbook. */
+  environments = $state<PlaybookEnvironment[]>([])
+
+  async loadEnvironments(): Promise<void> {
+    this.environments = await api.playbooks.environments()
+  }
+
+  async saveEnvironment(input: EnvironmentInput): Promise<PlaybookEnvironment> {
+    const saved = await api.playbooks.saveEnvironment($state.snapshot(input) as EnvironmentInput)
+    await this.loadEnvironments()
+    return saved
+  }
+
+  async removeEnvironment(id: string): Promise<void> {
+    await api.playbooks.removeEnvironment(id)
+    await this.loadEnvironments()
   }
 }
 

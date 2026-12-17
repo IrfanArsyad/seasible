@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import { extractSecrets, findHardcodedSecrets, redactHardcodedSecrets } from '@shared/env-vars'
   import Page from '../lib/components/layout/Page.svelte'
   import PlaybookList from '../lib/components/features/playbooks/PlaybookList.svelte'
+  import EnvironmentModal from '../lib/components/features/playbooks/EnvironmentModal.svelte'
   import PlaybookNameModal from '../lib/components/features/playbooks/PlaybookNameModal.svelte'
-  import { Button, Card, CodeEditor, EmptyState } from '../lib/components/ui'
+  import { Alert, Button, Card, CodeEditor, EmptyState, Select } from '../lib/components/ui'
   import { confirmDialog } from '../lib/stores/confirm.svelte'
   import { clip, providePageContext } from '../lib/stores/page-context.svelte'
   import { playbooks } from '../lib/stores/playbooks.svelte'
@@ -27,16 +29,23 @@
   let nameModal = $state<'create' | 'rename' | null>(null)
 
   const dirty = $derived(content !== saved)
+  let envOpen = $state(false)
+  let moving = $state(false)
+  let moveTarget = $state('')
+  /** Password/token yang ditulis langsung di playbook: sebaiknya dipindah ke environment. */
+  const hardcoded = $derived(selected ? findHardcodedSecrets(content) : [])
+  const envOptions = $derived(playbooks.environments.map((e) => ({ value: e.id, label: e.name })))
 
   providePageContext('playbooks', () => [
     `Daftar playbook: ${playbooks.items.map((p) => p.name).join(', ') || 'kosong'}`,
     selected
-      ? `File terbuka: ${selected}${dirty ? ' (ada perubahan yang belum disimpan)' : ''}. Isi di editor:\n\`\`\`yaml\n${clip(content)}\n\`\`\``
+      ? `File terbuka: ${selected}${dirty ? ' (ada perubahan yang belum disimpan)' : ''}. Isi di editor (rahasia yang tertulis langsung disembunyikan):\n\`\`\`yaml\n${clip(redactHardcodedSecrets(content))}\n\`\`\``
       : 'Belum ada file yang dibuka.'
   ])
 
   onMount(async () => {
     await attempt(() => playbooks.load())
+    void attempt(() => playbooks.loadEnvironments())
     if (!selected && !playbooks.requested && playbooks.items[0]) await open(playbooks.items[0].name)
   })
 
@@ -123,6 +132,49 @@
     }
   }
 
+  /**
+   * Pindahkan rahasia yang tertulis langsung ke environment sebagai Rahasia terenkripsi,
+   * ganti nilainya di playbook dengan {{ variabel }}, lalu simpan playbook-nya.
+   */
+  async function moveSecrets(): Promise<void> {
+    if (!selected) return
+    moving = true
+    await attempt(() => playbooks.loadEnvironments())
+    const env =
+      playbooks.environments.find((e) => e.id === moveTarget) ?? playbooks.environments[0] ?? null
+    const { content: next, variables: found } = extractSecrets(
+      content,
+      new Set(env?.variables.map((v) => v.name) ?? [])
+    )
+    const file = selected
+    const envName = env?.name ?? 'default'
+    const ok =
+      found.length > 0 &&
+      (await attempt(async () => {
+        await playbooks.saveEnvironment({
+          id: env?.id,
+          name: envName,
+          variables: [
+            ...(env?.variables ?? []).map((v) => ({
+              id: v.id,
+              name: v.name,
+              secret: v.secret,
+              value: v.secret ? '' : v.value
+            })),
+            ...found.map((f) => ({ name: f.name, secret: true, value: f.value }))
+          ]
+        })
+        await playbooks.save({ name: file, content: next }, file)
+        return true
+      }, `${found.length} rahasia dipindahkan ke environment ${envName}. Pilih environment itu saat menjalankan.`))
+    moving = false
+    if (ok) {
+      content = saved = next
+      const target = playbooks.environments.find((e) => e.name === envName)
+      if (target) runs.draft.environment = target.id
+    }
+  }
+
   function runSelected(): void {
     if (!selected) return
     runs.prefill({ playbook: selected })
@@ -132,6 +184,7 @@
 
 <Page title="Playbooks" description="Tulis dan kelola playbook Ansible." layout="fill">
   {#snippet actions()}
+    <Button icon="lock" onclick={() => (envOpen = true)}>Environment</Button>
     <Button icon="folder" onclick={() => attempt(() => playbooks.openFolder())}>Buka folder</Button>
     <Button variant="primary" icon="plus" onclick={() => (nameModal = 'create')}>
       Playbook baru
@@ -176,6 +229,44 @@
               </Button>
             </div>
           </div>
+          {#if hardcoded.length}
+            <Alert
+              tone="warning"
+              icon="lock"
+              class="mx-3 mt-3"
+              title="Ada rahasia yang ditulis langsung"
+            >
+              {hardcoded
+                .slice(0, 4)
+                .map((s) => `baris ${s.line} (${s.key})`)
+                .join(', ')}{hardcoded.length > 4 ? `, dan ${hardcoded.length - 4} lagi` : ''}. File
+              playbook tersimpan polos dan bisa ikut terbaca. Pindahkan ke environment supaya
+              terenkripsi dan disensor dari log.
+              {#snippet action()}
+                <div class="flex items-center gap-2">
+                  {#if envOptions.length > 1}
+                    <Select
+                      options={envOptions}
+                      bind:value={moveTarget}
+                      placeholder="Pilih environment"
+                      class="w-40"
+                    />
+                  {/if}
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    icon="lock"
+                    loading={moving}
+                    onclick={moveSecrets}
+                  >
+                    {envOptions.length > 1
+                      ? 'Pindahkan'
+                      : `Pindahkan ke ${playbooks.environments[0]?.name ?? 'environment default'}`}
+                  </Button>
+                </div>
+              {/snippet}
+            </Alert>
+          {/if}
           <div class="min-h-0 flex-1 p-3">
             <CodeEditor bind:value={content} onsave={save} />
           </div>
@@ -190,6 +281,10 @@
     </Card>
   </div>
 </Page>
+
+{#if envOpen}
+  <EnvironmentModal onclose={() => (envOpen = false)} />
+{/if}
 
 {#if nameModal === 'create'}
   <PlaybookNameModal

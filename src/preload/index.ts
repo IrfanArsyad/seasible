@@ -72,7 +72,10 @@ const api: SeasibleApi = {
     read: (name) => invoke(playbooks.read, name),
     save: (file, originalName) => invoke(playbooks.save, file, originalName),
     remove: (name) => invoke(playbooks.remove, name),
-    openFolder: () => invoke(playbooks.openFolder)
+    openFolder: () => invoke(playbooks.openFolder),
+    environments: () => invoke(playbooks.environments),
+    saveEnvironment: (input) => invoke(playbooks.saveEnvironment, input),
+    removeEnvironment: (id) => invoke(playbooks.removeEnvironment, id)
   },
   runs: {
     list: () => invoke(runs.list),

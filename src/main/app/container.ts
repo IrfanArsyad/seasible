@@ -3,6 +3,11 @@ import type { Settings } from '@shared/types'
 import { ExecutorFactory } from '../ansible/executor-factory'
 import { SafeSecretStore } from '../security/secret-store'
 import { DatabaseService } from '../services/database.service'
+import {
+  emptyEnvironments,
+  EnvironmentService,
+  type EnvironmentData
+} from '../services/environment.service'
 import { emptyInventory, InventoryService, type InventoryData } from '../services/inventory.service'
 import { PlaybookService } from '../services/playbook.service'
 import { CommandService } from '../services/command.service'
@@ -28,6 +33,7 @@ import { resolveAppPaths } from './paths'
 export interface Container {
   inventory: InventoryService
   playbooks: PlaybookService
+  environments: EnvironmentService
   runs: RunService
   provisioning: ProvisioningService
   commands: CommandService
@@ -62,6 +68,10 @@ export async function createContainer(): Promise<Container> {
   )
   const connector = new HostConnector(inventory, settings, verifier)
   const playbooks = new PlaybookService(paths.playbooks)
+  const environments = new EnvironmentService(
+    new JsonStore<EnvironmentData>(join(paths.data, 'environments.json'), emptyEnvironments),
+    secrets
+  )
   const executors = new ExecutorFactory(settings, verifier, { connector, inventory })
   const runs = new RunService({
     knownHosts: verifier,
@@ -71,6 +81,7 @@ export async function createContainer(): Promise<Container> {
     playbooks,
     settings,
     executors,
+    environments,
     events: windowEventBus
   })
 
@@ -89,6 +100,7 @@ export async function createContainer(): Promise<Container> {
   return {
     inventory,
     playbooks,
+    environments,
     runs,
     provisioning,
     commands,
@@ -106,6 +118,7 @@ export async function createContainer(): Promise<Container> {
       runs,
       commands,
       playbooks,
+      environments,
       events: windowEventBus
     }),
     cloudflare: new CloudflareService(

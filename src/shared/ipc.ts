@@ -21,6 +21,8 @@ import type {
   HostMetrics,
   InstallAnsibleResult,
   PlaybookFile,
+  PlaybookEnvironment,
+  EnvironmentInput,
   PlaybookMeta,
   ProvisionRequest,
   CommandRequest,
@@ -69,7 +71,10 @@ export const IpcChannels = {
     read: 'playbooks:read',
     save: 'playbooks:save',
     remove: 'playbooks:remove',
-    openFolder: 'playbooks:open-folder'
+    openFolder: 'playbooks:open-folder',
+    environments: 'playbooks:environments',
+    saveEnvironment: 'playbooks:save-environment',
+    removeEnvironment: 'playbooks:remove-environment'
   },
   runs: {
     list: 'runs:list',
@@ -204,6 +209,10 @@ export interface SeasibleApi {
     save(file: PlaybookFile, originalName?: string): Promise<PlaybookMeta>
     remove(name: string): Promise<void>
     openFolder(): Promise<void>
+    /** Environment beserta variabelnya. Nilai rahasia tidak pernah ikut. */
+    environments(): Promise<PlaybookEnvironment[]>
+    saveEnvironment(input: EnvironmentInput): Promise<PlaybookEnvironment>
+    removeEnvironment(id: string): Promise<void>
   }
   runs: {
     list(): Promise<RunSummary[]>
