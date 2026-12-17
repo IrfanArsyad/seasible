@@ -77,6 +77,8 @@ import {
   USERS_SOURCE,
   usersTarget,
   VERIFY_SCRIPT,
+  IPV6_SOURCE,
+  IPV6_ENABLE_TARGET,
   NETWORKS_SOURCE,
   networksTarget,
   IMAGES_LOAD_TARGET,
@@ -1171,6 +1173,16 @@ const STEPS: StepDef[] = [
         systemScript(ctx.details.timezone, ctx.details.swapBytes),
         600_000
       )
+      // IPv6 mengikuti server lama: project yang membuat network IPv6 butuh IPv6 aktif.
+      const source = await sh(ctx, 'source', IPV6_SOURCE, 60_000)
+      if (/^@@ipv6on/m.test(source)) {
+        const ipv6 = await sh(ctx, 'target', IPV6_ENABLE_TARGET, 600_000)
+        if (/^@@reboot/m.test(ipv6)) {
+          ctx.step.detail =
+            'IPv6 dimatikan dari boot di server baru, padahal aktif di server lama. Sudah diaktifkan dan berlaku setelah server baru di-reboot: reboot setelah clone selesai, lalu Ulangi langkah Docker bila ada project yang gagal.'
+          return 'warning'
+        }
+      }
       return outcome(out)
     }
   },

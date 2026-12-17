@@ -93,6 +93,34 @@ export function configPaths(details: ScanDetails): string[] {
 
 export const CONFIG_EXCLUDES = [...ETC_EXCLUDES, ...SERVICE_EXCLUDES]
 
+/** IPv6 aktif atau tidak di server lama. */
+export const IPV6_SOURCE =
+  'if [ -d /proc/sys/net/ipv6 ] && [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null)" != 1 ]; then echo @@ipv6on; else echo @@ipv6off; fi'
+
+/**
+ * Aktifkan IPv6 di server baru seperti di server lama: hapus `ipv6.disable=1` dari GRUB (berlaku
+ * setelah reboot, ditandai `@@reboot`) dan matikan `disable_ipv6 = 1` di sysctl. Semua file
+ * yang diubah dibackup.
+ */
+export const IPV6_ENABLE_TARGET = String.raw`if [ -d /proc/sys/net/ipv6 ] && [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6)" != 1 ]; then echo "IPv6 sudah aktif"; exit 0; fi
+TS=$(date +%Y%m%d-%H%M%S); NEED=0
+for f in /etc/default/grub /etc/default/grub.d/*.cfg; do
+  [ -f "$f" ] && grep -q "ipv6.disable=1" "$f" || continue
+  cp -a "$f" "/root/$(basename "$f").bak-$TS"
+  sed -i -E "s/[[:space:]]*ipv6\.disable=1//g" "$f" && NEED=1 && echo "ipv6.disable=1 dihapus dari $f"
+done
+for f in /etc/sysctl.conf /etc/sysctl.d/*.conf; do
+  [ -f "$f" ] && grep -qE "^[^#]*disable_ipv6[[:space:]]*=[[:space:]]*1" "$f" || continue
+  cp -a "$f" "/root/$(basename "$f").bak-$TS"
+  sed -i -E "s/^([^#]*disable_ipv6[[:space:]]*=[[:space:]]*1)/# \1/" "$f" && echo "disable_ipv6 dimatikan di $f"
+done
+[ -d /proc/sys/net/ipv6 ] && sysctl -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 >/dev/null 2>&1
+if [ "$NEED" = 1 ]; then
+  update-grub >/dev/null 2>&1 || grub2-mkconfig -o /boot/grub2/grub.cfg >/dev/null 2>&1
+  echo "@@reboot"
+fi
+exit 0`
+
 export function systemScript(timezone: string, swapBytes: number): string {
   const tz = /^[A-Za-z0-9_+\-/]+$/.test(timezone) ? timezone : ''
   const mb = Math.min(Math.round(swapBytes / 1024 ** 2), 64 * 1024)
