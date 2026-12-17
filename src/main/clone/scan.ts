@@ -182,7 +182,7 @@ fi
 sec docker
 if command -v docker >/dev/null 2>&1; then
   du -sxk /var/lib/docker 2>/dev/null | sed 's/^/total /'
-  docker ps -a --format '{{.Names}}|{{.Image}}|{{.State}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}' 2>&1 | sed 's/^/ctr /'
+  docker ps -a --format '{{.Names}}|{{.Image}}|{{.State}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}|{{.Label "com.docker.compose.project.config_files"}}' 2>&1 | sed 's/^/ctr /'
   for v in $(docker volume ls -q 2>/dev/null); do
     p=$(docker volume inspect -f '{{.Mountpoint}}' "$v" 2>/dev/null)
     echo "vol $v $(du -sxk "$p" 2>/dev/null | awk '{print $1}')"
@@ -291,7 +291,7 @@ export interface ScanDetails {
   pgDatabases: string[]
   mysqlDatabases: string[]
   /** `running`: ada container project ini yang berjalan di server lama. */
-  composeProjects: { name: string; dir: string; running: boolean }[]
+  composeProjects: { name: string; dir: string; running: boolean; files?: string[] }[]
   volumes: string[]
   ufw: { active: boolean; rules: string[] }
   timezone: string
@@ -512,8 +512,15 @@ export function parseScan(
   const containers = dockerLines
     .filter((l) => l.startsWith('ctr '))
     .map((l) => {
-      const [name, image, state, project, dir] = l.slice(4).split('|')
-      return { name, image, state, project, dir }
+      const [name, image, state, project, dir, files] = l.slice(4).split('|')
+      return {
+        name,
+        image,
+        state,
+        project,
+        dir,
+        files: (files ?? '').split(',').filter((f) => f.startsWith('/'))
+      }
     })
   const composeProjects = [
     ...new Map(
@@ -524,6 +531,8 @@ export function parseScan(
           {
             name: c.project,
             dir: c.dir,
+            // File compose yang dipakai saat project dijalankan (bisa lebih dari satu, mis. -f a -f b).
+            files: c.files,
             running: containers.some((o) => o.project === c.project && o.state === 'running')
           }
         ])

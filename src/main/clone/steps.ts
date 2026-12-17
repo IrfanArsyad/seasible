@@ -433,7 +433,7 @@ export function volumesTarget(): string {
  * dijalankan; service lain dinyalakan dengan --no-deps supaya service itu tidak ikut naik.
  */
 export function composeUpScript(
-  projects: { name: string; dir: string }[],
+  projects: { name: string; dir: string; files?: string[] }[],
   skip: Record<string, string[]> = {}
 ): string {
   // Pilih perintah compose sekali; status yang dilaporkan milik compose, bukan milik `tail`.
@@ -443,7 +443,7 @@ export function composeUpScript(
     'else echo "@@nocompose"; DC="docker compose"; fi'
   ]
   const run = (name: string, args: string): string[] => [
-    `  OUT=$($DC -p ${sq(name)} ${args} 2>&1); RC=$?`,
+    `  OUT=$($DC -p ${sq(name)} $F ${args} 2>&1); RC=$?`,
     `  printf '%s\\n' "$OUT" | tail -n 8`,
     `  echo "@@project ${name} $RC"`
   ]
@@ -451,15 +451,23 @@ export function composeUpScript(
     const skipped = skip[p.name] ?? []
     const up = skipped.length
       ? [
-          `  S=$($DC -p ${sq(p.name)} config --services 2>/dev/null | grep -vxF ${skipped.map((s) => `-e ${sq(s)}`).join(' ')} | tr '\\n' ' ')`,
+          `  S=$($DC -p ${sq(p.name)} $F config --services 2>/dev/null | grep -vxF ${skipped.map((s) => `-e ${sq(s)}`).join(' ')} | tr '\\n' ' ')`,
           '  if [ -n "$S" ]; then',
           ...run(p.name, 'up -d --no-deps $S').map((l) => '  ' + l),
           `  else echo "${p.name}: hanya berisi database yang dipindah, tidak dijalankan"; echo "@@project ${p.name} 0"; fi`
         ]
       : run(p.name, 'up -d')
+    // Pakai file compose yang sama seperti di server lama, bila semuanya ada.
+    const files = p.files ?? []
+    const pick = files.length
+      ? [
+          `  if ${files.map((f) => `[ -f ${sq(f)} ]`).join(' && ')}; then F=${sq(files.map((f) => `-f ${f}`).join(' '))}; else F=""; fi`
+        ]
+      : ['  F=""']
     return [
       `if [ -d ${sq(p.dir)} ]; then`,
       `  cd ${sq(p.dir)}`,
+      ...pick,
       ...up,
       `else echo "@@missing ${p.name} ${p.dir}"; fi`
     ].join('\n')
