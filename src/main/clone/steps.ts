@@ -436,26 +436,96 @@ export function composeUpScript(
   projects: { name: string; dir: string }[],
   skip: Record<string, string[]> = {}
 ): string {
-  const compose = (name: string, args: string): string =>
-    `{ docker compose -p ${sq(name)} ${args} 2>&1 || docker-compose -p ${sq(name)} ${args} 2>&1; }`
-  return projects
-    .map((p) => {
-      const skipped = skip[p.name] ?? []
-      const up = skipped.length
-        ? [
-            `  S=$(${compose(p.name, 'config --services').replace(/ 2>&1/g, ' 2>/dev/null')} | grep -vxF ${skipped.map((s) => `-e ${sq(s)}`).join(' ')} | tr '\\n' ' ')`,
-            `  if [ -n "$S" ]; then cd ${sq(p.dir)} && ${compose(p.name, 'up -d --no-deps $S')} | tail -n 8; echo "@@project ${p.name} $?"`,
-            `  else echo "${p.name}: hanya berisi database yang dipindah, tidak dijalankan"; echo "@@project ${p.name} 0"; fi`
-          ]
-        : [
-            `  cd ${sq(p.dir)} && ${compose(p.name, 'up -d')} | tail -n 8`,
-            `  echo "@@project ${p.name} $?"`
-          ]
+  // Pilih perintah compose sekali; status yang dilaporkan milik compose, bukan milik `tail`.
+  const head = [
+    'if docker compose version >/dev/null 2>&1; then DC="docker compose"',
+    'elif command -v docker-compose >/dev/null 2>&1; then DC=docker-compose',
+    'else echo "@@nocompose"; DC="docker compose"; fi'
+  ]
+  const run = (name: string, args: string): string[] => [
+    `  OUT=$($DC -p ${sq(name)} ${args} 2>&1); RC=$?`,
+    `  printf '%s\\n' "$OUT" | tail -n 8`,
+    `  echo "@@project ${name} $RC"`
+  ]
+  const body = projects.map((p) => {
+    const skipped = skip[p.name] ?? []
+    const up = skipped.length
+      ? [
+          `  S=$($DC -p ${sq(p.name)} config --services 2>/dev/null | grep -vxF ${skipped.map((s) => `-e ${sq(s)}`).join(' ')} | tr '\\n' ' ')`,
+          '  if [ -n "$S" ]; then',
+          ...run(p.name, 'up -d --no-deps $S').map((l) => '  ' + l),
+          `  else echo "${p.name}: hanya berisi database yang dipindah, tidak dijalankan"; echo "@@project ${p.name} 0"; fi`
+        ]
+      : run(p.name, 'up -d')
+    return [
+      `if [ -d ${sq(p.dir)} ]; then`,
+      `  cd ${sq(p.dir)}`,
+      ...up,
+      `else echo "@@missing ${p.name} ${p.dir}"; fi`
+    ].join('\n')
+  })
+  return [...head, ...body].join('\n')
+}
+
+/**
+ * Image yang dipakai container project compose tetapi tidak berasal dari registry (dibangun
+ * sendiri di server lama, misalnya `app:local`). Image seperti ini tidak bisa di-pull di server
+ * baru, jadi harus ikut disalin.
+ */
+export function localImagesSource(projects: string[]): string {
+  return [
+    `for p in ${projects.map(sq).join(' ')}; do`,
+    `  docker ps -a --filter "label=com.docker.compose.project=$p" --format '{{.Image}}'`,
+    'done | sort -u | while read -r i; do',
+    `  [ "$(docker image inspect -f '{{len .RepoDigests}}' "$i" 2>/dev/null)" = 0 ] && echo "$i"`,
+    'done'
+  ].join('\n')
+}
+
+/** Image yang belum ada di server baru (dari daftar). */
+export function missingImagesTarget(images: string[]): string {
+  return [
+    `for i in ${images.map(sq).join(' ')}; do`,
+    '  docker image inspect "$i" >/dev/null 2>&1 || echo "$i"',
+    'done'
+  ].join('\n')
+}
+
+export function imagesSaveSource(images: string[]): string {
+  return `docker save ${images.map(sq).join(' ')} | gzip -1`
+}
+
+export const IMAGES_LOAD_TARGET = 'gunzip | docker load'
+
+/**
+ * Network Docker buatan sendiri (bukan buatan compose) di server lama, yang dipakai project
+ * compose sebagai `external`. Format: nama|driver|subnet|gateway.
+ */
+export const NETWORKS_SOURCE = [
+  "docker network ls --filter type=custom --format '{{.Name}}' | while read -r n; do",
+  `  [ -n "$(docker network inspect -f '{{index .Labels "com.docker.compose.network"}}' "$n" 2>/dev/null)" ] && continue`,
+  `  docker network inspect -f '{{.Name}}|{{.Driver}}|{{range .IPAM.Config}}{{.Subnet}}|{{.Gateway}}{{end}}' "$n" 2>/dev/null | head -n 1`,
+  'done'
+].join('\n')
+
+/** Buat network yang belum ada; bila subnetnya bentrok, buat tanpa subnet. */
+export function networksTarget(
+  networks: { name: string; driver: string; subnet: string; gateway: string }[]
+): string {
+  return networks
+    .map((n) => {
+      const ipam = [
+        n.subnet ? `--subnet ${sq(n.subnet)}` : '',
+        n.subnet && n.gateway ? `--gateway ${sq(n.gateway)}` : ''
+      ]
+        .filter(Boolean)
+        .join(' ')
+      const create = `docker network create --driver ${sq(n.driver || 'bridge')}`
       return [
-        `if [ -d ${sq(p.dir)} ]; then`,
-        `  cd ${sq(p.dir)}`,
-        ...up,
-        `else echo "@@missing ${p.name} ${p.dir}"; fi`
+        `if ! docker network inspect ${sq(n.name)} >/dev/null 2>&1; then`,
+        `  ${create} ${ipam} ${sq(n.name)} >/dev/null 2>&1 || ${create} ${sq(n.name)} >/dev/null 2>&1`,
+        `  docker network inspect ${sq(n.name)} >/dev/null 2>&1 && echo "network ${n.name} dibuat" || echo "@@fail network ${n.name}"`,
+        'fi'
       ].join('\n')
     })
     .join('\n')
@@ -503,7 +573,10 @@ export function servicesScript(units: string[]): string {
     '    systemctl cat "$u" >/dev/null 2>&1 || { echo "@@skip $u (tidak ada di server baru)"; continue; }',
     '    systemctl enable "$u" >/dev/null 2>&1',
     '    case "$u" in *.service) systemctl restart "$u" >/dev/null 2>&1 ;; *) systemctl start "$u" >/dev/null 2>&1 ;; esac',
-    '    if systemctl is-active --quiet "$u"; then echo "$u aktif"; else echo "@@fail $u"; journalctl -u "$u" -n 3 --no-pager 2>/dev/null | tail -n 3; fi',
+    '    if systemctl is-active --quiet "$u"; then echo "$u aktif"',
+    // Service sekali jalan (oneshot) yang selesai dengan sukses memang tidak aktif lagi.
+    '    elif [ "$(systemctl show -p Result --value "$u" 2>/dev/null)" = success ] && [ "$(systemctl show -p Type --value "$u" 2>/dev/null)" = oneshot ]; then echo "$u selesai (sekali jalan)"',
+    '    else echo "@@fail $u"; journalctl -u "$u" -n 3 --no-pager 2>/dev/null | tail -n 3; fi',
     '  done',
     'else',
     '  echo "@@nosystemd $(cat /proc/1/comm 2>/dev/null || echo ?)"',

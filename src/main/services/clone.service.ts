@@ -77,6 +77,12 @@ import {
   USERS_SOURCE,
   usersTarget,
   VERIFY_SCRIPT,
+  NETWORKS_SOURCE,
+  networksTarget,
+  IMAGES_LOAD_TARGET,
+  imagesSaveSource,
+  localImagesSource,
+  missingImagesTarget,
   volumeLabelsSource,
   volumesCreateTarget,
   volumesSource,
@@ -1118,6 +1124,35 @@ async function copy(
   return status
 }
 
+/** Salin image lokal yang dipakai project compose dan belum ada di server baru. */
+async function copyLocalImages(ctx: StepContext, projects: string[]): Promise<number> {
+  if (!projects.length) return 0
+  const pick = (out: string): string[] =>
+    out
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => /^[\w./:@-]+$/.test(l) && !l.startsWith('@@'))
+  const local = pick(await sh(ctx, 'source', localImagesSource(projects), 120_000))
+  if (!local.length) return 0
+  const images = pick(await sh(ctx, 'target', missingImagesTarget(local), 120_000))
+  if (!images.length) return 0
+  ctx.log(`Menyalin image buatan sendiri: ${images.join(', ')}\n`)
+  const result = await pipeRoot(
+    { client: ctx.source.client, command: imagesSaveSource(images), password: ctx.source.password },
+    { client: ctx.target.client, command: IMAGES_LOAD_TARGET, password: ctx.target.password },
+    {
+      signal: ctx.signal,
+      onBytes: (bytes) => {
+        ctx.step.detail = `image: ${formatBytes(bytes)} terkirim (terkompresi)`
+        ctx.log('')
+      }
+    }
+  )
+  ctx.log(tailLines(result.target.stdout + result.target.stderr, images.length + 4) + '\n')
+  if (result.target.code !== 0) ctx.log('Sebagian image gagal dimuat di server baru.\n')
+  return images.length
+}
+
 const STEPS: StepDef[] = [
   {
     id: 'prepare',
@@ -1429,11 +1464,32 @@ const STEPS: StepDef[] = [
       const skip: Record<string, string[]> = {}
       for (const c of ctx.details.dbNative)
         if (c.project && c.service) (skip[c.project] ??= []).push(c.service)
+      // Network eksternal yang dipakai project (dibuat manual di server lama) dibuat dulu.
+      const networks = (await sh(ctx, 'source', NETWORKS_SOURCE, 120_000))
+        .split('\n')
+        .filter((l) => /^[\w.-]+\|/.test(l))
+        .map((l) => {
+          const [name, driver, subnet, gateway] = l.trim().split('|')
+          return { name, driver, subnet: subnet ?? '', gateway: gateway ?? '' }
+        })
+      if (networks.length) await sh(ctx, 'target', networksTarget(networks), 120_000)
+      // Image buatan sendiri (tidak ada di registry) ikut disalin supaya project bisa dinyalakan.
+      const images = await copyLocalImages(
+        ctx,
+        projects.map((p) => p.name)
+      )
       const out = await sh(ctx, 'target', composeUpScript(projects, skip))
       const failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
       const missing = [...out.matchAll(/^@@missing (\S+)/gm)].map((m) => m[1])
-      ctx.step.detail = `${volumes.length} volume, ${projects.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
-      return failed.length || missing.length ? 'warning' : status
+      const noCompose = /^@@nocompose/m.test(out)
+      ctx.step.detail = [
+        `${volumes.length} volume, ${projects.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`,
+        images ? `${images} image buatan sendiri disalin` : '',
+        noCompose ? 'docker compose tidak terpasang di server baru' : ''
+      ]
+        .filter(Boolean)
+        .join('. ')
+      return failed.length || missing.length || noCompose ? 'warning' : status
     }
   },
   {
@@ -1443,7 +1499,7 @@ const STEPS: StepDef[] = [
     run: async (ctx) => {
       const out = await sh(ctx, 'target', servicesScript(ctx.details.enabled), 1_800_000)
       const failed = [...out.matchAll(/^@@fail (\S+)/gm)].map((m) => m[1])
-      const active = (out.match(/ aktif( \(init\.d\))?$/gm) ?? []).length
+      const active = (out.match(/ (aktif( \(init\.d\))?|selesai \(sekali jalan\))$/gm) ?? []).length
       const init = /^@@nosystemd (.+)$/m.exec(out)?.[1]?.trim()
       const result = `${active} service aktif${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
       ctx.step.detail = init
@@ -1498,7 +1554,9 @@ const STEPS: StepDef[] = [
       const noSystemd = b.has('nosystemd')
       const failed = (b.get('failed') ?? []).filter((u) => !(a.get('failed') ?? []).includes(u))
       const targetPorts = new Set(b.get('ports') ?? [])
-      const missing = (a.get('ports') ?? []).filter((p) => !targetPorts.has(p) && p !== '22')
+      // Port SSH masing-masing server memang boleh berbeda.
+      const sshPorts = new Set(['22', String(ctx.source.host.port ?? 22)])
+      const missing = (a.get('ports') ?? []).filter((p) => !targetPorts.has(p) && !sshPorts.has(p))
       const lines = [
         noSystemd
           ? 'Status service tidak bisa diperiksa karena systemd tidak berjalan di server baru; lihat langkah "Aktifkan dan nyalakan service".'
