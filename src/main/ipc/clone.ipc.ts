@@ -1,7 +1,12 @@
 import { IpcChannels } from '@shared/ipc'
-import type { CloneRequest } from '@shared/types'
+import type { CloneAgent, ClonePlanRequest, CloneRequest } from '@shared/types'
 import type { CloneService } from '../services/clone.service'
 import { handle } from './handle'
+
+const strings = (value: unknown): string[] | undefined =>
+  Array.isArray(value) ? value.map(String).slice(0, 500) : undefined
+
+const agentOf = (value: unknown): CloneAgent => (value === 'codex' ? 'codex' : 'claude')
 
 export function registerCloneIpc(clone: CloneService): void {
   const ch = IpcChannels.clone
@@ -11,10 +16,33 @@ export function registerCloneIpc(clone: CloneService): void {
     clone.start({
       sourceId: String(request?.sourceId ?? ''),
       targetId: String(request?.targetId ?? ''),
-      items: Array.isArray(request?.items) ? request.items.map(String) : [],
-      stopContainers: request?.stopContainers !== false
+      items: strings(request?.items) ?? [],
+      stopContainers: request?.stopContainers !== false,
+      excludes: strings(request?.excludes),
+      volumes: strings(request?.volumes),
+      projects: strings(request?.projects),
+      ai: request?.ai
+        ? {
+            planId: String(request.ai.planId ?? ''),
+            commands: strings(request.ai.commands) ?? [],
+            autoFix: request.ai.autoFix === true
+          }
+        : undefined
     })
   )
   handle(ch.cancel, () => clone.cancel())
   handle(ch.current, () => clone.current())
+  handle(ch.agents, () => clone.agents())
+  handle(ch.plan, (request: ClonePlanRequest) =>
+    clone.plan({
+      sourceId: String(request?.sourceId ?? ''),
+      targetId: String(request?.targetId ?? ''),
+      agent: agentOf(request?.agent),
+      instructions: String(request?.instructions ?? '').slice(0, 2000)
+    })
+  )
+  handle(ch.cancelPlan, () => clone.cancelPlan())
+  handle(ch.approve, (approvalId: string, allowed: boolean) =>
+    clone.approve(String(approvalId), allowed === true)
+  )
 }

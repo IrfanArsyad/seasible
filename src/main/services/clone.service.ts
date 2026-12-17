@@ -3,7 +3,13 @@ import type { Client } from 'ssh2'
 import { toMessage } from '@shared/errors'
 import { IpcChannels } from '@shared/ipc'
 import type {
+  CloneAgent,
+  CloneAgentStatus,
+  CloneAiCommand,
+  CloneApproval,
   CloneJob,
+  ClonePlan,
+  ClonePlanRequest,
   CloneRequest,
   CloneScan,
   CloneStep,
@@ -11,7 +17,24 @@ import type {
   CloneTarget,
   Host
 } from '@shared/types'
+import { checkCli, CLI_LABEL } from '../ai/cli'
 import type { EventBus } from '../app/event-bus'
+import {
+  analysisText,
+  askAgent,
+  cleanExclude,
+  dangerReason,
+  FIX_SYSTEM,
+  fixPrompt,
+  needsReview,
+  parseFix,
+  parsePlan,
+  PLAN_SYSTEM,
+  planPrompt,
+  SUMMARY_SYSTEM,
+  summaryPrompt
+} from '../clone/ai'
+import { cleanFacts, FACTS_SCRIPT } from '../clone/facts'
 import { NoRootError, pipeRoot, runRoot, type RootResult } from '../clone/remote'
 import {
   parseScan,
@@ -54,11 +77,28 @@ import {
 } from '../clone/steps'
 import type { HostConnector } from '../ssh/host-connector'
 import type { InventoryService } from './inventory.service'
+import type { SettingsService } from './settings.service'
 
 interface CloneDeps {
   inventory: InventoryService
   connector: HostConnector
+  settings: SettingsService
   events: EventBus
+}
+
+/** Rencana AI beserta fakta server yang dipakai menyusunnya (untuk diagnosis saat berjalan). */
+interface PlanRuntime {
+  plan: ClonePlan
+  sourceFacts: string
+  targetFacts: string
+}
+
+/** AI yang mengawasi job yang sedang berjalan. */
+interface Supervisor {
+  agent: CloneAgent
+  model: string
+  autoFix: boolean
+  runtime: PlanRuntime
 }
 
 interface Side {
@@ -78,6 +118,7 @@ interface StepContext {
   signal: AbortSignal
   step: CloneStep
   log: (text: string) => void
+  job: CloneJob
 }
 
 interface WhenContext {
@@ -94,6 +135,10 @@ interface StepDef {
 }
 
 const SCAN_TIMEOUT = 300_000
+const FACTS_TIMEOUT = 240_000
+const AI_COMMAND_TIMEOUT = 20 * 60_000
+/** Batas putaran perbaikan AI per clone, supaya tidak berputar tanpa akhir. */
+const MAX_REPAIRS = 6
 const LONG = 3 * 60 * 60_000
 const LOG_MAX = 6000
 const EMIT_MS = 400
@@ -126,6 +171,12 @@ function tarStatus(result: { source: RootResult; target: RootResult }): CloneSte
   return tar === 1 || untar === 1 ? 'warning' : 'done'
 }
 
+/** Server database tujuan tidak bisa dihubungi: dump tidak dipulihkan, jadi langkahnya gagal. */
+function noDatabase(output: string): void {
+  const reason = /^@@nodb (.+)$/m.exec(output)?.[1]
+  if (reason) throw new Error(`${reason} Dump tidak dipulihkan.`)
+}
+
 const tailLines = (text: string, lines = 12): string =>
   hidden(text).trim().split('\n').slice(-lines).join('\n')
 
@@ -138,8 +189,12 @@ const tailLines = (text: string, lines = 12): string =>
 export class CloneService {
   private readonly details = new Map<string, ScanDetails>()
   private readonly scans = new Map<string, CloneScan>()
+  private readonly targets = new Map<string, CloneTarget>()
+  private readonly plans = new Map<string, PlanRuntime>()
   private job: CloneJob | null = null
   private controller: AbortController | null = null
+  private planController: AbortController | null = null
+  private pendingApproval: { id: string; resolve: (allowed: boolean) => void } | null = null
   private emitTimer: NodeJS.Timeout | null = null
 
   constructor(private readonly deps: CloneDeps) {}
@@ -173,27 +228,193 @@ export class CloneService {
         timeoutMs: 120_000,
         fullStdout: true
       })
-      return parseTarget(result.stdout, { id: side.host.id, name: side.host.name })
+      const target = parseTarget(result.stdout, { id: side.host.id, name: side.host.name })
+      this.targets.set(hostId, target)
+      return target
     } finally {
       side.client.end()
     }
   }
 
-  async start(request: CloneRequest): Promise<CloneJob> {
+  /** Claude Code dan Codex: terpasang dan sudah login atau belum. */
+  async agents(): Promise<CloneAgentStatus[]> {
+    const kinds: CloneAgent[] = ['claude', 'codex']
+    return Promise.all(
+      kinds.map(async (agent) => {
+        const status = await checkCli(agent).catch((error: unknown) => ({
+          ok: false,
+          message: toMessage(error),
+          fix: undefined
+        }))
+        return { agent, label: CLI_LABEL[agent], ...status }
+      })
+    )
+  }
+
+  /**
+   * AI membaca fakta kedua server (hanya membaca) lalu menyusun rencana: item yang disalin atau
+   * dilewati, pola exclude, bentrokan, dan perintah persiapan/penyesuaian di server baru.
+   * Analisis AI dialirkan ke tampilan selama disusun.
+   */
+  async plan(request: ClonePlanRequest): Promise<ClonePlan> {
     if (this.job?.status === 'running') throw new Error('Masih ada clone yang berjalan.')
     if (request.sourceId === request.targetId)
       throw new Error('Server lama dan server baru harus berbeda.')
-    const details = this.details.get(request.sourceId)
     const scan = this.scans.get(request.sourceId)
-    if (!details || !scan) throw new Error('Pindai server lama dulu.')
+    const details = this.details.get(request.sourceId)
+    if (!scan || !details) throw new Error('Pindai server lama dulu.')
+
+    this.planController?.abort()
+    const controller = new AbortController()
+    this.planController = controller
+    const signal = controller.signal
+    const say = (text: string): void => this.deps.events.emit(IpcChannels.clone.planText, { text })
+
+    try {
+      say('Membaca port, service, container, situs web, dan folder di kedua server...\n\n')
+      const [sourceFacts, targetFacts] = await Promise.all([
+        this.facts(request.sourceId, signal),
+        this.facts(request.targetId, signal)
+      ])
+      if (signal.aborted) throw new Error('Dibatalkan.')
+      const { ai } = await this.deps.settings.getSettings()
+      const model = request.agent === 'claude' ? ai.claudeModel : ai.codexModel
+      const prompt = planPrompt({
+        scan,
+        details,
+        target: this.targets.get(request.targetId) ?? null,
+        sourceFacts,
+        targetFacts,
+        instructions: (request.instructions ?? '').trim().slice(0, 2000)
+      })
+
+      // Analisis ditampilkan langsung; blok JSON di belakangnya tidak.
+      let raw = ''
+      let shown = 0
+      const onText = (text: string): void => {
+        raw += text
+        const visible = analysisText(raw)
+        if (visible.length > shown && !raw.slice(shown).startsWith('```')) {
+          say(visible.slice(shown))
+          shown = visible.length
+        }
+      }
+      raw = await askAgent({
+        agent: request.agent,
+        model,
+        system: PLAN_SYSTEM,
+        prompt,
+        signal,
+        onText
+      })
+      let parsed
+      try {
+        parsed = parsePlan(raw, scan, details)
+      } catch {
+        // Sekali lagi dengan pengingat format; jawaban pertama ikut sebagai konteks.
+        say('\n\nMerapikan format rencana...\n')
+        raw = await askAgent({
+          agent: request.agent,
+          model,
+          system: PLAN_SYSTEM,
+          prompt: `${prompt}\n\nJawaban sebelumnya tidak berisi JSON yang valid:\n${raw.slice(-6000)}\n\nKirim ulang HANYA blok \`\`\`json sesuai format.`,
+          signal
+        })
+        parsed = parsePlan(raw, scan, details)
+      }
+
+      const plan: ClonePlan = {
+        id: randomUUID(),
+        agent: request.agent,
+        sourceId: request.sourceId,
+        targetId: request.targetId,
+        analysis: analysisText(raw).slice(0, 4000) || parsed.summary,
+        ...parsed,
+        createdAt: new Date().toISOString()
+      }
+      this.plans.clear()
+      this.plans.set(plan.id, { plan, sourceFacts, targetFacts })
+      return plan
+    } finally {
+      if (this.planController === controller) this.planController = null
+    }
+  }
+
+  cancelPlan(): void {
+    this.planController?.abort()
+  }
+
+  /** Jawaban pengguna untuk perbaikan AI yang menunggu persetujuan. */
+  approve(approvalId: string, allowed: boolean): void {
+    if (this.pendingApproval?.id === approvalId) this.pendingApproval.resolve(allowed)
+  }
+
+  async start(input: CloneRequest): Promise<CloneJob> {
+    if (this.job?.status === 'running') throw new Error('Masih ada clone yang berjalan.')
+    const request: CloneRequest = {
+      ...input,
+      excludes: (input.excludes ?? []).map(cleanExclude).filter((e): e is string => Boolean(e))
+    }
+    if (request.sourceId === request.targetId)
+      throw new Error('Server lama dan server baru harus berbeda.')
+    const scanned = this.details.get(request.sourceId)
+    const scan = this.scans.get(request.sourceId)
+    if (!scanned || !scan) throw new Error('Pindai server lama dulu.')
 
     const hosts = await this.deps.inventory.listHosts()
     const sourceHost = hosts.find((h) => h.id === request.sourceId)
     const targetHost = hosts.find((h) => h.id === request.targetId)
     if (!sourceHost || !targetHost) throw new Error('Host tidak ditemukan di Inventory.')
 
+    // Volume dan project compose yang dipilih (undefined: semua).
+    const details: ScanDetails = {
+      ...scanned,
+      volumes: request.volumes
+        ? scanned.volumes.filter((v) => request.volumes!.includes(v))
+        : scanned.volumes,
+      composeProjects: request.projects
+        ? scanned.composeProjects.filter((p) => request.projects!.includes(p.name))
+        : scanned.composeProjects
+    }
+
+    let supervisor: Supervisor | null = null
+    if (request.ai) {
+      const runtime = this.plans.get(request.ai.planId)
+      if (
+        !runtime ||
+        runtime.plan.sourceId !== request.sourceId ||
+        runtime.plan.targetId !== request.targetId
+      )
+        throw new Error('Rencana AI sudah kedaluwarsa. Susun ulang rencananya.')
+      const { ai } = await this.deps.settings.getSettings()
+      supervisor = {
+        agent: runtime.plan.agent,
+        model: runtime.plan.agent === 'claude' ? ai.claudeModel : ai.codexModel,
+        autoFix: request.ai.autoFix,
+        runtime
+      }
+    }
+
     const selected = new Set(request.items)
-    const steps = STEPS.filter((s) => s.when({ selected, details }))
+    let defs = STEPS.filter((s) => s.when({ selected, details }))
+    if (supervisor && request.ai) {
+      const enabled = new Set(request.ai.commands)
+      const before = supervisor.runtime.plan.before.filter((c) => enabled.has(c.id))
+      const after = supervisor.runtime.plan.after.filter((c) => enabled.has(c.id))
+      const extra: StepDef[] = []
+      if (before.length) extra.push(commandsStep('ai-before', 'AI: persiapan server baru', before))
+      defs = [defs[0], ...extra, ...defs.slice(1)]
+      if (after.length) {
+        const at = defs.findIndex((d) => d.id === 'verify')
+        defs.splice(
+          at,
+          0,
+          commandsStep('ai-after', 'AI: penyesuaian setelah semua tersalin', after)
+        )
+      }
+      defs.push(this.summaryStep(supervisor))
+    }
+
     this.job = {
       id: randomUUID(),
       sourceId: sourceHost.id,
@@ -201,17 +422,33 @@ export class CloneService {
       source: sourceHost.name,
       target: targetHost.name,
       status: 'running',
-      steps: steps.map((s) => ({ id: s.id, label: s.label, status: 'pending' })),
+      steps: defs.map((s) => ({ id: s.id, label: s.label, status: 'pending' })),
       startedAt: new Date().toISOString(),
-      notes: []
+      notes: [],
+      agent: supervisor?.agent,
+      approval: null
     }
     this.controller = new AbortController()
-    void this.execute(this.job, steps, request, details, scan, this.controller.signal)
+    void this.execute(this.job, defs, request, details, scan, this.controller.signal, supervisor)
     return this.job
   }
 
   cancel(): void {
     this.controller?.abort()
+  }
+
+  private async facts(hostId: string, signal: AbortSignal): Promise<string> {
+    const side = await this.open(hostId)
+    try {
+      const result = await runRoot(side.client, FACTS_SCRIPT, side.password, {
+        timeoutMs: FACTS_TIMEOUT,
+        fullStdout: true,
+        signal
+      })
+      return cleanFacts(result.stdout)
+    } finally {
+      side.client.end()
+    }
   }
 
   private async execute(
@@ -220,86 +457,111 @@ export class CloneService {
     request: CloneRequest,
     details: ScanDetails,
     scan: CloneScan,
-    signal: AbortSignal
+    signal: AbortSignal,
+    supervisor: Supervisor | null
   ): Promise<void> {
     let source: Side | null = null
     let target: Side | null = null
     let targetInfo: CloneTarget | null = null
     const selected = new Set(request.items)
+    let repairs = 0
+
+    /** Jalankan satu langkah. `stop`: langkah lain tidak mungkin berjalan. */
+    const runStep = async (def: StepDef, step: CloneStep): Promise<'stop' | 'ok'> => {
+      step.status = 'running'
+      step.startedAt = new Date().toISOString()
+      step.finishedAt = undefined
+      this.emit(true)
+      const log = (text: string): void => {
+        step.log = ((step.log ?? '') + text).slice(-LOG_MAX)
+        this.emit()
+      }
+      try {
+        if (def.id === 'prepare') {
+          ;[source, target] = await Promise.all([this.open(job.sourceId), this.open(job.targetId)])
+          const check = await runRoot(target.client, TARGET_SCRIPT, target.password, {
+            timeoutMs: 120_000,
+            fullStdout: true,
+            signal
+          })
+          await runRoot(source.client, 'true', source.password, { timeoutMs: 60_000, signal })
+          targetInfo = parseTarget(check.stdout, { id: target.host.id, name: target.host.name })
+          const needKb = scan.items
+            .filter((i) => selected.has(i.id))
+            .reduce((sum, i) => sum + (i.sizeKb ?? 0), 0)
+          step.detail = `${scan.os.pretty} → ${targetInfo.os.pretty}, ruang kosong ${formatBytes(targetInfo.freeKb * 1024)}, perlu sekitar ${formatBytes(needKb * 1024)}`
+          if (needKb > targetInfo.freeKb)
+            throw new Error(
+              `Disk server baru tidak cukup: perlu sekitar ${formatBytes(needKb * 1024)}, tersedia ${formatBytes(targetInfo.freeKb * 1024)}.`
+            )
+          step.status = 'done'
+        } else {
+          const status = await def.run({
+            source: source!,
+            target: target!,
+            details,
+            scan,
+            targetInfo: targetInfo!,
+            selected,
+            request,
+            signal,
+            step,
+            log,
+            job
+          })
+          step.status = status ?? 'done'
+        }
+        return 'ok'
+      } catch (error) {
+        step.status = 'failed'
+        if (signal.aborted) {
+          step.detail = 'Dibatalkan.'
+          return 'stop'
+        }
+        step.detail = toMessage(error)
+        log(`\n${toMessage(error)}\n`)
+        // Tanpa persiapan (koneksi/akses root), langkah lain tidak mungkin berjalan.
+        return def.id === 'prepare' || error instanceof NoRootError ? 'stop' : 'ok'
+      } finally {
+        step.finishedAt = new Date().toISOString()
+        this.emit(true)
+      }
+    }
 
     try {
       for (const def of defs) {
-        const step = job.steps.find((s) => s.id === def.id)!
         if (signal.aborted) break
-        step.status = 'running'
-        step.startedAt = new Date().toISOString()
-        this.emit(true)
-        const log = (text: string): void => {
-          step.log = ((step.log ?? '') + text).slice(-LOG_MAX)
-          this.emit()
+        const step = job.steps.find((s) => s.id === def.id)!
+        if ((await runStep(def, step)) === 'stop') {
+          for (const rest of job.steps) if (rest.status === 'pending') rest.status = 'skipped'
+          break
         }
-
-        try {
-          if (def.id === 'prepare') {
-            ;[source, target] = await Promise.all([
-              this.open(job.sourceId),
-              this.open(job.targetId)
-            ])
-            const check = await runRoot(target.client, TARGET_SCRIPT, target.password, {
-              timeoutMs: 120_000,
-              fullStdout: true,
-              signal
-            })
-            await runRoot(source.client, 'true', source.password, { timeoutMs: 60_000, signal })
-            targetInfo = parseTarget(check.stdout, { id: target.host.id, name: target.host.name })
-            const needKb = scan.items
-              .filter((i) => selected.has(i.id))
-              .reduce((sum, i) => sum + (i.sizeKb ?? 0), 0)
-            step.detail = `${scan.os.pretty} → ${targetInfo.os.pretty}, ruang kosong ${formatBytes(targetInfo.freeKb * 1024)}, perlu sekitar ${formatBytes(needKb * 1024)}`
-            if (needKb > targetInfo.freeKb)
-              throw new Error(
-                `Disk server baru tidak cukup: perlu sekitar ${formatBytes(needKb * 1024)}, tersedia ${formatBytes(targetInfo.freeKb * 1024)}.`
-              )
-            step.status = 'done'
-          } else {
-            const status = await def.run({
-              source: source!,
-              target: target!,
-              details,
-              scan,
-              targetInfo: targetInfo!,
-              selected,
-              request,
-              signal,
-              step,
-              log
-            })
-            step.status = status ?? 'done'
-          }
-        } catch (error) {
-          if (signal.aborted) {
-            step.status = 'failed'
-            step.detail = 'Dibatalkan.'
-            break
-          }
-          step.status = 'failed'
-          step.detail = toMessage(error)
-          log(`\n${toMessage(error)}\n`)
-          // Tanpa persiapan (koneksi/akses root), langkah lain tidak mungkin berjalan.
-          if (def.id === 'prepare' || error instanceof NoRootError) {
-            for (const rest of job.steps) if (rest.status === 'pending') rest.status = 'skipped'
-            break
-          }
-        } finally {
-          step.finishedAt = new Date().toISOString()
-          this.emit(true)
+        const troubled = step.status === 'failed' || step.status === 'warning'
+        if (
+          supervisor &&
+          troubled &&
+          !signal.aborted &&
+          def.id !== 'prepare' &&
+          !def.id.startsWith('ai-') &&
+          repairs < MAX_REPAIRS
+        ) {
+          repairs++
+          await this.repair({
+            job,
+            def,
+            step,
+            supervisor,
+            signal,
+            target: target!,
+            rerun: () => runStep(def, step)
+          })
         }
       }
 
       for (const rest of job.steps) if (rest.status === 'pending') rest.status = 'skipped'
       job.status = signal.aborted
         ? 'cancelled'
-        : job.steps.some((s) => s.status === 'failed')
+        : job.steps.some((s) => s.status === 'failed' && !s.id.startsWith('ai-'))
           ? 'failed'
           : 'done'
       job.notes = this.notes(job, scan, (target as Side | null)?.host.address ?? null)
@@ -308,10 +570,170 @@ export class CloneService {
       job.notes = [toMessage(error)]
     } finally {
       job.finishedAt = new Date().toISOString()
-      source?.client.end()
-      target?.client.end()
+      job.approval = null
+      ;(source as Side | null)?.client.end()
+      ;(target as Side | null)?.client.end()
       this.controller = null
       this.emit(true)
+    }
+  }
+
+  /**
+   * Langkah bermasalah: AI mendiagnosis dari log, lalu (dengan persetujuan, atau langsung bila
+   * perbaikan otomatis diizinkan) menjalankan perbaikan di server baru dan mengulang langkahnya.
+   */
+  private async repair(input: {
+    job: CloneJob
+    def: StepDef
+    step: CloneStep
+    supervisor: Supervisor
+    signal: AbortSignal
+    target: Side
+    rerun: () => Promise<'stop' | 'ok'>
+  }): Promise<void> {
+    const { job, def, step, supervisor, signal, target } = input
+    const fixId = `ai-fix-${def.id}`
+    const before = step.status
+    step.ai = `${CLI_LABEL[supervisor.agent]} sedang memeriksa masalah ini...`
+    this.emit(true)
+
+    let fix
+    try {
+      const raw = await askAgent({
+        agent: supervisor.agent,
+        model: supervisor.model,
+        system: FIX_SYSTEM,
+        prompt: fixPrompt({
+          step,
+          planSummary: supervisor.runtime.plan.summary,
+          sourceFacts: supervisor.runtime.sourceFacts,
+          targetFacts: supervisor.runtime.targetFacts
+        }),
+        signal
+      })
+      fix = parseFix(raw, `${def.id}-`)
+    } catch (error) {
+      step.ai = signal.aborted ? undefined : `AI tidak bisa memeriksa: ${toMessage(error)}`
+      this.emit(true)
+      return
+    }
+    const rejected = fix.rejected.map((r) => `${r.title} (ditolak: ${r.reason})`)
+    step.ai = [
+      fix.diagnosis,
+      rejected.length ? `Usulan ditolak Seasible: ${rejected.join('; ')}` : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+    if (!fix.commands.length) {
+      this.emit(true)
+      return
+    }
+
+    const fixStep: CloneStep = {
+      id: fixId,
+      label: `AI memperbaiki: ${def.label}`,
+      status: 'running',
+      startedAt: new Date().toISOString()
+    }
+    job.steps.splice(job.steps.indexOf(step) + 1, 0, fixStep)
+
+    const review = !supervisor.autoFix || fix.commands.some((c) => needsReview(c.command))
+    if (review) {
+      fixStep.detail = 'Menunggu persetujuan Anda.'
+      const allowed = await this.waitApproval(
+        job,
+        {
+          id: randomUUID(),
+          stepId: fixId,
+          title: `Perbaiki "${def.label}"?`,
+          reason: fix.diagnosis,
+          commands: fix.commands.map((c) => ({ title: c.title, command: c.command }))
+        },
+        signal
+      )
+      if (!allowed) {
+        fixStep.status = 'skipped'
+        fixStep.detail = signal.aborted ? 'Dibatalkan.' : 'Tidak disetujui.'
+        fixStep.finishedAt = new Date().toISOString()
+        this.emit(true)
+        return
+      }
+    }
+
+    const log = (text: string): void => {
+      fixStep.log = ((fixStep.log ?? '') + text).slice(-LOG_MAX)
+      this.emit()
+    }
+    fixStep.detail = undefined
+    try {
+      fixStep.status = await runCommands(target, fix.commands, signal, log, fixStep)
+    } catch (error) {
+      fixStep.status = 'failed'
+      fixStep.detail = toMessage(error)
+    }
+    fixStep.finishedAt = new Date().toISOString()
+    this.emit(true)
+
+    if (fix.retry && fixStep.status === 'done' && !signal.aborted) {
+      step.log = `${step.log ?? ''}\n--- Diulang setelah perbaikan AI ---\n`.slice(-LOG_MAX)
+      await input.rerun()
+      step.ai = `${step.ai} ${
+        step.status === 'done'
+          ? 'Setelah diperbaiki, langkah ini berhasil.'
+          : step.status === before
+            ? 'Setelah diperbaiki dan diulang, masalahnya masih ada.'
+            : `Setelah diulang statusnya: ${step.status}.`
+      }`
+      this.emit(true)
+    }
+  }
+
+  private waitApproval(
+    job: CloneJob,
+    approval: CloneApproval,
+    signal: AbortSignal
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      const done = (allowed: boolean): void => {
+        signal.removeEventListener('abort', onAbort)
+        this.pendingApproval = null
+        job.approval = null
+        this.emit(true)
+        resolve(allowed)
+      }
+      const onAbort = (): void => done(false)
+      if (signal.aborted) return done(false)
+      signal.addEventListener('abort', onAbort)
+      this.pendingApproval = { id: approval.id, resolve: done }
+      job.approval = approval
+      this.emit(true)
+    })
+  }
+
+  /** Langkah terakhir: AI menulis ringkasan hasil dan langkah berikutnya. */
+  private summaryStep(supervisor: Supervisor): StepDef {
+    return {
+      id: 'ai-summary',
+      label: `${CLI_LABEL[supervisor.agent]}: ringkasan hasil clone`,
+      when: () => true,
+      run: async (ctx) => {
+        const text = await askAgent({
+          agent: supervisor.agent,
+          model: supervisor.model,
+          system: SUMMARY_SYSTEM,
+          prompt: summaryPrompt({
+            source: ctx.job.source,
+            target: ctx.job.target,
+            targetAddress: ctx.target.host.address,
+            steps: ctx.job.steps,
+            planSummary: supervisor.runtime.plan.summary,
+            domains: ctx.scan.domains
+          }),
+          signal: ctx.signal
+        })
+        ctx.step.detail = text.trim().slice(0, 3000)
+        return 'done'
+      }
     }
   }
 
@@ -377,6 +799,52 @@ async function sh(
     onOutput: (text) => ctx.log(hidden(text))
   })
   return result.stdout + '\n' + result.stderr
+}
+
+/**
+ * Jalankan perintah usulan AI satu per satu di server baru (sebagai root). Perintah disaring
+ * lagi tepat sebelum dijalankan. Gagal satu tidak menghentikan yang lain.
+ */
+async function runCommands(
+  target: Side,
+  commands: CloneAiCommand[],
+  signal: AbortSignal,
+  log: (text: string) => void,
+  step: CloneStep
+): Promise<CloneStepStatus> {
+  let failed = 0
+  for (const cmd of commands) {
+    if (signal.aborted) throw new Error('Dibatalkan.')
+    log(`\n# ${cmd.title}\n$ ${cmd.command}\n`)
+    const danger = dangerReason(cmd.command)
+    if (danger) {
+      failed++
+      log(`Ditolak: ${danger}.\n`)
+      continue
+    }
+    const result = await runRoot(target.client, cmd.command, target.password, {
+      timeoutMs: AI_COMMAND_TIMEOUT,
+      signal,
+      onOutput: (text) => log(hidden(text))
+    })
+    if (result.code !== 0) {
+      failed++
+      log(`(gagal, kode ${result.code})\n`)
+    }
+  }
+  step.detail = failed
+    ? `${commands.length - failed} dari ${commands.length} perintah berhasil`
+    : `${commands.length} perintah berhasil`
+  return failed ? 'warning' : 'done'
+}
+
+function commandsStep(id: string, label: string, commands: CloneAiCommand[]): StepDef {
+  return {
+    id,
+    label,
+    when: () => true,
+    run: (ctx) => runCommands(ctx.target, commands, ctx.signal, ctx.log, ctx.step)
+  }
 }
 
 /** Alirkan tar dari sumber ke tujuan dengan progres byte. */
@@ -504,7 +972,7 @@ const STEPS: StepDef[] = [
       const paths = [...ctx.selected]
         .filter((id) => id.startsWith('path:'))
         .map((id) => id.slice(5))
-      return copy(ctx, paths, HOME_EXCLUDES)
+      return copy(ctx, paths, [...HOME_EXCLUDES, ...(ctx.request.excludes ?? [])])
     }
   },
   {
@@ -527,6 +995,7 @@ const STEPS: StepDef[] = [
           onBytes: (b) => ((ctx.step.detail = `${formatBytes(b)} dump terkirim`), ctx.log(''))
         }
       )
+      noDatabase(result.target.stdout)
       const errors = hidden(result.target.stdout).trim()
       if (errors) ctx.log(errors + '\n')
       if (result.source.code !== 0 && !result.bytes)
@@ -549,6 +1018,7 @@ const STEPS: StepDef[] = [
           onBytes: (b) => ((ctx.step.detail = `${formatBytes(b)} dump terkirim`), ctx.log(''))
         }
       )
+      noDatabase(result.target.stdout)
       const errors = hidden(result.target.stdout).trim()
       if (errors) ctx.log(errors + '\n')
       ctx.step.detail = `${formatBytes(result.bytes)} dump dipulihkan${errors ? ', ada galat (lihat log)' : ''}`
@@ -599,7 +1069,8 @@ const STEPS: StepDef[] = [
       const extra = ctx.details.composeProjects
         .map((p) => p.dir)
         .filter((dir) => !copied.some((c) => dir === c || dir.startsWith(c + '/')))
-      if (extra.length) await copy(ctx, [...new Set(extra)], HOME_EXCLUDES)
+      if (extra.length)
+        await copy(ctx, [...new Set(extra)], [...HOME_EXCLUDES, ...(ctx.request.excludes ?? [])])
       const out = await sh(ctx, 'target', composeUpScript(ctx.details.composeProjects))
       const failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
       const missing = [...out.matchAll(/^@@missing (\S+)/gm)].map((m) => m[1])

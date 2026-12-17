@@ -1112,6 +1112,95 @@ export interface CloneRequest {
   items: string[]
   /** Hentikan container Docker sebentar saat volume disalin supaya datanya konsisten. */
   stopContainers: boolean
+  /** Pola yang tidak ikut disalin dari folder aplikasi, misalnya `var/www/app/storage/logs`. */
+  excludes?: string[]
+  /** Hanya volume Docker ini. Kosong/tidak ada: semua volume. */
+  volumes?: string[]
+  /** Hanya project compose ini. Kosong/tidak ada: semua project. */
+  projects?: string[]
+  /** Clone dikerjakan dan diawasi AI sesuai rencana yang sudah disusun. */
+  ai?: {
+    planId: string
+    /** Id perintah AI (persiapan/penyesuaian) yang disetujui pengguna. */
+    commands: string[]
+    /** AI boleh langsung menjalankan perbaikan bila ada langkah gagal. */
+    autoFix: boolean
+  }
+}
+
+/** AI yang mengerjakan clone: lewat CLI dan login langganan di komputer ini. */
+export type CloneAgent = 'claude' | 'codex'
+
+export interface CloneAgentStatus {
+  agent: CloneAgent
+  label: string
+  ok: boolean
+  message: string
+  /** Perintah untuk memasang atau login bila belum siap. */
+  fix?: string
+}
+
+export interface ClonePlanRequest {
+  sourceId: string
+  targetId: string
+  agent: CloneAgent
+  /** Permintaan tambahan dari pengguna, misalnya "jangan salin /home/lama". */
+  instructions?: string
+}
+
+/** Perintah usulan AI, dijalankan sebagai root di server baru. */
+export interface CloneAiCommand {
+  id: string
+  title: string
+  why: string
+  command: string
+}
+
+export interface CloneConflict {
+  severity: 'high' | 'medium' | 'low'
+  title: string
+  detail: string
+  resolution: string
+}
+
+export interface CloneDecision {
+  itemId: string
+  include: boolean
+  reason: string
+}
+
+/** Rencana clone dari AI: apa yang disalin, yang dilewati, bentrokan, dan penyesuaian. */
+export interface ClonePlan {
+  id: string
+  agent: CloneAgent
+  sourceId: string
+  targetId: string
+  /** Analisis singkat yang ditulis AI. */
+  analysis: string
+  summary: string
+  decisions: CloneDecision[]
+  excludes: string[]
+  /** null: semua volume/project. */
+  volumes: string[] | null
+  projects: string[] | null
+  stopContainers: boolean
+  conflicts: CloneConflict[]
+  /** Dijalankan di server baru sebelum menyalin. */
+  before: CloneAiCommand[]
+  /** Dijalankan di server baru setelah semua tersalin, sebelum pemeriksaan akhir. */
+  after: CloneAiCommand[]
+  /** Usulan yang ditolak Seasible karena berbahaya. */
+  rejected: { title: string; command: string; reason: string }[]
+  createdAt: string
+}
+
+/** Perbaikan usulan AI yang menunggu persetujuan pengguna. */
+export interface CloneApproval {
+  id: string
+  stepId: string
+  title: string
+  reason: string
+  commands: { title: string; command: string }[]
 }
 
 export type CloneStepStatus = 'pending' | 'running' | 'done' | 'warning' | 'failed' | 'skipped'
@@ -1127,6 +1216,8 @@ export interface CloneStep {
   finishedAt?: string
   /** Potongan output terakhir, untuk diagnosis. */
   log?: string
+  /** Catatan AI: diagnosis bila langkah ini gagal atau bermasalah. */
+  ai?: string
 }
 
 export type CloneJobStatus = 'running' | 'done' | 'failed' | 'cancelled'
@@ -1143,4 +1234,8 @@ export interface CloneJob {
   finishedAt?: string
   /** Langkah lanjutan setelah selesai, misalnya arahkan DNS. */
   notes: string[]
+  /** AI yang mengerjakan dan mengawasi clone ini. */
+  agent?: CloneAgent
+  /** Perbaikan AI yang menunggu persetujuan. */
+  approval?: CloneApproval | null
 }

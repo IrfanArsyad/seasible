@@ -49,7 +49,12 @@ const api: SeasibleApi = {
     start: (request) => invoke(clone.start, request),
     cancel: () => invoke(clone.cancel),
     current: () => invoke(clone.current),
-    onProgress: (listener) => subscribe(clone.progress, listener)
+    agents: () => invoke(clone.agents),
+    plan: (request) => invoke(clone.plan, request),
+    cancelPlan: () => invoke(clone.cancelPlan),
+    approve: (approvalId, allowed) => invoke(clone.approve, approvalId, allowed),
+    onProgress: (listener) => subscribe(clone.progress, listener),
+    onPlanText: (listener) => subscribe(clone.planText, listener)
   },
   cloudflare: {
     status: () => invoke(cloudflare.status),

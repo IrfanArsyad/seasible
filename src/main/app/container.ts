@@ -112,7 +112,7 @@ export async function createContainer(): Promise<Container> {
     database: new DatabaseService(runs),
     monitoring,
     terminal: new TerminalService({ connector, inventory, events: windowEventBus }),
-    clone: new CloneService({ connector, inventory, events: windowEventBus }),
+    clone: new CloneService({ connector, inventory, settings, events: windowEventBus }),
     ai: new AiService({
       workflows,
       settings,

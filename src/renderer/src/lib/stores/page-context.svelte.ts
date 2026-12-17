@@ -190,6 +190,19 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
     const lines: string[] = []
     const host = (id: string): string => inventory.hosts.find((h) => h.id === id)?.name ?? '-'
     lines.push(`Server lama: ${host(clone.sourceId)}, server baru: ${host(clone.targetId)}`)
+    lines.push(`Dikerjakan oleh: ${clone.agentLabel}`)
+    const plan = clone.plan
+    if (plan) {
+      lines.push(`Rencana AI: ${plan.summary}`)
+      for (const c of plan.conflicts)
+        lines.push(`Bentrokan (${c.severity}): ${c.title} — ${c.detail} Solusi: ${c.resolution}`)
+      if (clone.excludes.length) lines.push(`Tidak ikut disalin: ${clone.excludes.join(', ')}`)
+      for (const c of [...plan.before, ...plan.after])
+        lines.push(
+          `Perintah AI ${clone.commandIds.includes(c.id) ? '[x]' : '[ ]'} ${c.title}: ${c.command}`
+        )
+    }
+    if (clone.planError) lines.push(`Rencana AI gagal: ${clone.planError}`)
     if (clone.scan)
       lines.push(
         `Hasil pindai ${clone.scan.host} (${clone.scan.os.pretty}): ${clone.scan.items.map((i) => `${clone.selected.includes(i.id) ? '[x]' : '[ ]'} ${i.label}: ${i.detail}`).join('; ')}`
@@ -205,7 +218,7 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
       lines.push(`Clone ${job.source} -> ${job.target}: ${job.status}`)
       for (const s of job.steps)
         lines.push(
-          `- ${s.label}: ${s.status}${s.detail ? ` (${s.detail})` : ''}${s.status === 'failed' || s.status === 'warning' ? `\n  log: ${(s.log ?? '').slice(-600)}` : ''}`
+          `- ${s.label}: ${s.status}${s.detail ? ` (${s.detail})` : ''}${s.ai ? ` [AI: ${s.ai}]` : ''}${s.status === 'failed' || s.status === 'warning' ? `\n  log: ${(s.log ?? '').slice(-600)}` : ''}`
         )
     }
     return lines

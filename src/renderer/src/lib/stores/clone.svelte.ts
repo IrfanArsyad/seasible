@@ -1,6 +1,19 @@
-import type { CloneJob, CloneScan, CloneTarget } from '@shared/types'
+import type {
+  CloneAgent,
+  CloneAgentStatus,
+  CloneDecision,
+  CloneJob,
+  ClonePlan,
+  CloneScan,
+  CloneTarget
+} from '@shared/types'
 import { api } from '../api/client'
 import { formatKb } from '../utils/format'
+
+/** Siapa yang mengerjakan clone: AI (Claude Code/Codex) atau manual dengan centang sendiri. */
+export type CloneWorker = CloneAgent | 'manual'
+
+const WORKER_KEY = 'seasible.clone.worker'
 
 export interface CloneCheck {
   tone: 'danger' | 'warning'
@@ -22,7 +35,31 @@ class CloneStore {
   /** Tampilkan progres clone, bukan halaman persiapan. */
   showJob = $state(false)
 
+  worker = $state<CloneWorker>((localStorage.getItem(WORKER_KEY) as CloneWorker | null) ?? 'claude')
+  agents = $state.raw<CloneAgentStatus[]>([])
+  agentsLoaded = $state(false)
+  plan = $state.raw<ClonePlan | null>(null)
+  planning = $state(false)
+  /** Analisis AI yang sedang ditulis, dialirkan selama rencana disusun. */
+  planText = $state('')
+  planError = $state<string | null>(null)
+  /** Permintaan tambahan untuk AI saat menyusun ulang rencana. */
+  instructions = $state('')
+  excludes = $state<string[]>([])
+  /** Perintah AI (persiapan/penyesuaian) yang dicentang. */
+  commandIds = $state<string[]>([])
+  /** AI boleh langsung menjalankan perbaikan tanpa bertanya. */
+  autoFix = $state(false)
+
   private subscribed = false
+
+  useAi = $derived(this.worker !== 'manual')
+  agentStatus = $derived(this.agents.find((a) => a.agent === this.worker) ?? null)
+  agentLabel = $derived(
+    this.worker === 'manual'
+      ? 'Manual'
+      : (this.agentStatus?.label ?? (this.worker === 'claude' ? 'Claude Code' : 'Codex'))
+  )
 
   running = $derived(this.job?.status === 'running')
   selectedKb = $derived(
@@ -75,8 +112,13 @@ class CloneStore {
       !this.target ||
       this.selected.length === 0 ||
       this.sourceId === this.targetId ||
-      this.checks.some((c) => c.tone === 'danger')
+      this.checks.some((c) => c.tone === 'danger') ||
+      (this.useAi && (this.planning || !this.plan))
   )
+
+  decision(itemId: string): CloneDecision | null {
+    return this.plan?.decisions.find((d) => d.itemId === itemId) ?? null
+  }
 
   async init(): Promise<void> {
     if (!this.subscribed) {
@@ -84,7 +126,11 @@ class CloneStore {
       api.clone.onProgress((job) => {
         this.job = job
       })
+      api.clone.onPlanText(({ text }) => {
+        if (this.planning) this.planText += text
+      })
     }
+    void this.loadAgents()
     const job = await api.clone.current()
     if (job) {
       this.job = job
@@ -115,6 +161,83 @@ class CloneStore {
       this.target = null
       this.targetError = (target.reason as Error).message
     }
+    this.plan = null
+    this.planError = null
+    if (this.useAi && this.scan && this.target && this.agentStatus?.ok !== false)
+      await this.makePlan()
+  }
+
+  async loadAgents(): Promise<void> {
+    try {
+      this.agents = await api.clone.agents()
+    } finally {
+      this.agentsLoaded = true
+    }
+    // Pilihan tersimpan tidak siap: pindah ke AI lain yang siap, atau manual.
+    if (this.worker !== 'manual' && !this.agentStatus?.ok) {
+      const ready = this.agents.find((a) => a.ok)
+      this.setWorker(ready ? ready.agent : 'manual', false)
+    }
+  }
+
+  setWorker(worker: CloneWorker, remember = true): void {
+    this.worker = worker
+    if (remember) localStorage.setItem(WORKER_KEY, worker)
+    if (worker === 'manual') {
+      this.cancelPlan()
+      this.plan = null
+      this.planError = null
+    }
+  }
+
+  /** AI membaca kedua server lalu menyusun rencana; pilihan di bawah mengikuti rencananya. */
+  async makePlan(): Promise<void> {
+    if (this.worker === 'manual' || !this.scan || !this.target) return
+    this.planning = true
+    this.planText = ''
+    this.planError = null
+    this.plan = null
+    try {
+      const plan = await api.clone.plan({
+        sourceId: this.sourceId,
+        targetId: this.targetId,
+        agent: this.worker,
+        instructions: this.instructions
+      })
+      this.plan = plan
+      this.selected = plan.decisions.filter((d) => d.include).map((d) => d.itemId)
+      this.excludes = [...plan.excludes]
+      this.stopContainers = plan.stopContainers
+      this.commandIds = [...plan.before, ...plan.after].map((c) => c.id)
+    } catch (error) {
+      this.planError = (error as Error).message
+    } finally {
+      this.planning = false
+    }
+  }
+
+  cancelPlan(): void {
+    if (this.planning) void api.clone.cancelPlan()
+  }
+
+  toggleCommand(id: string, on: boolean): void {
+    this.commandIds = on
+      ? [...new Set([...this.commandIds, id])]
+      : this.commandIds.filter((c) => c !== id)
+  }
+
+  addExclude(pattern: string): void {
+    const clean = pattern.trim().replace(/^\/+/, '')
+    if (clean && !this.excludes.includes(clean)) this.excludes = [...this.excludes, clean]
+  }
+
+  removeExclude(pattern: string): void {
+    this.excludes = this.excludes.filter((e) => e !== pattern)
+  }
+
+  approve(allowed: boolean): Promise<void> {
+    const approval = this.job?.approval
+    return approval ? api.clone.approve(approval.id, allowed) : Promise.resolve()
   }
 
   toggle(id: string, on: boolean): void {
@@ -124,6 +247,11 @@ class CloneStore {
   }
 
   setHosts(sourceId: string, targetId: string): void {
+    if (sourceId !== this.sourceId || targetId !== this.targetId) {
+      this.cancelPlan()
+      this.plan = null
+      this.planError = null
+    }
     if (sourceId !== this.sourceId) {
       this.sourceId = sourceId
       this.scan = null
@@ -137,11 +265,18 @@ class CloneStore {
   }
 
   async start(): Promise<void> {
+    const plan = this.useAi ? this.plan : null
     this.job = await api.clone.start({
       sourceId: this.sourceId,
       targetId: this.targetId,
       items: [...this.selected],
-      stopContainers: this.stopContainers
+      stopContainers: this.stopContainers,
+      excludes: [...this.excludes],
+      volumes: plan?.volumes ?? undefined,
+      projects: plan?.projects ?? undefined,
+      ai: plan
+        ? { planId: plan.id, commands: [...this.commandIds], autoFix: this.autoFix }
+        : undefined
     })
     this.showJob = true
   }

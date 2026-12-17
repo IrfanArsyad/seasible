@@ -219,16 +219,32 @@ const PG_PORT = `PORT=$(pg_lsclusters -h 2>/dev/null | awk '$4=="online"{print $
 
 export const PG_SOURCE = `${PG_PORT}\nrunuser -u postgres -- pg_dumpall --clean --if-exists -p "$PORT" | ${GZIP}`
 
+/**
+ * Pastikan PostgreSQL di server baru punya cluster dan menyala. Paket yang sudah terpasang tanpa
+ * cluster (misalnya image container) dibuatkan cluster; tanpa systemd cluster dinyalakan langsung.
+ */
 export const PG_PREPARE = [
   'if ! command -v psql >/dev/null 2>&1; then apt-get install -y -q postgresql 2>&1 | tail -n 5; fi',
+  'if command -v pg_lsclusters >/dev/null 2>&1 && [ -z "$(pg_lsclusters -h 2>/dev/null)" ]; then',
+  '  V=$(ls /usr/lib/postgresql 2>/dev/null | sort -n | tail -n 1)',
+  '  [ -n "$V" ] && pg_createcluster "$V" main 2>&1 | tail -n 3',
+  'fi',
   'systemctl restart postgresql 2>&1 || true',
+  'pg_lsclusters -h 2>/dev/null | while read -r v c p s rest; do',
+  '  case "$s" in online*) ;; *) pg_ctlcluster "$v" "$c" start 2>&1 | tail -n 3 ;; esac',
+  'done',
   'sleep 2',
   'pg_lsclusters 2>/dev/null'
 ].join('\n')
 
+/** Dump tidak dipulihkan bila server tidak bisa dihubungi; stdin tetap dihabiskan supaya sumber tidak putus. */
+const noDb = (check: string, name: string): string =>
+  `if ! ${check} >/dev/null 2>&1; then echo "@@nodb ${name} di server baru tidak berjalan atau tidak bisa dihubungi."; cat >/dev/null; exit 0; fi`
+
 export const PG_TARGET = [
   PG_PORT,
-  `${GUNZIP} | runuser -u postgres -- psql -X -q -p "$PORT" -d postgres 2>&1 >/dev/null | grep -E '^(psql:.*)?(ERROR|FATAL)' | grep -vE 'already exists|current user cannot be dropped|cannot drop the currently open database' | head -n 40`,
+  noDb(`runuser -u postgres -- psql -X -p "$PORT" -d postgres -Atc 'select 1'`, 'PostgreSQL'),
+  `${GUNZIP} | runuser -u postgres -- psql -X -q -p "$PORT" -d postgres 2>&1 >/dev/null | grep -iE '^(psql:.*)?(error|fatal)' | grep -vE 'already exists|current user cannot be dropped|cannot drop the currently open database' | head -n 40`,
   'echo "@@code 0"'
 ].join('\n')
 
@@ -249,12 +265,13 @@ export const MYSQL_SOURCE = [
 
 export const MYSQL_PREPARE = [
   'if ! command -v mysql >/dev/null 2>&1 && ! command -v mariadb >/dev/null 2>&1; then apt-get install -y -q mariadb-server 2>&1 | tail -n 5; fi',
-  '(systemctl restart mariadb || systemctl restart mysql) 2>&1 || true',
+  '(systemctl restart mariadb || systemctl restart mysql) >/dev/null 2>&1 || (service mariadb start || service mysql start) 2>&1 | tail -n 3 || true',
   'sleep 2'
 ].join('\n')
 
 export const MYSQL_TARGET = [
   'M=$(command -v mariadb || command -v mysql)',
+  noDb(`$M -e 'select 1'`, 'MySQL/MariaDB'),
   `${GUNZIP} | $M --force 2>&1 | grep -v 'already exists' | head -n 40`,
   'echo "@@code 0"'
 ].join('\n')

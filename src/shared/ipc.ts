@@ -1,9 +1,12 @@
 import type {
-  AiEvent,
   AiApprovalMode,
+  AiEvent,
   AiMessage,
   AiTestResult,
+  CloneAgentStatus,
   CloneJob,
+  ClonePlan,
+  ClonePlanRequest,
   CloneRequest,
   CloneScan,
   CloneTarget,
@@ -14,26 +17,38 @@ import type {
   CloudflareStatus,
   CloudflareTunnel,
   CloudflareZone,
+  CommandRequest,
+  ConnectionTestResult,
+  ContainerAction,
   DbInspectResult,
   DbOperationRequest,
-  ConnectionTestResult,
+  DiskAnalysis,
+  DiskBrowse,
+  DiskCleanup,
+  EnvironmentInput,
   Group,
   GroupInput,
   Host,
   HostImportResult,
   HostInput,
+  HostInspect,
   HostMetrics,
+  InspectSection,
   InstallAnsibleResult,
-  PlaybookFile,
   PlaybookEnvironment,
-  EnvironmentInput,
+  PlaybookFile,
   PlaybookMeta,
   ProvisionRequest,
-  CommandRequest,
   RecipeMeta,
   RunOutputEvent,
   RunRequest,
   RunSummary,
+  ServiceAction,
+  ServiceActionResult,
+  SettingsInput,
+  SettingsView,
+  SshConfigHost,
+  SshKeyFile,
   TerminalDataEvent,
   TerminalExitEvent,
   TerminalSession,
@@ -41,18 +56,6 @@ import type {
   ThemePreference,
   TunnelInfo,
   UpdateStatus,
-  SettingsInput,
-  SettingsView,
-  ServiceAction,
-  ContainerAction,
-  DiskAnalysis,
-  DiskBrowse,
-  DiskCleanup,
-  HostInspect,
-  InspectSection,
-  ServiceActionResult,
-  SshConfigHost,
-  SshKeyFile,
   Workflow,
   WorkflowInput,
   WorkflowRunRequest,
@@ -173,8 +176,14 @@ export const IpcChannels = {
     start: 'clone:start',
     cancel: 'clone:cancel',
     current: 'clone:current',
+    agents: 'clone:agents',
+    plan: 'clone:plan',
+    cancelPlan: 'clone:cancel-plan',
+    approve: 'clone:approve',
     /** Event main -> renderer: progres clone. */
-    progress: 'clone:progress'
+    progress: 'clone:progress',
+    /** Event main -> renderer: potongan analisis AI saat menyusun rencana. */
+    planText: 'clone:plan-text'
   },
   cloudflare: {
     status: 'cloudflare:status',
@@ -363,7 +372,15 @@ export interface SeasibleApi {
     cancel(): Promise<void>
     /** Clone yang sedang atau terakhir berjalan. */
     current(): Promise<CloneJob | null>
+    /** Claude Code dan Codex: siap dipakai atau belum. */
+    agents(): Promise<CloneAgentStatus[]>
+    /** AI membaca kedua server lalu menyusun rencana clone. */
+    plan(request: ClonePlanRequest): Promise<ClonePlan>
+    cancelPlan(): Promise<void>
+    /** Setujui atau tolak perbaikan yang diusulkan AI saat clone berjalan. */
+    approve(approvalId: string, allowed: boolean): Promise<void>
     onProgress(listener: (job: CloneJob) => void): Unsubscribe
+    onPlanText(listener: (event: { text: string }) => void): Unsubscribe
   }
   cloudflare: {
     status(): Promise<CloudflareStatus>
