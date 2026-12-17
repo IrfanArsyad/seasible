@@ -7,12 +7,10 @@ import type {
   AiUsage
 } from '@shared/types'
 import { toMessage } from '@shared/errors'
-import { describeWorkflow } from '@shared/workflow-layout'
 import { api } from '../api/client'
-import { NAV_SECTIONS } from '../components/layout/nav'
+import { screenContext } from './page-context.svelte'
 import { playbooks } from './playbooks.svelte'
 import { router } from './router.svelte'
-import { runs } from './runs.svelte'
 import { workflows } from './workflows.svelte'
 
 export type AiEntry =
@@ -286,30 +284,6 @@ async function workflowSaved(id: string): Promise<void> {
   await workflows.loadList().catch(() => undefined)
   if (workflows.currentId === id && !workflows.dirty)
     await workflows.open(id).catch(() => undefined)
-}
-
-/** Apa yang sedang dilihat pengguna, supaya pertanyaan seperti "ini kenapa?" bisa dijawab. */
-function screenContext(): string {
-  const page = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.id === router.current)
-  const parts = [`halaman "${page?.label ?? router.current}"`]
-
-  if (router.current === 'workflow') {
-    const input = workflows.toInput()
-    const flows = describeWorkflow(input)
-      .map(
-        (flow) =>
-          `${flow.target || 'semua server'}: ${flow.steps.map((s) => `${s.label} [${s.recipeId}]`).join(' -> ') || '(belum ada langkah)'}`
-      )
-      .join('; ')
-    parts.push(
-      `workflow terbuka "${input.name}"${input.id ? ` (workflow_id ${input.id})` : ' (belum disimpan)'}${workflows.dirty ? ' dengan perubahan yang belum disimpan' : ''}, isi: ${flows || 'kosong'}`
-    )
-  }
-  if (router.current === 'runs' && runs.selected) {
-    const run = runs.selected
-    parts.push(`run terpilih id ${run.id} "${run.label ?? run.playbook}" berstatus ${run.status}`)
-  }
-  return parts.join(', ')
 }
 
 export const ai = new AiStore()

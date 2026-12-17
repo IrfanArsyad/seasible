@@ -3,6 +3,7 @@
   import type { AiImage, RunAccess } from '@shared/types'
   import { ai } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
+  import { pageLabel, pageSuggestions } from '../../../stores/page-context.svelte'
   import { playbooks } from '../../../stores/playbooks.svelte'
   import { router } from '../../../stores/router.svelte'
   import { runs } from '../../../stores/runs.svelte'
@@ -41,20 +42,7 @@
     return last.kind === 'user'
   })
 
-  const SUGGESTIONS = $derived(
-    router.current === 'workflow'
-      ? [
-          'Jelaskan workflow ini langkah demi langkah',
-          'Buatkan workflow web server Node.js dengan Nginx dan SSL',
-          'Apa yang kurang dari workflow ini supaya server aman?'
-        ]
-      : [
-          'Cek kondisi semua server saya',
-          'Kenapa run terakhir gagal? Bantu perbaiki',
-          'Buatkan workflow untuk menyiapkan server baru yang aman',
-          'Service apa yang gagal di server saya?'
-        ]
-  )
+  const SUGGESTIONS = $derived(pageSuggestions(router.current))
 
   // Gulir ke bawah setiap ada isi baru.
   $effect(() => {
@@ -399,7 +387,9 @@
           <div>
             <p class="text-base font-semibold text-zinc-100">Ada yang bisa dibantu?</p>
             <p class="mt-1 text-[13px] text-zinc-500">
-              Asisten bisa melihat server, log run, dan membuatkan workflow.
+              {router.current === 'assistant'
+                ? 'Asisten bisa melihat server, log run, dan membuatkan workflow atau playbook.'
+                : `Asisten melihat halaman ${pageLabel(router.current)} yang sedang Anda buka dan membahasnya lebih dulu.`}
               {ai.mode === 'manual'
                 ? 'Perintah ke server menunggu izin Anda.'
                 : 'Mode Otomatis: perintah aman langsung dijalankan.'}

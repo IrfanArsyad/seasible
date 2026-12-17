@@ -7,6 +7,7 @@
   import { Card, EmptyState, Input, Select } from '../lib/components/ui'
   import { inventory } from '../lib/stores/inventory.svelte'
   import { provisioning } from '../lib/stores/provisioning.svelte'
+  import { providePageContext } from '../lib/stores/page-context.svelte'
   import { attempt } from '../lib/utils/action'
   import { CATEGORY_LABELS, CATEGORY_ORDER } from '../lib/utils/recipe-visuals'
 
@@ -16,6 +17,10 @@
 
   let query = $state('')
   let category = $state<RecipeCategory | 'all' | 'selected'>('all')
+
+  providePageContext('provisioning', () => [
+    `Filter katalog: kategori ${category}${query ? `, cari "${query}"` : ''}`
+  ])
 
   const recipes = $derived(provisioning.catalog.filter((r) => r.category !== 'actions'))
   const filtered = $derived.by(() => {

@@ -10,12 +10,15 @@
   import { confirmDialog } from '../lib/stores/confirm.svelte'
   import { dialogs } from '../lib/stores/dialogs.svelte'
   import { inventory } from '../lib/stores/inventory.svelte'
+  import { providePageContext } from '../lib/stores/page-context.svelte'
   import { attempt } from '../lib/utils/action'
 
   type Tab = 'hosts' | 'groups' | 'preview'
 
   let tab = $state<Tab>('hosts')
   let groupModal = $state<{ group: Group | null } | null>(null)
+
+  providePageContext('inventory', () => [`Tab aktif: ${tab}`])
 
   const tabs: TabItem<Tab>[] = $derived([
     { id: 'hosts', label: 'Host', count: inventory.hosts.length },

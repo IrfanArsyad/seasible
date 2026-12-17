@@ -14,6 +14,7 @@
   } from '../lib/components/ui'
   import type { Host, HostMetrics } from '@shared/types'
   import { inventory } from '../lib/stores/inventory.svelte'
+  import { metricsLine, providePageContext } from '../lib/stores/page-context.svelte'
   import {
     fullestDisk,
     INTERVAL_OPTIONS,
@@ -34,6 +35,16 @@
   let sort = $state<Sort>('problem')
   let openHostId = $state<string | null>(null)
   let openFocus = $state<'services' | undefined>(undefined)
+
+  providePageContext('monitoring', () => {
+    const host = openHostId ? inventory.hosts.find((h) => h.id === openHostId) : null
+    return [
+      `Filter: group ${group}, status ${filter}${query ? `, cari "${query}"` : ''}`,
+      host
+        ? `Detail server yang sedang dibuka: ${host.name}. ${metricsLine(host.name, monitoring.metrics.get(host.id))}`
+        : ''
+    ]
+  })
 
   const SORT_OPTIONS: { value: Sort; label: string }[] = [
     { value: 'problem', label: 'Bermasalah dulu' },

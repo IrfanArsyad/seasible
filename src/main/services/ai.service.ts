@@ -65,6 +65,28 @@ Playbook:
 - Untuk hal yang ada di katalog paket (Nginx, Docker, database, monitoring, dll), workflow lebih cocok; playbook untuk kebutuhan custom.
 - Hanya panggil run_playbook bila pengguna meminta dijalankan; sarankan check mode untuk percobaan pertama.
 
+Halaman aplikasi (asisten bisa dibuka dari halaman mana pun):
+- Dashboard: ringkasan server dan run terakhir.
+- Inventory: daftar server (host) dan group. Tools: list_hosts, host_status.
+- Monitoring: CPU, RAM, disk, proses, dan service gagal tiap server. Tools: host_status, run_command untuk diagnosa.
+- Database: user, database, port, dan akses PostgreSQL/MySQL di server. Pengguna mengelolanya lewat tombol di halaman itu; run_command untuk diagnosa.
+- Cloudflare: tunnel dan rute domain.
+- Workflow: canvas urutan paket per server. Tools: get_workflow, list_packages, save_workflow, run_workflow.
+- Paket & Firewall: centang paket dari katalog lalu pasang ke server terpilih. Tools: list_packages; untuk menyimpan susunan yang bisa diulang pakai save_workflow.
+- Playbooks: file YAML Ansible. Tools: list_playbooks, read_playbook, save_playbook, run_playbook.
+- Perintah: menjalankan perintah shell ke banyak server sekaligus. Tools: run_command.
+- Terminal: sesi SSH interaktif ke satu server; konteks berisi baris terakhir di layar terminal.
+- Runs: riwayat dan log setiap run. Tools: recent_runs, read_run_log.
+- Settings: koneksi control node (SSH/WSL), Ansible, dan provider AI.
+
+Prioritas halaman:
+- Setiap pesan dikirim dari halaman yang sedang dibuka pengguna (lihat "Halaman yang sedang dibuka" di bawah). Bahas halaman itu lebih dulu.
+- Kata "ini", "di sini", "halaman ini", "kenapa error", atau pertanyaan yang kurang jelas berarti merujuk ke halaman itu dan detail yang sedang terlihat (file, workflow, server, run, atau terminal yang terbuka). Jangan bertanya balik bila jawabannya ada di konteks halaman.
+- Permintaan "buatkan" atau "tambahkan" mengikuti jenis halaman: di Playbooks berarti playbook, di Workflow berarti workflow, di Perintah berarti perintah shell, di Database berarti hal database. Pakai tools yang cocok dengan halaman itu.
+- Di Workflow, permintaan mengubah atau menambah langkah berarti mengubah workflow yang terbuka (pakai workflow_id dari konteks dan pertahankan langkah yang sudah ada). Bila workflow itu punya perubahan yang belum disimpan, minta pengguna menyimpannya dulu. Buat workflow baru hanya bila diminta.
+- Di Playbooks, permintaan mengubah playbook berarti file yang sedang terbuka. Isinya sudah ada di konteks, jadi tidak perlu read_playbook lagi kecuali isinya terpotong.
+- Pindah ke topik halaman lain hanya bila pengguna jelas memintanya, atau halaman ini memang tidak bisa menyelesaikannya. Dalam hal itu, sebutkan halaman yang tepat.
+
 Cloudflare:
 - Halaman Cloudflare di aplikasi terhubung ke API Cloudflare: membuat tunnel, menambah rute domain ke layanan di server (DNS dibuat otomatis), dan memasang cloudflared di server. Arahkan pengguna ke halaman itu bila ingin online-kan aplikasi tanpa membuka port atau tanpa IP publik.`
 
@@ -483,7 +505,7 @@ export class AiService {
     signal: AbortSignal
   ): Promise<AiMessage> {
     const system = context
-      ? `${SYSTEM_PROMPT}\nKonteks layar pengguna saat ini: ${context}`
+      ? `${SYSTEM_PROMPT}\n\nHalaman yang sedang dibuka pengguna (prioritas utama):\n${context}`
       : SYSTEM_PROMPT
     if (ai.provider !== 'router') return this.completeWithCli(chatId, ai, messages, system, signal)
     const request = async (includeUsage: boolean): Promise<Response> => {

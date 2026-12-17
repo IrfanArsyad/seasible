@@ -5,6 +5,7 @@
   import PlaybookNameModal from '../lib/components/features/playbooks/PlaybookNameModal.svelte'
   import { Button, Card, CodeEditor, EmptyState } from '../lib/components/ui'
   import { confirmDialog } from '../lib/stores/confirm.svelte'
+  import { clip, providePageContext } from '../lib/stores/page-context.svelte'
   import { playbooks } from '../lib/stores/playbooks.svelte'
   import { router } from '../lib/stores/router.svelte'
   import { runs } from '../lib/stores/runs.svelte'
@@ -26,6 +27,13 @@
   let nameModal = $state<'create' | 'rename' | null>(null)
 
   const dirty = $derived(content !== saved)
+
+  providePageContext('playbooks', () => [
+    `Daftar playbook: ${playbooks.items.map((p) => p.name).join(', ') || 'kosong'}`,
+    selected
+      ? `File terbuka: ${selected}${dirty ? ' (ada perubahan yang belum disimpan)' : ''}. Isi di editor:\n\`\`\`yaml\n${clip(content)}\n\`\`\``
+      : 'Belum ada file yang dibuka.'
+  ])
 
   onMount(async () => {
     await attempt(() => playbooks.load())

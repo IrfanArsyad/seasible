@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition'
   import { ai } from '../../../stores/ai.svelte'
+  import { pageLabel } from '../../../stores/page-context.svelte'
   import { router } from '../../../stores/router.svelte'
   import { settings } from '../../../stores/settings.svelte'
   import { AI_PROVIDER_LABEL } from '../../../utils/ai-providers'
@@ -23,8 +24,8 @@
     <div class="min-w-0 flex-1">
       <p class="text-sm font-semibold text-zinc-50">Asisten AI</p>
       <p class="truncate text-[11px] text-zinc-500">
-        {#if settings.current}{AI_PROVIDER_LABEL[settings.current.ai.provider]} ·
-        {/if}Tahu halaman yang sedang Anda buka
+        {#if settings.current}{`${AI_PROVIDER_LABEL[settings.current.ai.provider]} · `}{/if}Fokus:
+        {pageLabel(router.current)}
       </p>
     </div>
     <Button
