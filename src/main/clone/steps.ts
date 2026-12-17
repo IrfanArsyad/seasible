@@ -459,9 +459,19 @@ export function composeUpScript(
       : run(p.name, 'up -d')
     // Pakai file compose yang sama seperti di server lama, bila semuanya ada.
     const files = p.files ?? []
+    // File override yang hanya ada di server baru (penyesuaian lokal) tetap ikut dipakai.
+    const overrides = [
+      'docker-compose.override.yml',
+      'docker-compose.override.yaml',
+      'compose.override.yml',
+      'compose.override.yaml'
+    ].filter((name) => !files.some((f) => f.endsWith('/' + name)))
     const pick = files.length
       ? [
-          `  if ${files.map((f) => `[ -f ${sq(f)} ]`).join(' && ')}; then F=${sq(files.map((f) => `-f ${f}`).join(' '))}; else F=""; fi`
+          `  if ${files.map((f) => `[ -f ${sq(f)} ]`).join(' && ')}; then`,
+          `    F=${sq(files.map((f) => `-f ${f}`).join(' '))}`,
+          `    for o in ${overrides.join(' ')}; do [ -f "$o" ] && F="$F -f $PWD/$o"; done`,
+          '  else F=""; fi'
         ]
       : ['  F=""']
     return [
