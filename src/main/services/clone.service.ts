@@ -314,7 +314,7 @@ export class CloneService {
       })
       let parsed: ParsedPlan
       try {
-        parsed = parsePlan(raw, scan, details, target)
+        parsed = parsePlan(raw, scan, details)
       } catch {
         // Sekali lagi dengan pengingat format; jawaban pertama ikut sebagai konteks.
         say('\n\nMerapikan format rencana...\n')
@@ -325,7 +325,7 @@ export class CloneService {
           prompt: `${prompt}\n\nJawaban sebelumnya tidak berisi JSON yang valid:\n${raw.slice(-6000)}\n\nKirim ulang HANYA blok \`\`\`json sesuai format.`,
           signal
         })
-        parsed = parsePlan(raw, scan, details, target)
+        parsed = parsePlan(raw, scan, details)
       }
 
       const plan: ClonePlan = {
@@ -372,11 +372,7 @@ export class CloneService {
     if (!sourceHost || !targetHost) throw new Error('Host tidak ditemukan di Inventory.')
 
     // Database di container: tetap di Docker, atau dipindah ke database bawaan server baru.
-    const modes = resolveDbModes(
-      scan.dbContainers,
-      this.targets.get(request.targetId) ?? null,
-      request.dbModes
-    )
+    const modes = resolveDbModes(scan.dbContainers, request.dbModes)
     const dbNative = scan.dbContainers.filter((c) => modes[c.name] === 'native')
     const nativeVolumes = new Set(dbNative.flatMap((c) => c.volumes))
     // Data database yang dipindah tidak perlu ikut disalin sebagai file.

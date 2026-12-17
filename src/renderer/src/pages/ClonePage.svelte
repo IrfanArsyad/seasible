@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DB_ENGINE_LABEL } from '@shared/clone-db'
   import type { CloneGroup, CloneItem, CloneStep } from '@shared/types'
   import { onMount } from 'svelte'
   import { fade } from 'svelte/transition'
@@ -88,13 +89,26 @@
     return { checked: on === items.length && on > 0, indeterminate: on > 0 && on < items.length }
   }
 
+  /** Kalimat pilihan database di container, untuk konfirmasi sebelum clone. */
+  function dbSummary(): string {
+    if (!clone.selected.includes('docker') || !clone.dbChoices.length) return ''
+    const list = clone.dbChoices.map((d) => {
+      const c = clone.scan?.dbContainers.find((x) => x.name === d.container)
+      const label = c ? DB_ENGINE_LABEL[c.engine] : 'database'
+      return d.mode === 'native'
+        ? `${d.container} pindah ke ${label} server`
+        : `${d.container} tetap di Docker`
+    })
+    return ` Database di container: ${list.join(', ')}.`
+  }
+
   async function start(): Promise<void> {
     const ai = clone.useAi && clone.plan
     const ok = await confirmDialog.ask({
       title: ai
         ? `Jalankan rencana ${clone.agentLabel} untuk ${targetName}?`
         : `Clone ${sourceName} ke ${targetName}?`,
-      message: `${ai ? `${clone.agentLabel} mengawasi setiap langkah dan ${clone.autoFix ? 'langsung memperbaiki' : 'meminta persetujuan Anda untuk memperbaiki'} langkah yang gagal. ` : ''}Paket dipasang, user dibuat, dan file serta database dari ${sourceName} ditulis ke ${targetName}; file dengan nama sama di ${targetName} ditimpa. ${sourceName} hanya dibaca${clone.selected.includes('docker') && clone.stopContainers ? ', kecuali container Docker yang dihentikan sebentar selama volume disalin' : ''}. Proses bisa memakan waktu lama untuk data besar.`,
+      message: `${ai ? `${clone.agentLabel} mengawasi setiap langkah dan ${clone.autoFix ? 'langsung memperbaiki' : 'meminta persetujuan Anda untuk memperbaiki'} langkah yang gagal. ` : ''}Paket dipasang, user dibuat, dan file serta database dari ${sourceName} ditulis ke ${targetName}; file dengan nama sama di ${targetName} ditimpa. ${sourceName} hanya dibaca${clone.selected.includes('docker') && clone.stopContainers ? ', kecuali container Docker yang dihentikan sebentar selama volume disalin' : ''}. Proses bisa memakan waktu lama untuk data besar.${dbSummary()}`,
       confirmLabel: ai ? 'Jalankan rencana' : 'Mulai clone',
       danger: true
     })
@@ -480,13 +494,14 @@
                 <div class="border-t border-border px-4 py-3">
                   <p class="text-xs font-medium text-zinc-300">Database di container</p>
                   <p class="mt-0.5 mb-2 text-xs text-zinc-500">
-                    {clone.useAi && clone.plan
-                      ? `${clone.agentLabel} memutuskan tiap database tetap di Docker atau dipindah ke database bawaan server baru, supaya tidak ada dua database yang berebut port.`
-                      : 'Tetap di Docker, atau pindahkan datanya ke database bawaan server baru (user dan password ikut) supaya tidak ada dua database yang berebut port.'}
+                    Defaultnya mengikuti server lama: tetap di Docker. Pilih database server bila
+                    ingin datanya (user dan password ikut) dipindah ke database yang dipasang
+                    langsung di server baru.
                   </p>
                   <CloneDbChoices
                     containers={scan.dbContainers}
-                    choices={clone.dbChoices}
+                    rows={clone.dbChoices}
+                    agent={clone.agentLabel}
                     target={clone.target}
                     onchange={(name, mode) => clone.setDbMode(name, mode)}
                   />

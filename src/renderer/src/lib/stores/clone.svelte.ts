@@ -1,4 +1,4 @@
-import { suggestDbMode } from '@shared/clone-db'
+import { dockerNote } from '@shared/clone-db'
 import type {
   CloneAgent,
   CloneAgentStatus,
@@ -17,6 +17,15 @@ import { formatKb } from '../utils/format'
 export type CloneWorker = CloneAgent | 'manual'
 
 const WORKER_KEY = 'seasible.clone.worker'
+
+/** Satu database di container: pilihan pengguna, keterangan default, dan saran AI. */
+export interface CloneDbRow {
+  container: string
+  mode: CloneDbMode
+  /** Apa yang terjadi bila tetap di Docker atau pindah ke database server. */
+  note: string
+  advice?: CloneDbChoice
+}
 
 export interface CloneCheck {
   tone: 'danger' | 'warning'
@@ -53,8 +62,8 @@ class CloneStore {
   commandIds = $state<string[]>([])
   /** AI boleh langsung menjalankan perbaikan tanpa bertanya. */
   autoFix = $state(false)
-  /** Mode database di container yang diubah pengguna (selain itu ikut AI atau default). */
-  dbOverrides = $state<Record<string, CloneDbMode>>({})
+  /** Pilihan pengguna untuk database di container. Tidak ada: tetap di Docker seperti server lama. */
+  dbModes = $state<Record<string, CloneDbMode>>({})
 
   private subscribed = false
 
@@ -121,22 +130,18 @@ class CloneStore {
       (this.useAi && (this.planning || !this.plan))
   )
 
-  /** Tempat tiap database di container: keputusan AI (atau default) plus ubahan pengguna. */
-  dbChoices = $derived.by<(CloneDbChoice & { by: 'ai' | 'default' | 'user' })[]>(() =>
-    (this.scan?.dbContainers ?? []).map((c) => {
-      const planned = this.useAi
-        ? this.plan?.dbChoices.find((d) => d.container === c.name)
-        : undefined
-      const base = planned ?? suggestDbMode(c, this.target)
-      const override = this.dbOverrides[c.name]
-      return override && override !== base.mode
-        ? { ...base, mode: override, by: 'user' as const }
-        : { ...base, by: planned ? ('ai' as const) : ('default' as const) }
-    })
+  /** Database di container: default tetap di Docker, pengguna yang memutuskan; AI memberi saran. */
+  dbChoices = $derived.by<CloneDbRow[]>(() =>
+    (this.scan?.dbContainers ?? []).map((c) => ({
+      container: c.name,
+      mode: this.dbModes[c.name] === 'native' && c.running ? 'native' : 'docker',
+      note: dockerNote(c, this.target),
+      advice: this.useAi ? this.plan?.dbChoices.find((d) => d.container === c.name) : undefined
+    }))
   )
 
   setDbMode(container: string, mode: CloneDbMode): void {
-    this.dbOverrides = { ...this.dbOverrides, [container]: mode }
+    this.dbModes = { ...this.dbModes, [container]: mode }
   }
 
   decision(itemId: string): CloneDecision | null {
@@ -186,7 +191,7 @@ class CloneStore {
     }
     this.plan = null
     this.planError = null
-    this.dbOverrides = {}
+    this.dbModes = {}
     if (this.useAi && this.scan && this.target && this.agentStatus?.ok !== false)
       await this.makePlan()
   }
@@ -233,7 +238,6 @@ class CloneStore {
       this.excludes = [...plan.excludes]
       this.stopContainers = plan.stopContainers
       this.commandIds = [...plan.before, ...plan.after].map((c) => c.id)
-      this.dbOverrides = {}
     } catch (error) {
       this.planError = (error as Error).message
     } finally {

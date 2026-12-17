@@ -1,5 +1,4 @@
 import type {
-  CloneDbChoice,
   CloneDbContainer,
   CloneDbEngine,
   CloneDbMode,
@@ -20,57 +19,32 @@ export function nativeDb(
 }
 
 /**
- * Pilihan default untuk database di container bila server baru juga punya database bawaan.
- * Pindah ke bawaan hanya bila aman tanpa mengubah aplikasi: container berjalan (bisa di-dump),
- * tidak dipakai container lain lewat jaringan Docker, dan aplikasi memakai port yang sama.
+ * Keterangan pilihan default: database di container tetap di Docker, mengikuti server lama.
+ * Pengguna yang memutuskan bila ingin memakai database server (bawaan) di server baru.
  */
-export function suggestDbMode(c: CloneDbContainer, target: CloneTarget | null): CloneDbChoice {
+export function dockerNote(c: CloneDbContainer, target: CloneTarget | null): string {
   const label = DB_ENGINE_LABEL[c.engine]
   const native = nativeDb(target, c.engine)
-  const docker = (reason: string): CloneDbChoice => ({ container: c.name, mode: 'docker', reason })
   if (!c.running)
-    return docker(
-      'Container tidak berjalan di server lama, jadi datanya tidak bisa di-dump. Volumenya disalin apa adanya.'
-    )
+    return 'Container tidak berjalan di server lama, jadi datanya tidak bisa dipindah ke database server. Tetap di Docker: volumenya disalin apa adanya.'
   if (!native)
-    return docker(
-      `Server baru belum menjalankan ${label} bawaan. Container dijalankan lagi seperti di server lama.`
-    )
+    return `Tetap di Docker seperti di server lama. Bila memilih database server, ${label} dipasang di server baru dan datanya (user dan password ikut) dipindah ke sana.`
   const clash = c.ports.includes(native.port)
-  const freed = clash
-    ? native.databases === 0
-      ? ` ${label} bawaan di server baru masih kosong dan memakai port ${native.port}, jadi dimatikan (tidak dihapus) supaya container bisa memakai port itu.`
-      : ` Port ${native.port} juga dipakai ${label} bawaan yang sudah berisi data: perlu diputuskan salah satu.`
-    : ''
-  if (c.neighbors.length)
-    return docker(
-      `Dipakai container lain di project ${c.project} (${c.neighbors.join(', ')}) lewat jaringan Docker. Tetap di Docker supaya aplikasi tidak perlu diubah.${freed}`
-    )
   if (!clash)
-    return docker(
-      c.ports.length
-        ? `Aplikasi memakai port ${c.ports.join(', ')}, sedangkan ${label} bawaan di port ${native.port}. Tetap di Docker supaya aplikasi tidak perlu diubah.`
-        : `Container tidak membuka port ke host, jadi aplikasinya terhubung lewat Docker. Tetap di Docker.`
-    )
-  return {
-    container: c.name,
-    mode: 'native',
-    reason: `Server baru sudah menjalankan ${label} ${native.version} di port ${native.port}, port yang sama dengan container ini. Datanya dipindah ke sana supaya tidak ada dua ${label} yang berebut port; aplikasi tetap terhubung ke port yang sama.`
-  }
+    return `Server baru sudah menjalankan ${label} ${native.version} di port ${native.port}. Tetap di Docker, keduanya bisa jalan bersama. Bila memilih database server, datanya dipindah ke ${label} itu dan containernya tidak dijalankan lagi.`
+  return native.databases === 0
+    ? `Server baru sudah menjalankan ${label} ${native.version} di port ${native.port} yang sama, masih kosong. Tetap di Docker: ${label} server dimatikan (tidak dihapus) supaya container bisa memakai port itu. Pakai database server: datanya dipindah ke sana dan containernya tidak dijalankan lagi.`
+    : `Server baru sudah menjalankan ${label} ${native.version} di port ${native.port} yang sama, dan sudah berisi data. Tetap di Docker akan berebut port; pilih database server supaya datanya digabung ke sana.`
 }
 
-/** Mode final tiap container: pilihan pengguna/AI bila valid, selain itu default. */
+/** Mode final tiap container: pilihan pengguna, selain itu tetap di Docker seperti server lama. */
 export function resolveDbModes(
   containers: CloneDbContainer[],
-  target: CloneTarget | null,
   chosen?: Record<string, CloneDbMode>
 ): Record<string, CloneDbMode> {
   const modes: Record<string, CloneDbMode> = {}
-  for (const c of containers) {
-    const pick = chosen?.[c.name]
-    // Container yang berhenti tidak bisa di-dump, jadi tidak bisa dipindah ke bawaan.
-    modes[c.name] =
-      (pick === 'native' && c.running) || pick === 'docker' ? pick : suggestDbMode(c, target).mode
-  }
+  // Container yang berhenti tidak bisa di-dump, jadi tidak bisa dipindah ke database server.
+  for (const c of containers)
+    modes[c.name] = chosen?.[c.name] === 'native' && c.running ? 'native' : 'docker'
   return modes
 }

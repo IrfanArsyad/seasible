@@ -1,34 +1,40 @@
 <script lang="ts">
   import { DB_ENGINE_LABEL, nativeDb } from '@shared/clone-db'
-  import type { CloneDbChoice, CloneDbContainer, CloneDbMode, CloneTarget } from '@shared/types'
+  import type { CloneDbContainer, CloneDbMode, CloneTarget } from '@shared/types'
+  import type { CloneDbRow } from '../../../stores/clone.svelte'
   import Icon from '../../ui/Icon.svelte'
 
   interface Props {
     containers: CloneDbContainer[]
-    choices: (CloneDbChoice & { by: 'ai' | 'default' | 'user' })[]
+    rows: CloneDbRow[]
     target: CloneTarget | null
+    /** Nama AI pemberi saran, untuk label. */
+    agent: string
     onchange: (container: string, mode: CloneDbMode) => void
   }
 
-  let { containers, choices, target, onchange }: Props = $props()
+  let { containers, rows, target, agent, onchange }: Props = $props()
 
-  const choiceOf = (name: string): Props['choices'][number] | undefined =>
-    choices.find((c) => c.container === name)
+  const rowOf = (name: string): CloneDbRow | undefined => rows.find((r) => r.container === name)
 </script>
 
-<!-- Database di container: tetap di Docker atau dipindah ke database bawaan server baru. -->
+<!-- Database di container: tetap di Docker (default, seperti server lama) atau pakai database server. -->
 <ul class="flex flex-col gap-2">
   {#each containers as c (c.name)}
-    {@const choice = choiceOf(c.name)}
+    {@const row = rowOf(c.name)}
     {@const native = nativeDb(target, c.engine)}
     {@const label = DB_ENGINE_LABEL[c.engine]}
+    {@const options = [
+      { mode: 'docker' as const, text: 'Tetap Docker' },
+      { mode: 'native' as const, text: `${native ? 'Pakai' : 'Pasang'} ${label} server` }
+    ]}
     <li class="rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Icon name="database" size={15} class="shrink-0 text-emerald-400" />
         <div class="min-w-0 flex-1">
           <p class="truncate text-[13px] text-zinc-100">
             {c.name}
-            <span class="text-zinc-500">· {label}</span>
+            <span class="text-zinc-500">· {label} di Docker</span>
           </p>
           <p class="truncate font-mono text-[11px] text-zinc-500">
             {c.image}{c.ports.length ? ` · port ${c.ports.join(', ')}` : ''}{c.running
@@ -41,8 +47,8 @@
           role="radiogroup"
           aria-label={`Tempat database ${c.name}`}
         >
-          {#each [{ mode: 'docker', text: 'Tetap di Docker' }, { mode: 'native', text: native ? `Pindah ke ${label} bawaan` : `Pasang ${label} bawaan` }] as option (option.mode)}
-            {@const on = choice?.mode === option.mode}
+          {#each options as option (option.mode)}
+            {@const on = row?.mode === option.mode}
             <button
               type="button"
               role="radio"
@@ -54,32 +60,39 @@
                   ? 'bg-primary-500/15 text-primary-300 shadow-sm ring-1 ring-primary-500/30'
                   : 'text-zinc-400 hover:text-zinc-200'
               ]}
-              onclick={() => onchange(c.name, option.mode as CloneDbMode)}
+              onclick={() => onchange(c.name, option.mode)}
             >
               {option.text}
             </button>
           {/each}
         </div>
       </div>
-      {#if choice?.reason}
-        <p
-          class={[
-            'mt-1.5 flex gap-1 text-xs',
-            choice.by === 'ai' ? 'text-violet-300/90' : 'text-zinc-400'
-          ]}
-        >
-          {#if choice.by === 'ai'}
-            <Icon name="sparkle" size={11} class="mt-0.5 shrink-0" />
-          {/if}
-          <span>
-            {#if choice.by === 'user'}
-              Anda mengubah pilihan {choice.mode === 'docker'
-                ? 'menjadi tetap di Docker'
-                : `menjadi pindah ke ${label} bawaan`}. Saran awal: {choice.reason}
-            {:else}
-              {choice.reason}
-            {/if}
+      {#if native && c.running}
+        <p class="mt-1.5 text-xs text-zinc-300">
+          Server baru sudah punya {label}
+          {native.version}. Tetap pakai Docker seperti server lama, atau pakai {label} server?
+        </p>
+      {/if}
+      {#if row?.note}
+        <p class="mt-1 text-xs text-zinc-500">{row.note}</p>
+      {/if}
+      {#if row?.advice}
+        {@const advice = row.advice}
+        <p class="mt-1 flex flex-wrap items-start gap-x-1.5 text-xs text-violet-300/90">
+          <Icon name="sparkle" size={11} class="mt-0.5 shrink-0" />
+          <span class="min-w-0 flex-1">
+            Saran {agent}: {advice.mode === 'native' ? `pakai ${label} server` : 'tetap Docker'}.
+            {advice.reason}
           </span>
+          {#if advice.mode !== row.mode}
+            <button
+              type="button"
+              class="cursor-pointer font-medium text-violet-300 underline-offset-2 hover:underline"
+              onclick={() => onchange(c.name, advice.mode)}
+            >
+              Ikuti saran
+            </button>
+          {/if}
         </p>
       {/if}
     </li>

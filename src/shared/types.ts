@@ -1231,7 +1231,7 @@ export interface ClonePlan {
   volumes: string[] | null
   projects: string[] | null
   stopContainers: boolean
-  /** Database di container: tetap di Docker atau pindah ke database bawaan server baru. */
+  /** Saran AI untuk database di container; pengguna yang memilih (default: tetap di Docker). */
   dbChoices: CloneDbChoice[]
   conflicts: CloneConflict[]
   /** Dijalankan di server baru sebelum menyalin. */
