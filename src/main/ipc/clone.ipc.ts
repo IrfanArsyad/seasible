@@ -43,6 +43,7 @@ export function registerCloneIpc(clone: CloneService): void {
     })
   )
   handle(ch.cancelPlan, () => clone.cancelPlan())
+  handle(ch.retryStep, (stepId: string) => clone.retryStep(String(stepId ?? '')))
   handle(ch.repairAccess, (sourceId: string, targetId: string) =>
     clone.repairAccess(String(sourceId ?? ''), String(targetId ?? ''))
   )

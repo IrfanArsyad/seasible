@@ -208,6 +208,14 @@ export class CloneService {
   private controller: AbortController | null = null
   private planController: AbortController | null = null
   private pendingApproval: { id: string; resolve: (allowed: boolean) => void } | null = null
+  /** Bahan clone terakhir, supaya langkahnya bisa diulang tanpa mengulang semuanya. */
+  private last: {
+    jobId: string
+    defs: StepDef[]
+    request: CloneRequest
+    details: ScanDetails
+    scan: CloneScan
+  } | null = null
   private emitTimer: NodeJS.Timeout | null = null
 
   constructor(private readonly deps: CloneDeps) {}
@@ -463,8 +471,119 @@ export class CloneService {
       approval: null
     }
     this.controller = new AbortController()
+    this.last = { jobId: this.job.id, defs, request, details, scan }
     void this.execute(this.job, defs, request, details, scan, this.controller.signal, supervisor)
     return this.job
+  }
+
+  /**
+   * Ulangi satu langkah yang gagal atau bermasalah. Bila clone sempat berhenti di langkah itu,
+   * langkah sesudahnya yang terlewati ikut dijalankan.
+   */
+  retryStep(stepId: string): CloneJob {
+    const job = this.job
+    const last = this.last
+    if (!job || !last || last.jobId !== job.id)
+      throw new Error('Data clone ini sudah tidak tersedia. Jalankan clone lagi.')
+    if (job.status === 'running') throw new Error('Clone masih berjalan.')
+    const at = last.defs.findIndex((d) => d.id === stepId)
+    if (at < 0 || stepId === 'prepare' || stepId === 'ai-summary')
+      throw new Error('Langkah ini tidak bisa diulang sendiri.')
+    const defs = last.defs
+      .slice(at)
+      .filter(
+        (d, i) =>
+          i === 0 ||
+          (d.id !== 'ai-summary' && job.steps.find((s) => s.id === d.id)?.status === 'skipped')
+      )
+    this.controller = new AbortController()
+    job.status = 'running'
+    job.finishedAt = undefined
+    for (const d of defs) {
+      const step = job.steps.find((s) => s.id === d.id)
+      if (step)
+        Object.assign(step, { status: 'pending', detail: undefined, log: undefined, ai: undefined })
+    }
+    this.emit(true)
+    void this.rerun(job, defs, last, this.controller.signal)
+    return job
+  }
+
+  private async rerun(
+    job: CloneJob,
+    defs: StepDef[],
+    last: NonNullable<CloneService['last']>,
+    signal: AbortSignal
+  ): Promise<void> {
+    let source: Side | null = null
+    let target: Side | null = null
+    try {
+      ;[source, target] = await Promise.all([this.open(job.sourceId), this.open(job.targetId)])
+      const check = await runRoot(target.client, TARGET_SCRIPT, target.password, {
+        timeoutMs: 120_000,
+        fullStdout: true,
+        signal
+      })
+      const targetInfo = parseTarget(check.stdout, { id: target.host.id, name: target.host.name })
+      for (const def of defs) {
+        if (signal.aborted) break
+        const step = job.steps.find((s) => s.id === def.id)
+        if (!step) continue
+        step.status = 'running'
+        step.startedAt = new Date().toISOString()
+        step.finishedAt = undefined
+        this.emit(true)
+        const log = (text: string): void => {
+          step.log = ((step.log ?? '') + text).slice(-LOG_MAX)
+          this.emit()
+        }
+        let stop = false
+        try {
+          const status = await def.run({
+            source,
+            target,
+            details: last.details,
+            scan: last.scan,
+            targetInfo,
+            selected: new Set(last.request.items),
+            request: last.request,
+            signal,
+            step,
+            log,
+            job
+          })
+          step.status = status ?? 'done'
+        } catch (error) {
+          step.status = 'failed'
+          step.detail = signal.aborted ? 'Dibatalkan.' : toMessage(error)
+          log(`\n${step.detail}\n`)
+          stop = signal.aborted || error instanceof NoRootError
+        } finally {
+          step.finishedAt = new Date().toISOString()
+          this.emit(true)
+        }
+        if (stop) break
+      }
+    } catch (error) {
+      const first = job.steps.find((s) => s.id === defs[0]?.id)
+      if (first) {
+        first.status = 'failed'
+        first.detail = toMessage(error)
+      }
+    } finally {
+      for (const step of job.steps) if (step.status === 'pending') step.status = 'skipped'
+      job.status = signal.aborted
+        ? 'cancelled'
+        : job.steps.some((s) => s.status === 'failed' && !s.id.startsWith('ai-'))
+          ? 'failed'
+          : 'done'
+      job.notes = this.notes(job, last.scan, (target as Side | null)?.host.address ?? null)
+      job.finishedAt = new Date().toISOString()
+      ;(source as Side | null)?.client.end()
+      ;(target as Side | null)?.client.end()
+      this.controller = null
+      this.emit(true)
+    }
   }
 
   cancel(): void {
@@ -1324,10 +1443,13 @@ const STEPS: StepDef[] = [
     run: async (ctx) => {
       const out = await sh(ctx, 'target', servicesScript(ctx.details.enabled), 1_800_000)
       const failed = [...out.matchAll(/^@@fail (\S+)/gm)].map((m) => m[1])
-      const active = (out.match(/ aktif$/gm) ?? []).length
-      ctx.step.detail = /systemd tidak berjalan/.test(out)
-        ? 'systemd tidak berjalan di server baru, jadi service tidak bisa dinyalakan.'
-        : `${active} service aktif${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
+      const active = (out.match(/ aktif( \(init\.d\))?$/gm) ?? []).length
+      const init = /^@@nosystemd (.+)$/m.exec(out)?.[1]?.trim()
+      const result = `${active} service aktif${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
+      ctx.step.detail = init
+        ? `systemctl tidak bisa dipakai di server baru (PID 1: ${init}). ${result}, lewat /etc/init.d.`
+        : result
+      if (init) return 'warning'
       return outcome(out)
     }
   },
@@ -1373,20 +1495,23 @@ const STEPS: StepDef[] = [
       ])
       const a = sections(src.stdout)
       const b = sections(dst.stdout)
+      const noSystemd = b.has('nosystemd')
       const failed = (b.get('failed') ?? []).filter((u) => !(a.get('failed') ?? []).includes(u))
       const targetPorts = new Set(b.get('ports') ?? [])
       const missing = (a.get('ports') ?? []).filter((p) => !targetPorts.has(p) && p !== '22')
       const lines = [
-        failed.length
-          ? `Service gagal di server baru: ${failed.join(', ')}`
-          : 'Tidak ada service yang gagal.',
+        noSystemd
+          ? 'Status service tidak bisa diperiksa karena systemd tidak berjalan di server baru; lihat langkah "Aktifkan dan nyalakan service".'
+          : failed.length
+            ? `Service gagal di server baru: ${failed.join(', ')}`
+            : 'Tidak ada service yang gagal.',
         missing.length
           ? `Port yang terbuka di server lama tapi belum di server baru: ${missing.join(', ')}`
           : 'Semua port yang didengarkan server lama juga didengarkan server baru.'
       ]
       ctx.log(lines.join('\n') + '\n')
       ctx.step.detail = lines.join(' ')
-      return failed.length || missing.length ? 'warning' : 'done'
+      return failed.length || missing.length || noSystemd ? 'warning' : 'done'
     }
   }
 ]

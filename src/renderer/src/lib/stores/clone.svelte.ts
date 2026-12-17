@@ -273,6 +273,11 @@ class CloneStore {
   targetNoRoot = $derived(/Butuh akses root/.test(this.targetError ?? ''))
   repairing = $state(false)
 
+  /** Ulangi satu langkah; progres datang lewat onProgress. */
+  async retryStep(stepId: string): Promise<void> {
+    this.job = await api.clone.retryStep(stepId)
+  }
+
   /** Pulihkan akses root server baru, lalu periksa ulang. */
   async repairAccess(
     sourceId: string,

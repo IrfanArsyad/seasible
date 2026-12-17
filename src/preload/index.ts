@@ -53,6 +53,7 @@ const api: SeasibleApi = {
     plan: (request) => invoke(clone.plan, request),
     cancelPlan: () => invoke(clone.cancelPlan),
     approve: (approvalId, allowed) => invoke(clone.approve, approvalId, allowed),
+    retryStep: (stepId) => invoke(clone.retryStep, stepId),
     repairAccess: (sourceId, targetId) => invoke(clone.repairAccess, sourceId, targetId),
     onProgress: (listener) => subscribe(clone.progress, listener),
     onPlanText: (listener) => subscribe(clone.planText, listener)

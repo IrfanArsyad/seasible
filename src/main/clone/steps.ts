@@ -490,18 +490,32 @@ export function freeDbPortsScript(
     .join('\n')
 }
 
-/** Aktifkan dan nyalakan ulang service yang aktif di server lama. */
+/**
+ * Aktifkan dan nyalakan ulang service yang aktif di server lama. systemd dipakai bila systemctl
+ * benar-benar bisa dipakai; tanpa systemd, service dinyalakan lewat skrip /etc/init.d bila ada.
+ */
 export function servicesScript(units: string[]): string {
   const safe = units.filter((u) => /^[A-Za-z0-9@_.:-]+\.(service|timer|socket)$/.test(u))
   return [
-    "[ -d /run/systemd/system ] || { echo '@@fail systemd tidak berjalan di server ini, service tidak bisa dinyalakan'; exit 0; }",
-    'systemctl daemon-reload',
-    `for u in ${safe.join(' ')}; do`,
-    '  systemctl cat "$u" >/dev/null 2>&1 || { echo "@@skip $u (tidak ada di server baru)"; continue; }',
-    '  systemctl enable "$u" >/dev/null 2>&1',
-    '  case "$u" in *.service) systemctl restart "$u" >/dev/null 2>&1 ;; *) systemctl start "$u" >/dev/null 2>&1 ;; esac',
-    '  if systemctl is-active --quiet "$u"; then echo "$u aktif"; else echo "@@fail $u"; journalctl -u "$u" -n 3 --no-pager 2>/dev/null | tail -n 3; fi',
-    'done'
+    'if systemctl list-units --no-legend --no-pager >/dev/null 2>&1; then',
+    '  systemctl daemon-reload',
+    `  for u in ${safe.join(' ')}; do`,
+    '    systemctl cat "$u" >/dev/null 2>&1 || { echo "@@skip $u (tidak ada di server baru)"; continue; }',
+    '    systemctl enable "$u" >/dev/null 2>&1',
+    '    case "$u" in *.service) systemctl restart "$u" >/dev/null 2>&1 ;; *) systemctl start "$u" >/dev/null 2>&1 ;; esac',
+    '    if systemctl is-active --quiet "$u"; then echo "$u aktif"; else echo "@@fail $u"; journalctl -u "$u" -n 3 --no-pager 2>/dev/null | tail -n 3; fi',
+    '  done',
+    'else',
+    '  echo "@@nosystemd $(cat /proc/1/comm 2>/dev/null || echo ?)"',
+    '  systemctl list-units --no-pager 2>&1 | head -n 2',
+    `  for u in ${safe.filter((u) => u.endsWith('.service')).join(' ')}; do`,
+    '    n=${u%.service}; n=${n%@}',
+    '    [ -x "/etc/init.d/$n" ] || { echo "@@skip $u (tanpa systemd dan tanpa skrip /etc/init.d/$n)"; continue; }',
+    '    command -v update-rc.d >/dev/null 2>&1 && update-rc.d "$n" defaults >/dev/null 2>&1',
+    '    "/etc/init.d/$n" restart >/dev/null 2>&1 || "/etc/init.d/$n" start >/dev/null 2>&1',
+    '    if "/etc/init.d/$n" status >/dev/null 2>&1; then echo "$u aktif (init.d)"; else echo "@@fail $u"; fi',
+    '  done',
+    'fi'
   ].join('\n')
 }
 
@@ -551,7 +565,11 @@ export function firewallScript(rules: string[], active: boolean, sshPort: number
 
 export const VERIFY_SCRIPT = [
   'echo @@failed',
-  "systemctl --failed --no-legend --plain --no-pager 2>/dev/null | awk '{print $1}'",
+  'if systemctl list-units --no-legend --no-pager >/dev/null 2>&1; then',
+  "  systemctl --failed --no-legend --plain --no-pager 2>/dev/null | awk '{print $1}'",
+  'else',
+  '  echo @@nosystemd',
+  'fi',
   'echo @@ports',
   'if command -v ss >/dev/null 2>&1; then',
   "  ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/.*:([0-9]+)$/\\1/' | sort -un",

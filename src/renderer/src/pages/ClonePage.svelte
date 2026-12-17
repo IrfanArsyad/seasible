@@ -90,6 +90,10 @@
     return { checked: on === items.length && on > 0, indeterminate: on > 0 && on < items.length }
   }
 
+  async function retry(stepId: string): Promise<void> {
+    await attempt(() => clone.retryStep(stepId))
+  }
+
   /** Kalimat pilihan database di container, untuk konfirmasi sebelum clone. */
   function dbSummary(): string {
     if (!clone.selected.includes('docker') || !clone.dbChoices.length) return ''
@@ -278,6 +282,17 @@
                     </p>
                   {/if}
                 </div>
+                {#if !clone.running && (step.status === 'failed' || step.status === 'warning') && step.id !== 'prepare' && !step.id.startsWith('ai-')}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="refresh"
+                    title="Ulangi langkah ini, lalu lanjutkan langkah sesudahnya yang terlewati"
+                    onclick={() => retry(step.id)}
+                  >
+                    Ulangi
+                  </Button>
+                {/if}
                 <span class="text-[11px] text-zinc-500 tabular-nums">{stepTime(step)}</span>
               </div>
               {#if step.log?.trim()}
