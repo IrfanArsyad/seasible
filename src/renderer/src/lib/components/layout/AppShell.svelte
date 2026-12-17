@@ -11,6 +11,8 @@
   let { children }: { children: Snippet } = $props()
 
   function onKeydown(event: KeyboardEvent): void {
+    // Di terminal, Ctrl+K/J/B milik shell (hapus baris, enter, mundur satu huruf).
+    if (event.target instanceof Element && event.target.closest('.xterm')) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault()
       layout.commandOpen = !layout.commandOpen

@@ -27,6 +27,8 @@
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/addon-web-links": "^0.12.0",
     "bcrypt-pbkdf": "^1.0.2",
     "electron-updater": "^6.8.11",
     "ssh2": "^1.17.0",

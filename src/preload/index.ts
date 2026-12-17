@@ -161,7 +161,9 @@ const api: SeasibleApi = {
     closeTunnel: (id) => invoke(terminal.closeTunnel, id),
     onData: (listener) => subscribe(terminal.data, listener),
     onExit: (listener) => subscribe(terminal.exit, listener),
-    onTunnelClosed: (listener) => subscribe(terminal.tunnelClosed, listener)
+    onTunnelClosed: (listener) => subscribe(terminal.tunnelClosed, listener),
+    readClipboard: () => invoke(terminal.readClipboard),
+    writeClipboard: (text) => invoke(terminal.writeClipboard, text)
   },
   app: {
     onError: (listener) => subscribe(app.error, listener),

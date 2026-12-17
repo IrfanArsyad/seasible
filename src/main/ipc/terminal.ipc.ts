@@ -1,3 +1,4 @@
+import { clipboard } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { TerminalSize } from '@shared/types'
 import type { TerminalService } from '../services/terminal.service'
@@ -16,4 +17,7 @@ export function registerTerminalIpc(terminal: TerminalService): void {
   )
   handle(ch.listTunnels, () => terminal.listTunnels())
   handle(ch.closeTunnel, (id: string) => terminal.closeTunnel(String(id)))
+  // Clipboard sistem untuk salin/tempel di terminal; modul clipboard tidak ada lagi di preload.
+  handle(ch.readClipboard, () => clipboard.readText())
+  handle(ch.writeClipboard, (text: string) => clipboard.writeText(String(text)))
 }

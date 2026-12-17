@@ -1,6 +1,6 @@
 <script lang="ts">
   import '@xterm/xterm/css/xterm.css'
-  import type { TerminalTab } from '../../../stores/terminal.svelte'
+  import { terminals, type TerminalTab } from '../../../stores/terminal.svelte'
 
   let { tab }: { tab: TerminalTab } = $props()
 
@@ -27,7 +27,25 @@
     observer.observe(el)
     fit(current)
     current.term.focus()
-    return () => observer.disconnect()
+
+    const onContextMenu = (event: MouseEvent): void => {
+      event.preventDefault()
+      terminals.contextAction(current.term)
+    }
+    // Ctrl+scroll mengubah ukuran huruf; ditangkap lebih dulu supaya xterm tidak ikut menggulir.
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey || event.deltaY === 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      terminals.zoom(event.deltaY < 0 ? 1 : -1)
+    }
+    el.addEventListener('contextmenu', onContextMenu)
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('contextmenu', onContextMenu)
+      el.removeEventListener('wheel', onWheel, { capture: true })
+    }
   })
 </script>
 

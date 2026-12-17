@@ -1,11 +1,12 @@
 import { app, BrowserWindow, dialog } from 'electron'
-import { electronApp, optimizer } from '@electron-toolkit/utils'
+import { electronApp } from '@electron-toolkit/utils'
 import { toMessage } from '@shared/errors'
 import { createContainer } from './app/container'
 import { installCrashGuard } from './app/crash-guard'
 import { migrateLegacyData } from './app/migrate'
 import { updater } from './app/updater'
 import { acquireGlobalLock, acquireSingleInstance, releaseGlobalLock } from './app/single-instance'
+import { installAppMenu, watchWindowShortcuts } from './app/shortcuts'
 import { createMainWindow } from './app/window'
 import { registerIpc } from './ipc'
 
@@ -24,7 +25,8 @@ function start(): void {
     }
     app.on('will-quit', releaseGlobalLock)
     electronApp.setAppUserModelId('com.seasible.app')
-    app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+    installAppMenu()
+    app.on('browser-window-created', (_, window) => watchWindowShortcuts(window))
 
     try {
       const container = await createContainer()

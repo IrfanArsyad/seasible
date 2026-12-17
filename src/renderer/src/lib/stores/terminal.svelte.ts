@@ -1,4 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal } from '@xterm/xterm'
 import type { TerminalSession, TunnelInfo } from '@shared/types'
 import { api } from '../api/client'
@@ -21,6 +23,29 @@ const THEME = {
   brightBlack: '#52525b'
 }
 
+const FONT_KEY = 'seasible.terminal.fontSize'
+const FONT_DEFAULT = 13
+const FONT_MIN = 9
+const FONT_MAX = 28
+const IS_MAC = /mac/i.test(navigator.platform)
+
+function savedFontSize(): number {
+  const value = Number(localStorage.getItem(FONT_KEY))
+  return value >= FONT_MIN && value <= FONT_MAX ? value : FONT_DEFAULT
+}
+
+/** Pintasan keyboard terminal, ditampilkan sebagai bantuan di halaman Terminal. */
+export const TERMINAL_SHORTCUTS: [string, string][] = [
+  ['Ctrl+Shift+C / Ctrl+Insert', 'Salin teks yang dipilih'],
+  ['Ctrl+C saat ada pilihan', 'Salin (tanpa pilihan: hentikan perintah)'],
+  ['Ctrl+V / Ctrl+Shift+V / Shift+Insert', 'Tempel'],
+  ['Klik kanan', 'Salin bila ada pilihan, selain itu tempel'],
+  ['Ctrl+klik link', 'Buka link di browser'],
+  ['Ctrl+= / Ctrl+- / Ctrl+0', 'Perbesar, perkecil, reset huruf (juga Ctrl+scroll)'],
+  ['Shift+PageUp / PageDown', 'Gulir riwayat layar'],
+  ['Tombol lain', 'Diteruskan ke server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, panah, dll.']
+]
+
 /**
  * Terminal yang terbuka disimpan di sini, bukan di komponen halaman, supaya sesi dan isinya
  * tetap ada saat pindah halaman lalu kembali.
@@ -30,8 +55,11 @@ class TerminalStore {
   activeId = $state<string | null>(null)
   tunnels = $state<TunnelInfo[]>([])
   connecting = $state(false)
+  fontSize = $state(savedFontSize())
 
   private connected = false
+  /** Ketikan yang datang selagi clipboard dibaca; dikirim setelah teks tempelan supaya urutannya benar. */
+  private readonly held = new Map<Terminal, string[]>()
 
   readonly active = $derived(this.tabs.find((t) => t.session.id === this.activeId) ?? null)
 
@@ -62,21 +90,35 @@ class TerminalStore {
     this.connecting = true
     const term = new Terminal({
       fontFamily: "'JetBrains Mono Variable', 'Cascadia Code', Consolas, monospace",
-      fontSize: 13,
+      fontSize: this.fontSize,
       lineHeight: 1.15,
       cursorBlink: true,
       scrollback: 5000,
       theme: THEME,
-      allowProposedApi: false
+      // Dibutuhkan addon unicode11 supaya emoji dan simbol lebar tidak menggeser kolom.
+      allowProposedApi: true,
+      macOptionIsMeta: true,
+      rightClickSelectsWord: false
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    term.loadAddon(new Unicode11Addon())
+    term.unicode.activeVersion = '11'
+    // Ctrl+klik membuka link; klik biasa tetap untuk memilih teks.
+    term.loadAddon(
+      new WebLinksAddon((event, uri) => {
+        if (event.ctrlKey || event.metaKey) window.open(uri, '_blank')
+      })
+    )
+    term.attachCustomKeyEventHandler((event) => this.handleKey(term, event))
 
     try {
       const session = await api.terminal.open(hostId, { cols: 120, rows: 32 })
       const tab: TerminalTab = { session, term, fit, closed: false }
       term.onData((data) => {
-        if (!this.find(session.id)?.closed) void api.terminal.write(session.id, data)
+        const held = this.held.get(term)
+        if (held) held.push(data)
+        else if (!this.find(session.id)?.closed) void api.terminal.write(session.id, data)
       })
       term.onResize(({ cols, rows }) => {
         if (!this.find(session.id)?.closed) void api.terminal.resize(session.id, { cols, rows })
@@ -116,6 +158,82 @@ class TerminalStore {
   async closeTunnel(id: string): Promise<void> {
     await api.terminal.closeTunnel(id)
     this.tunnels = this.tunnels.filter((t) => t.id !== id)
+  }
+
+  /** Salin teks yang dipilih. Mengembalikan false bila tidak ada pilihan. */
+  copySelection(term: Terminal): boolean {
+    // Seperti Windows Terminal: spasi di ujung baris dan baris kosong di akhir tidak ikut.
+    const text = term
+      .getSelection()
+      .replace(/[ \t]+$/gm, '')
+      .replace(/\s+$/, '')
+    if (!text) {
+      term.clearSelection()
+      return false
+    }
+    void api.terminal.writeClipboard(text)
+    term.clearSelection()
+    return true
+  }
+
+  /** Tempel lewat xterm supaya bracketed paste (vim, Claude Code, dll.) tetap benar. */
+  async paste(term: Terminal): Promise<void> {
+    if (this.held.has(term)) return
+    this.held.set(term, [])
+    const text = await api.terminal.readClipboard().catch(() => '')
+    const typed = this.held.get(term) ?? []
+    this.held.delete(term)
+    if (text) term.paste(text)
+    for (const data of typed) term.input(data)
+    term.focus()
+  }
+
+  /** Klik kanan seperti PuTTY dan Windows Terminal: salin bila ada pilihan, selain itu tempel. */
+  contextAction(term: Terminal): void {
+    if (!this.copySelection(term)) void this.paste(term)
+  }
+
+  zoom(step: number): void {
+    const size = step === 0 ? FONT_DEFAULT : this.fontSize + step
+    this.fontSize = Math.max(FONT_MIN, Math.min(FONT_MAX, size))
+    localStorage.setItem(FONT_KEY, String(this.fontSize))
+    for (const tab of this.tabs) {
+      tab.term.options.fontSize = this.fontSize
+      try {
+        tab.fit.fit()
+      } catch {
+        // Terminal belum terlihat; diukur ulang saat ditampilkan.
+      }
+    }
+  }
+
+  /**
+   * Hanya pintasan salin, tempel, dan ukuran huruf yang ditangani di sini (mengikuti Windows
+   * Terminal). Tombol lain diteruskan apa adanya ke server, sama seperti klien SSH biasa.
+   */
+  private handleKey(term: Terminal, event: KeyboardEvent): boolean {
+    if (event.type !== 'keydown') return true
+    const mod = IS_MAC ? event.metaKey : event.ctrlKey && !event.altKey
+    const key = event.key.toLowerCase()
+    const take = (action: () => void): false => {
+      event.preventDefault()
+      action()
+      return false
+    }
+
+    if (mod && event.shiftKey && key === 'c') return take(() => this.copySelection(term))
+    if (mod && !event.shiftKey && key === 'c' && term.hasSelection()) {
+      return take(() => this.copySelection(term))
+    }
+    if (mod && key === 'insert') return take(() => this.copySelection(term))
+    if ((mod && key === 'v') || (event.shiftKey && !event.ctrlKey && key === 'insert')) {
+      return take(() => void this.paste(term))
+    }
+    if (mod && event.shiftKey && key === 'a') return take(() => term.selectAll())
+    if (mod && (key === '=' || key === '+')) return take(() => this.zoom(1))
+    if (mod && !event.shiftKey && key === '-') return take(() => this.zoom(-1))
+    if (mod && !event.shiftKey && key === '0') return take(() => this.zoom(0))
+    return true
   }
 
   private find(id: string): TerminalTab | undefined {

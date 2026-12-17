@@ -158,6 +158,8 @@ export const IpcChannels = {
     openTunnel: 'terminal:open-tunnel',
     listTunnels: 'terminal:list-tunnels',
     closeTunnel: 'terminal:close-tunnel',
+    readClipboard: 'terminal:read-clipboard',
+    writeClipboard: 'terminal:write-clipboard',
     /** Event main -> renderer. */
     data: 'terminal:data',
     /** Event main -> renderer. */
@@ -348,6 +350,9 @@ export interface SeasibleApi {
     onData(listener: (event: TerminalDataEvent) => void): Unsubscribe
     onExit(listener: (event: TerminalExitEvent) => void): Unsubscribe
     onTunnelClosed(listener: (id: string) => void): Unsubscribe
+    /** Clipboard sistem untuk salin/tempel di terminal (Ctrl+Shift+C/V, klik kanan). */
+    readClipboard(): Promise<string>
+    writeClipboard(text: string): Promise<void>
   }
   clone: {
     /** Pindai server lama (hanya membaca). */

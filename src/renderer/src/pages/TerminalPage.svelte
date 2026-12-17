@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import TerminalShortcuts from '../lib/components/features/terminal/TerminalShortcuts.svelte'
   import TerminalView from '../lib/components/features/terminal/TerminalView.svelte'
   import TunnelPanel from '../lib/components/features/terminal/TunnelPanel.svelte'
   import Page from '../lib/components/layout/Page.svelte'
@@ -96,6 +97,7 @@
               {/each}
             </div>
             {#if active}
+              <TerminalShortcuts />
               <Button
                 size="sm"
                 variant="soft"
