@@ -1,6 +1,7 @@
 import type { Container } from '../app/container'
 import { registerAiIpc } from './ai.ipc'
 import { registerAppIpc } from './app.ipc'
+import { registerCloneIpc } from './clone.ipc'
 import { registerCloudflareIpc } from './cloudflare.ipc'
 import { registerCommandIpc } from './commands.ipc'
 import { registerDatabaseIpc } from './database.ipc'
@@ -28,5 +29,6 @@ export function registerIpc(container: Container): void {
   registerTerminalIpc(container.terminal)
   registerAiIpc(container.ai)
   registerCloudflareIpc(container.cloudflare)
+  registerCloneIpc(container.clone)
   registerAppIpc()
 }

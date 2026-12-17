@@ -1,0 +1,218 @@
+import { StringDecoder } from 'node:string_decoder'
+import type { Client, ClientChannel } from 'ssh2'
+import { describeExecError } from '../ssh/connect'
+
+/** Kutip satu argumen untuk shell POSIX. */
+export const sq = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
+
+/** Galat bila tidak ada akses root (bukan root, sudo tidak bisa, atau password sudo salah). */
+export class NoRootError extends Error {}
+
+const NO_ROOT_CODE = 90
+const TAIL = 4000
+
+/**
+ * Bungkus perintah supaya berjalan sebagai root. Baris pertama stdin adalah password sudo
+ * (boleh kosong); sisa stdin diteruskan ke perintah. Password tidak pernah muncul di argumen
+ * proses. `sudo -v` menyimpan kredensial untuk proses ini, lalu perintah dijalankan dengan
+ * `sudo -n`; bila cache sudo dimatikan, password diberikan ulang lewat stdin (sudo membaca
+ * password per byte, jadi data setelahnya utuh).
+ */
+export function rootShell(command: string): string {
+  const body = `export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+${command}`
+  const script = [
+    'IFS= read -r PW',
+    'if [ "$(id -u)" = 0 ]; then MODE=root',
+    'elif sudo -n true 2>/dev/null; then MODE=nopw',
+    `elif [ -n "$PW" ] && printf '%s\\n' "$PW" | sudo -S -p '' -v 2>/dev/null; then`,
+    '  if sudo -n true 2>/dev/null; then MODE=nopw; else MODE=pw; fi',
+    `else echo '@@noroot' >&2; exit ${NO_ROOT_CODE}; fi`,
+    `case $MODE in`,
+    `  root) unset PW; sh -c ${sq(body)} ;;`,
+    `  nopw) unset PW; sudo -n sh -c ${sq(body)} ;;`,
+    `  pw) { printf '%s\\n' "$PW"; unset PW; cat; } | sudo -S -p '' sh -c ${sq(body)} ;;`,
+    'esac'
+  ].join('\n')
+  return `sh -c ${sq(script)}`
+}
+
+export interface RootResult {
+  code: number
+  stdout: string
+  stderr: string
+}
+
+export interface RootOptions {
+  /** Data untuk stdin perintah (setelah baris password). */
+  input?: string
+  timeoutMs?: number
+  signal?: AbortSignal
+  /** Dipanggil untuk setiap potongan stdout/stderr, misalnya untuk log langkah. */
+  onOutput?: (text: string) => void
+  /** Simpan stdout utuh (untuk hasil pemindaian). Bawaan: hanya bagian akhir. */
+  fullStdout?: boolean
+}
+
+function openExec(client: Client, command: string): Promise<ClientChannel> {
+  return new Promise((resolve, reject) => {
+    client.exec(command, (error, stream) => {
+      if (error) reject(describeExecError(error))
+      else resolve(stream)
+    })
+  })
+}
+
+const tail = (text: string): string => (text.length > TAIL ? text.slice(-TAIL) : text)
+
+function check(result: RootResult): RootResult {
+  if (result.code === NO_ROOT_CODE && result.stderr.includes('@@noroot'))
+    throw new NoRootError(
+      'Butuh akses root. Login sebagai root, atur sudo tanpa password, atau simpan password sudo di Edit host.'
+    )
+  return result
+}
+
+/** Jalankan perintah sebagai root dan tunggu selesai. */
+export async function runRoot(
+  client: Client,
+  command: string,
+  password: string | null,
+  options: RootOptions = {}
+): Promise<RootResult> {
+  const stream = await openExec(client, rootShell(command))
+  return check(
+    await new Promise<RootResult>((resolve, reject) => {
+      const out = new StringDecoder('utf8')
+      const err = new StringDecoder('utf8')
+      let stdout = ''
+      let stderr = ''
+      let code = -1
+      let timer: NodeJS.Timeout | undefined
+
+      const abort = (): void => {
+        stream.close()
+        reject(new Error('Dibatalkan.'))
+      }
+      if (options.signal?.aborted) return abort()
+      options.signal?.addEventListener('abort', abort, { once: true })
+      if (options.timeoutMs) {
+        timer = setTimeout(() => {
+          stream.close()
+          reject(new Error('Waktu habis menunggu server.'))
+        }, options.timeoutMs)
+      }
+
+      stream.on('data', (chunk: Buffer) => {
+        const text = out.write(chunk)
+        stdout = options.fullStdout ? stdout + text : tail(stdout + text)
+        options.onOutput?.(text)
+      })
+      stream.stderr.on('data', (chunk: Buffer) => {
+        const text = err.write(chunk)
+        stderr = tail(stderr + text)
+        options.onOutput?.(text)
+      })
+      stream.on('exit', (exitCode: number | null) => {
+        code = exitCode ?? -1
+      })
+      stream.on('close', () => {
+        if (timer) clearTimeout(timer)
+        options.signal?.removeEventListener('abort', abort)
+        resolve({ code, stdout: stdout + out.end(), stderr: stderr + err.end() })
+      })
+      stream.write(`${password ?? ''}\n`)
+      stream.end(options.input ?? '')
+    })
+  )
+}
+
+export interface PipeResult {
+  bytes: number
+  source: RootResult
+  target: RootResult
+}
+
+/**
+ * Alirkan stdout perintah di server sumber ke stdin perintah di server tujuan, lewat komputer
+ * ini. Kedua server tidak perlu saling terhubung. Tekanan balik dihormati supaya memori tetap
+ * kecil walau datanya puluhan GB.
+ */
+export async function pipeRoot(
+  from: { client: Client; command: string; password: string | null },
+  to: { client: Client; command: string; password: string | null },
+  options: { signal?: AbortSignal; onBytes?: (bytes: number) => void } = {}
+): Promise<PipeResult> {
+  const target = await openExec(to.client, rootShell(to.command))
+  let source: ClientChannel
+  try {
+    source = await openExec(from.client, rootShell(from.command))
+  } catch (error) {
+    target.close()
+    throw error
+  }
+
+  const result = await new Promise<PipeResult>((resolve, reject) => {
+    let bytes = 0
+    const res = {
+      source: { code: -1, stdout: '', stderr: '' },
+      target: { code: -1, stdout: '', stderr: '' }
+    }
+    let closed = 0
+    const done = (): void => {
+      closed += 1
+      if (closed === 2) {
+        options.signal?.removeEventListener('abort', abort)
+        resolve({ bytes, ...res })
+      }
+    }
+    const abort = (): void => {
+      source.close()
+      target.close()
+      reject(new Error('Dibatalkan.'))
+    }
+    if (options.signal?.aborted) return abort()
+    options.signal?.addEventListener('abort', abort, { once: true })
+
+    let lastReport = 0
+    source.on('data', (chunk: Buffer) => {
+      bytes += chunk.length
+      if (!target.write(chunk)) source.pause()
+      const now = Date.now()
+      if (now - lastReport > 500) {
+        lastReport = now
+        options.onBytes?.(bytes)
+      }
+    })
+    target.on('drain', () => source.resume())
+    source.stderr.on('data', (chunk: Buffer) => {
+      res.source.stderr = tail(res.source.stderr + chunk.toString('utf8'))
+    })
+    target.stderr.on('data', (chunk: Buffer) => {
+      res.target.stderr = tail(res.target.stderr + chunk.toString('utf8'))
+    })
+    target.on('data', (chunk: Buffer) => {
+      res.target.stdout = tail(res.target.stdout + chunk.toString('utf8'))
+    })
+    source.on('exit', (code: number | null) => (res.source.code = code ?? -1))
+    target.on('exit', (code: number | null) => (res.target.code = code ?? -1))
+    source.on('close', () => {
+      options.onBytes?.(bytes)
+      target.end()
+      done()
+    })
+    target.on('close', () => {
+      // Tujuan berhenti lebih dulu (misalnya disk penuh): hentikan sumber juga.
+      if (closed === 0) source.close()
+      done()
+    })
+
+    target.write(`${to.password ?? ''}\n`)
+    source.write(`${from.password ?? ''}\n`)
+    source.end()
+  })
+
+  check(result.source)
+  check(result.target)
+  return result
+}

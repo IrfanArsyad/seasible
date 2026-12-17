@@ -50,6 +50,13 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
         icon: 'database',
         hue: 'amber',
         description: 'User dan database'
+      },
+      {
+        id: 'clone',
+        label: 'Clone server',
+        icon: 'copy',
+        hue: 'orange',
+        description: 'Pindah ke server baru'
       }
     ]
   },

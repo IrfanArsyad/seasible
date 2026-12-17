@@ -3,6 +3,10 @@ import type {
   AiApprovalMode,
   AiMessage,
   AiTestResult,
+  CloneJob,
+  CloneRequest,
+  CloneScan,
+  CloneTarget,
   CloudflareInstallRequest,
   CloudflareRoute,
   CloudflareRouteInput,
@@ -160,6 +164,15 @@ export const IpcChannels = {
     exit: 'terminal:exit',
     /** Event main -> renderer: id tunnel yang tertutup. */
     tunnelClosed: 'terminal:tunnel-closed'
+  },
+  clone: {
+    scan: 'clone:scan',
+    checkTarget: 'clone:check-target',
+    start: 'clone:start',
+    cancel: 'clone:cancel',
+    current: 'clone:current',
+    /** Event main -> renderer: progres clone. */
+    progress: 'clone:progress'
   },
   cloudflare: {
     status: 'cloudflare:status',
@@ -335,6 +348,17 @@ export interface SeasibleApi {
     onData(listener: (event: TerminalDataEvent) => void): Unsubscribe
     onExit(listener: (event: TerminalExitEvent) => void): Unsubscribe
     onTunnelClosed(listener: (id: string) => void): Unsubscribe
+  }
+  clone: {
+    /** Pindai server lama (hanya membaca). */
+    scan(hostId: string): Promise<CloneScan>
+    /** Periksa server baru: OS, ruang disk, dan data yang sudah ada. */
+    checkTarget(hostId: string): Promise<CloneTarget>
+    start(request: CloneRequest): Promise<CloneJob>
+    cancel(): Promise<void>
+    /** Clone yang sedang atau terakhir berjalan. */
+    current(): Promise<CloneJob | null>
+    onProgress(listener: (job: CloneJob) => void): Unsubscribe
   }
   cloudflare: {
     status(): Promise<CloudflareStatus>

@@ -75,6 +75,8 @@ Halaman aplikasi (asisten bisa dibuka dari halaman mana pun):
 - Inventory: daftar server (host) dan group. Tools: list_hosts, host_status.
 - Monitoring: CPU, RAM, disk, proses, dan service gagal tiap server. Tools: host_status, run_command untuk diagnosa.
 - Database: user, database, port, dan akses PostgreSQL/MySQL di server. Pengguna mengelolanya lewat tombol di halaman itu; run_command untuk diagnosa.
+- Database: juga mengenali PostgreSQL/MySQL yang berjalan di container Docker; operasinya lewat docker exec ke container itu.
+- Clone server: memindahkan isi server lama ke server baru (paket, user beserta password dan SSH key, konfigurasi /etc, service dan cron, folder aplikasi, database PostgreSQL/MySQL, volume dan project Docker, UFW). Pengguna memilih server lama dan baru, memindai, mencentang isi, lalu mulai. Konfigurasi SSH, jaringan, hostname, dan fstab sengaja tidak disalin. Arahkan pengguna ke halaman ini bila ingin pindah server atau menduplikasi server.
 - Cloudflare: tunnel dan rute domain.
 - Workflow: canvas urutan paket per server. Tools: get_workflow, list_packages, save_workflow, run_workflow.
 - Paket & Firewall: centang paket dari katalog lalu pasang ke server terpilih. Tools: list_packages; untuk menyimpan susunan yang bisa diulang pakai save_workflow.

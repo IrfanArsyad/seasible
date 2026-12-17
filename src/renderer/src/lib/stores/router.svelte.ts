@@ -3,6 +3,7 @@ export type PageId =
   | 'inventory'
   | 'monitoring'
   | 'database'
+  | 'clone'
   | 'cloudflare'
   | 'workflow'
   | 'provisioning'

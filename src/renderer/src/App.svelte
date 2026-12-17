@@ -13,6 +13,7 @@
   import CommandsPage from './pages/CommandsPage.svelte'
   import DashboardPage from './pages/DashboardPage.svelte'
   import DatabasePage from './pages/DatabasePage.svelte'
+  import ClonePage from './pages/ClonePage.svelte'
   import InventoryPage from './pages/InventoryPage.svelte'
   import MonitoringPage from './pages/MonitoringPage.svelte'
   import PlaybooksPage from './pages/PlaybooksPage.svelte'
@@ -32,6 +33,7 @@
     inventory: InventoryPage,
     monitoring: MonitoringPage,
     database: DatabasePage,
+    clone: ClonePage,
     workflow: WorkflowPage,
     provisioning: ProvisioningPage,
     playbooks: PlaybooksPage,

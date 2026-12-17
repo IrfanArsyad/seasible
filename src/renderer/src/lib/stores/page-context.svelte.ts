@@ -2,6 +2,7 @@ import { onMount } from 'svelte'
 import type { HostMetrics } from '@shared/types'
 import { describeWorkflow } from '@shared/workflow-layout'
 import { NAV_SECTIONS } from '../components/layout/nav'
+import { clone } from './clone.svelte'
 import { cloudflare } from './cloudflare.svelte'
 import { commands } from './commands.svelte'
 import { database } from './database.svelte'
@@ -73,6 +74,11 @@ const SUGGESTIONS: Partial<Record<PageId, string[]>> = {
     'Jelaskan user dan database di server ini',
     'Kenapa database tidak bisa diakses dari luar?',
     'Langkah aman membuat user aplikasi baru'
+  ],
+  clone: [
+    'Apa saja yang ikut dan tidak ikut saat clone?',
+    'Kenapa langkah clone ini gagal? Bantu perbaiki',
+    'Checklist setelah pindah ke server baru'
   ],
   cloudflare: [
     'Cara online-kan aplikasi di port 3000 lewat tunnel',
@@ -180,6 +186,30 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
     `Group: ${inventory.groups.map((g) => g.name).join(', ') || 'belum ada'}`
   ],
   monitoring: () => serverLines(),
+  clone: () => {
+    const lines: string[] = []
+    const host = (id: string): string => inventory.hosts.find((h) => h.id === id)?.name ?? '-'
+    lines.push(`Server lama: ${host(clone.sourceId)}, server baru: ${host(clone.targetId)}`)
+    if (clone.scan)
+      lines.push(
+        `Hasil pindai ${clone.scan.host} (${clone.scan.os.pretty}): ${clone.scan.items.map((i) => `${clone.selected.includes(i.id) ? '[x]' : '[ ]'} ${i.label}: ${i.detail}`).join('; ')}`
+      )
+    if (clone.target)
+      lines.push(
+        `Server baru: ${clone.target.os.pretty}, ruang kosong ${clone.target.freeKb} KB, data yang sudah ada: ${clone.target.existingData.join(', ') || 'tidak ada'}`
+      )
+    for (const c of clone.checks) lines.push(`Peringatan: ${c.text}`)
+    if (clone.scanError) lines.push(`Gagal memindai: ${clone.scanError}`)
+    const job = clone.job
+    if (job) {
+      lines.push(`Clone ${job.source} -> ${job.target}: ${job.status}`)
+      for (const s of job.steps)
+        lines.push(
+          `- ${s.label}: ${s.status}${s.detail ? ` (${s.detail})` : ''}${s.status === 'failed' || s.status === 'warning' ? `\n  log: ${(s.log ?? '').slice(-600)}` : ''}`
+        )
+    }
+    return lines
+  },
   database: () => {
     const host = database.host
     if (!host) return ['Belum ada data database yang dibaca.']
@@ -187,8 +217,17 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
     const lines = [
       `Server terpilih: ${host.host}${host.reachable ? '' : ` (tidak terjangkau: ${host.error ?? ''})`}, engine ${database.engine}`
     ]
+    if (database.instances.length > 1)
+      lines.push(
+        `Instance ${database.engine}: ${database.instances.map((i) => (i.state.container ? `container ${i.label} (${i.state.container.image})` : 'terpasang di server')).join(', ')}`
+      )
+    if (state?.container)
+      lines.push(
+        `Instance terpilih berjalan di container Docker ${state.container.name} (${state.container.image}); operasi halaman ini memakai docker exec.`
+      )
     if (state) {
-      if (!state.installed) lines.push(`${database.engine} belum terpasang di server ini.`)
+      if (!state.installed)
+        lines.push(`${database.engine} belum terpasang di server ini, juga tidak ada di container.`)
       else {
         lines.push(
           `User: ${state.users.map((u) => u.name + (u.host ? `@${u.host}` : '')).join(', ') || 'tidak ada'}`,

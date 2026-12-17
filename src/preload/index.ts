@@ -38,10 +38,19 @@ const {
   terminal,
   ai,
   app,
-  cloudflare
+  cloudflare,
+  clone
 } = IpcChannels
 
 const api: SeasibleApi = {
+  clone: {
+    scan: (hostId) => invoke(clone.scan, hostId),
+    checkTarget: (hostId) => invoke(clone.checkTarget, hostId),
+    start: (request) => invoke(clone.start, request),
+    cancel: () => invoke(clone.cancel),
+    current: () => invoke(clone.current),
+    onProgress: (listener) => subscribe(clone.progress, listener)
+  },
   cloudflare: {
     status: () => invoke(cloudflare.status),
     connect: (token) => invoke(cloudflare.connect, token),

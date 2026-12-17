@@ -1,0 +1,393 @@
+import { ETC_EXCLUDES, type ScanDetails } from './scan'
+import { sq } from './remote'
+
+/**
+ * Perintah shell untuk tiap langkah clone. Semua dijalankan sebagai root lewat `rootShell`.
+ * Perintah sumber hanya membaca; perintah tujuan menulis ke server baru.
+ */
+
+const GZIP = '(command -v pigz >/dev/null 2>&1 && pigz -1 || gzip -1)'
+const GUNZIP = '(command -v pigz >/dev/null 2>&1 && pigz -dc || gzip -dc)'
+
+/** File yang tidak pernah ikut di folder home: cache dan kunci akses (digabung terpisah). */
+export const HOME_EXCLUDES = [
+  '*/.ssh/authorized_keys',
+  '*/.cache',
+  '*/.local/share/Trash',
+  '*/.npm/_cacache',
+  '*/.vscode-server',
+  '*/.cursor-server',
+  '*/snap/*/common/.cache'
+]
+
+/**
+ * Tar dari server sumber, dikompresi. Kode keluar tar dicetak di stderr (`@@tar N`): 1 berarti
+ * ada file yang berubah saat dibaca, yang wajar di server yang sedang berjalan.
+ */
+export function tarSource(paths: string[], excludes: string[] = [], base = '/'): string {
+  const rel = paths.map((p) => sq(p.replace(/^\/+/, '') || '.'))
+  const ex = excludes.map((e) => `--exclude=${sq(e)}`).join(' ')
+  return [
+    `cd ${sq(base)} || exit 1`,
+    `( tar -cpf - --ignore-failed-read --warning=no-file-changed --warning=no-file-removed --warning=no-file-ignored --acls --xattrs ${ex} ${rel.join(' ')}; echo "@@tar $?" >&2 ) | ${GZIP}`
+  ].join('\n')
+}
+
+/**
+ * Ekstrak di server tujuan. Pemilik file dipetakan lewat nama user (user dibuat lebih dulu
+ * dengan UID yang sama bila bisa). `skipExisting` tidak menimpa file yang sudah ada.
+ */
+export function tarTarget(base = '/', skipExisting = false): string {
+  return [
+    `mkdir -p ${sq(base)} && cd ${sq(base)} || exit 1`,
+    `${GUNZIP} | tar -xpf - --acls --xattrs --keep-directory-symlink ${skipExisting ? '--skip-old-files' : '--no-overwrite-dir'}`,
+    'echo "@@untar $?" >&2'
+  ].join('\n')
+}
+
+export const REPO_PATHS = [
+  '/etc/apt/sources.list.d',
+  '/etc/apt/keyrings',
+  '/etc/apt/trusted.gpg.d',
+  '/etc/apt/preferences.d',
+  '/etc/apt/auth.conf.d',
+  '/usr/share/keyrings'
+]
+
+export const SERVICE_PATHS = [
+  '/etc/systemd/system',
+  '/var/spool/cron/crontabs',
+  '/etc/cron.d',
+  '/etc/cron.daily',
+  '/etc/cron.hourly',
+  '/etc/cron.weekly',
+  '/etc/cron.monthly'
+]
+
+export const SERVICE_EXCLUDES = [
+  'etc/systemd/system/*.wants/ssh*',
+  'etc/systemd/system/sshd.service',
+  'etc/systemd/system/*.wants/cloud-*',
+  'etc/systemd/system/cloud-*',
+  'etc/systemd/system/*.wants/snap-*',
+  'etc/systemd/system/snap-*',
+  'etc/systemd/system/snap.*',
+  'etc/systemd/system/*.wants/snap.*',
+  'etc/systemd/system/dbus-org.*',
+  'etc/systemd/system/getty*',
+  'etc/systemd/system/*.wants/getty*',
+  'etc/systemd/system/*.wants/systemd-networkd*',
+  'etc/systemd/system/*.wants/networkd-*',
+  'etc/systemd/system/*.wants/systemd-resolved*',
+  'etc/systemd/system/*.wants/open-vm-tools*',
+  'etc/systemd/system/*.wants/qemu-guest*',
+  'etc/systemd/system/*.wants/hv-*'
+]
+
+export function configPaths(details: ScanDetails): string[] {
+  return [
+    ...details.etcDirs.map((d) => `/etc/${d}`),
+    ...details.conffiles.filter((f) => !SERVICE_PATHS.some((p) => f === p || f.startsWith(p + '/')))
+  ]
+}
+
+export const CONFIG_EXCLUDES = [...ETC_EXCLUDES, ...SERVICE_EXCLUDES]
+
+export function systemScript(timezone: string, swapBytes: number): string {
+  const tz = /^[A-Za-z0-9_+\-/]+$/.test(timezone) ? timezone : ''
+  const mb = Math.min(Math.round(swapBytes / 1024 ** 2), 64 * 1024)
+  return [
+    tz
+      ? `timedatectl set-timezone ${sq(tz)} 2>/dev/null || ln -sf ${sq(`/usr/share/zoneinfo/${tz}`)} /etc/localtime; echo "zona waktu: ${tz}"`
+      : '',
+    mb > 0
+      ? [
+          `if [ -z "$(swapon --noheadings 2>/dev/null)" ]; then`,
+          `  fallocate -l ${mb}M /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=${mb} status=none`,
+          '  chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile',
+          "  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab",
+          `  echo "swapfile ${mb} MB dibuat"`,
+          'else echo "swap sudah ada, dilewati"; fi'
+        ].join('\n')
+      : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** Pasang paket; paket yang tidak tersedia di server baru dilewati dan dilaporkan (`@@skip`). */
+export function packagesScript(packages: string[]): string {
+  const safe = packages.filter((p) => /^[a-z0-9][a-z0-9+.\-:]*$/.test(p))
+  return [
+    'apt-get update -q 2>&1 | tail -n 20',
+    `L=${sq(' ' + safe.join(' ') + ' ')}`,
+    'OPTS="-y -q -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef --no-install-recommends"',
+    'for i in 1 2 3 4 5 6; do',
+    '  out=$(apt-get install $OPTS $L 2>&1); code=$?',
+    '  [ $code = 0 ] && break',
+    `  bad=$(printf '%s\\n' "$out" | sed -n "s/^E: Unable to locate package \\(.*\\)$/\\1/p; s/^E: Package '\\(.*\\)' has no installation candidate$/\\1/p; s/^E: Couldn't find any package by .* '\\(.*\\)'$/\\1/p; s/^E: Version '.*' for '\\(.*\\)' was not found$/\\1/p")`,
+    '  [ -z "$bad" ] && break',
+    '  for b in $bad; do L=$(printf "%s" "$L" | sed "s/ $b / /"); echo "@@skip $b"; done',
+    'done',
+    `printf '%s\\n' "$out" | tail -n 25`,
+    'echo "@@code $code"'
+  ].join('\n')
+}
+
+export function snapsScript(snaps: string[]): string {
+  const safe = snaps.filter((s) => /^[a-z0-9][a-z0-9-]*$/.test(s))
+  return [
+    'command -v snap >/dev/null 2>&1 || apt-get install -y -q snapd >/dev/null 2>&1',
+    `for s in ${safe.join(' ')}; do`,
+    '  snap list "$s" >/dev/null 2>&1 && { echo "$s sudah ada"; continue; }',
+    '  snap install "$s" >/dev/null 2>&1 || snap install --classic "$s" >/dev/null 2>&1 && echo "$s terpasang" || echo "@@skip $s"',
+    'done'
+  ].join('\n')
+}
+
+/**
+ * Sumber: data user dalam baris bertab. U = user, K = SSH key, S = file sudoers (base64).
+ * Hash password ikut supaya login dengan password tetap sama; tidak pernah dicetak ke log.
+ */
+export const USERS_SOURCE = String.raw`
+awk -F: '$3>=1000 && $3<60000 {print $1"\t"$3"\t"$4"\t"$6"\t"$7}' /etc/passwd | while IFS='	' read -r name uid gid home shell; do
+  gname=$(getent group "$gid" | cut -d: -f1)
+  hash=$(getent shadow "$name" | cut -d: -f2)
+  groups=$(id -nG "$name" 2>/dev/null | tr ' ' ',')
+  printf 'U\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$uid" "$gname" "$gid" "$home" "$shell" "$hash" "$groups"
+done
+for h in /root $(awk -F: '$3>=1000 && $3<60000 {print $6}' /etc/passwd); do
+  [ -f "$h/.ssh/authorized_keys" ] || continue
+  grep -v '^\s*#' "$h/.ssh/authorized_keys" | grep -v '^\s*$' | while IFS= read -r key; do printf 'K\t%s\t%s\n' "$h" "$key"; done
+done
+for f in /etc/sudoers.d/*; do
+  [ -f "$f" ] || continue
+  case "$(basename "$f")" in README|*~|*.*) continue ;; esac
+  printf 'S\t%s\t%s\n' "$(basename "$f")" "$(base64 -w0 "$f")"
+done
+`
+
+/** Tujuan: buat group dan user (UID sama bila bebas), gabungkan SSH key, pasang sudoers yang valid. */
+export function usersTarget(loginUser: string): string {
+  return String.raw`
+LOGIN=${sq(loginUser)}
+while IFS='	' read -r kind a b c d e f g h; do
+  case "$kind" in
+  U)
+    name=$a; uid=$b; gname=$c; gid=$d; home=$e; shell=$f; hash=$g; groups=$h
+    [ -n "$gname" ] || gname=$name
+    if ! getent group "$gname" >/dev/null; then
+      if getent group "$gid" >/dev/null; then groupadd "$gname"; else groupadd -g "$gid" "$gname"; fi
+    fi
+    [ -x "$shell" ] || shell=/bin/bash
+    if id "$name" >/dev/null 2>&1; then
+      echo "user $name sudah ada"
+    else
+      if getent passwd "$uid" >/dev/null; then useradd -M -d "$home" -s "$shell" -g "$gname" "$name"
+      else useradd -M -u "$uid" -d "$home" -s "$shell" -g "$gname" "$name"; fi && echo "user $name dibuat"
+    fi
+    if [ "$name" != "$LOGIN" ] && [ -n "$hash" ]; then usermod -p "$hash" "$name"; fi
+    for gr in $(echo "$groups" | tr ',' ' '); do
+      [ "$gr" = "$gname" ] && continue
+      getent group "$gr" >/dev/null && usermod -aG "$gr" "$name"
+    done
+    if [ ! -d "$home" ]; then mkdir -p "$home"; cp -rT /etc/skel "$home" 2>/dev/null; chown -R "$name:$gname" "$home"; chmod 750 "$home"; fi
+    ;;
+  K)
+    home=$a; key=$b
+    [ -d "$home" ] || continue
+    owner=$(stat -c %U "$home"); grp=$(stat -c %G "$home")
+    mkdir -p "$home/.ssh"; touch "$home/.ssh/authorized_keys"
+    grep -qxF "$key" "$home/.ssh/authorized_keys" || { printf '%s\n' "$key" >> "$home/.ssh/authorized_keys"; echo "SSH key ditambahkan di $home"; }
+    chown -R "$owner:$grp" "$home/.ssh"; chmod 700 "$home/.ssh"; chmod 600 "$home/.ssh/authorized_keys"
+    ;;
+  S)
+    file=$a; tmp=$(mktemp)
+    printf '%s' "$b" | base64 -d > "$tmp" 2>/dev/null
+    if visudo -cf "$tmp" >/dev/null 2>&1; then install -m 440 -o root -g root "$tmp" "/etc/sudoers.d/$file"; echo "sudoers $file dipasang"
+    else echo "@@skip sudoers $file (tidak valid)"; fi
+    rm -f "$tmp"
+    ;;
+  esac
+done
+echo "@@code 0"
+`
+}
+
+/** Port PostgreSQL cluster yang sedang online. */
+const PG_PORT = `PORT=$(pg_lsclusters -h 2>/dev/null | awk '$4=="online"{print $3; exit}'); PORT=\${PORT:-5432}`
+
+export const PG_SOURCE = `${PG_PORT}\nrunuser -u postgres -- pg_dumpall --clean --if-exists -p "$PORT" | ${GZIP}`
+
+export const PG_PREPARE = [
+  'if ! command -v psql >/dev/null 2>&1; then apt-get install -y -q postgresql 2>&1 | tail -n 5; fi',
+  'systemctl restart postgresql 2>&1 || true',
+  'sleep 2',
+  'pg_lsclusters 2>/dev/null'
+].join('\n')
+
+export const PG_TARGET = [
+  PG_PORT,
+  `${GUNZIP} | runuser -u postgres -- psql -X -q -p "$PORT" -d postgres 2>&1 >/dev/null | grep -E '^(psql:.*)?(ERROR|FATAL)' | grep -vE 'already exists|current user cannot be dropped|cannot drop the currently open database' | head -n 40`,
+  'echo "@@code 0"'
+].join('\n')
+
+const MYSQL_SKIP_USERS =
+  "user not in ('root','mysql.sys','mysql.session','mysql.infoschema','mariadb.sys','debian-sys-maint','') and user not like 'mysql.%'"
+const MYSQL_SYSTEM_DBS = "('mysql','information_schema','performance_schema','sys')"
+
+export const MYSQL_SOURCE = [
+  'M=$(command -v mariadb || command -v mysql); D=$(command -v mariadb-dump || command -v mysqldump)',
+  '{',
+  `  { echo 'SET SESSION print_identified_with_as_hex=1;'; $M -N -B -e "select concat('SHOW CREATE USER ', quote(user), '@', quote(host), ';') from mysql.user where ${MYSQL_SKIP_USERS}"; } | $M -N -B --force 2>/dev/null | sed 's/^CREATE USER /CREATE USER IF NOT EXISTS /; s/$/;/'`,
+  `  $M -N -B -e "select concat('SHOW GRANTS FOR ', quote(user), '@', quote(host), ';') from mysql.user where ${MYSQL_SKIP_USERS}" | $M -N -B --force 2>/dev/null | sed 's/$/;/'`,
+  `  DBS=$($M -N -B -e "select schema_name from information_schema.schemata where schema_name not in ${MYSQL_SYSTEM_DBS}")`,
+  '  [ -n "$DBS" ] && $D --single-transaction --quick --routines --triggers --events --databases $DBS',
+  '  echo "FLUSH PRIVILEGES;"',
+  `} | ${GZIP}`
+].join('\n')
+
+export const MYSQL_PREPARE = [
+  'if ! command -v mysql >/dev/null 2>&1 && ! command -v mariadb >/dev/null 2>&1; then apt-get install -y -q mariadb-server 2>&1 | tail -n 5; fi',
+  '(systemctl restart mariadb || systemctl restart mysql) 2>&1 || true',
+  'sleep 2'
+].join('\n')
+
+export const MYSQL_TARGET = [
+  'M=$(command -v mariadb || command -v mysql)',
+  `${GUNZIP} | $M --force 2>&1 | grep -v 'already exists' | head -n 40`,
+  'echo "@@code 0"'
+].join('\n')
+
+export const DOCKER_INSTALL = [
+  'if ! command -v docker >/dev/null 2>&1; then',
+  '  apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null 2>&1 ||',
+  '  apt-get install -y -q docker.io docker-compose-v2 >/dev/null 2>&1 ||',
+  '  apt-get install -y -q docker.io docker-compose >/dev/null 2>&1 ||',
+  '  (curl -fsSL https://get.docker.com | sh) 2>&1 | tail -n 5',
+  'fi',
+  'systemctl enable --now docker 2>&1 | tail -n 2',
+  'docker --version'
+].join('\n')
+
+/** Label tiap volume di server sumber (supaya docker compose mengenali volumenya). */
+export function volumeLabelsSource(volumes: string[]): string {
+  return volumes
+    .map(
+      (v) =>
+        `printf '%s\\t%s\\n' ${sq(v)} "$(docker volume inspect -f '{{range $k, $v := .Labels}}{{$k}}={{$v}};{{end}}' ${sq(v)} 2>/dev/null)"`
+    )
+    .join('\n')
+}
+
+export function volumesCreateTarget(volumes: { name: string; labels: string[] }[]): string {
+  return volumes
+    .map((v) => {
+      const labels = v.labels
+        .filter((l) => /^[\w.-]+=[^'\n]*$/.test(l))
+        .map((l) => `--label ${sq(l)}`)
+        .join(' ')
+      return `docker volume inspect ${sq(v.name)} >/dev/null 2>&1 || docker volume create ${labels} ${sq(v.name)} >/dev/null`
+    })
+    .join('\n')
+}
+
+/** Tar volume di sumber; bila diminta, container dihentikan dulu dan selalu dinyalakan lagi. */
+export function volumesSource(volumes: string[], stop: boolean): string {
+  const paths = volumes.map((v) => `${v}/_data`)
+  return [
+    'ROOT=$(docker info -f "{{.DockerRootDir}}" 2>/dev/null); ROOT=${ROOT:-/var/lib/docker}',
+    stop
+      ? [
+          'IDS=$(docker ps -q)',
+          `trap '[ -n "$IDS" ] && docker start $IDS >/dev/null 2>&1' EXIT HUP INT TERM`,
+          '[ -n "$IDS" ] && docker stop -t 30 $IDS >/dev/null 2>&1'
+        ].join('\n')
+      : '',
+    tarSource(paths, [], '$ROOT/volumes').replace(`cd '$ROOT/volumes'`, 'cd "$ROOT/volumes"')
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function volumesTarget(): string {
+  return [
+    'ROOT=$(docker info -f "{{.DockerRootDir}}" 2>/dev/null); ROOT=${ROOT:-/var/lib/docker}',
+    tarTarget('$ROOT/volumes').replace(/'\$ROOT\/volumes'/g, '"$ROOT/volumes"')
+  ].join('\n')
+}
+
+export function composeUpScript(projects: { name: string; dir: string }[]): string {
+  return projects
+    .map((p) =>
+      [
+        `if [ -d ${sq(p.dir)} ]; then`,
+        `  cd ${sq(p.dir)} && { docker compose -p ${sq(p.name)} up -d 2>&1 || docker-compose -p ${sq(p.name)} up -d 2>&1; } | tail -n 8`,
+        `  echo "@@project ${p.name} $?"`,
+        `else echo "@@missing ${p.name} ${p.dir}"; fi`
+      ].join('\n')
+    )
+    .join('\n')
+}
+
+/** Aktifkan dan nyalakan ulang service yang aktif di server lama. */
+export function servicesScript(units: string[]): string {
+  const safe = units.filter((u) => /^[A-Za-z0-9@_.:-]+\.(service|timer|socket)$/.test(u))
+  return [
+    "[ -d /run/systemd/system ] || { echo '@@fail systemd tidak berjalan di server ini, service tidak bisa dinyalakan'; exit 0; }",
+    'systemctl daemon-reload',
+    `for u in ${safe.join(' ')}; do`,
+    '  systemctl cat "$u" >/dev/null 2>&1 || { echo "@@skip $u (tidak ada di server baru)"; continue; }',
+    '  systemctl enable "$u" >/dev/null 2>&1',
+    '  case "$u" in *.service) systemctl restart "$u" >/dev/null 2>&1 ;; *) systemctl start "$u" >/dev/null 2>&1 ;; esac',
+    '  if systemctl is-active --quiet "$u"; then echo "$u aktif"; else echo "@@fail $u"; journalctl -u "$u" -n 3 --no-pager 2>/dev/null | tail -n 3; fi',
+    'done'
+  ].join('\n')
+}
+
+export function pm2Script(homes: string[]): string {
+  return homes
+    .map((home) =>
+      [
+        `if [ -s ${sq(home + '/.pm2/dump.pm2')} ]; then`,
+        `  u=$(stat -c %U ${sq(home)})`,
+        `  INIT='export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; export PATH="$PATH:/usr/local/bin"'`,
+        '  P=$(runuser -l "$u" -c "$INIT; command -v pm2" 2>/dev/null)',
+        '  if [ -n "$P" ]; then',
+        '    runuser -l "$u" -c "$INIT; pm2 resurrect && pm2 save" 2>&1 | tail -n 4',
+        `    env PATH="$(dirname "$P"):$PATH" "$P" startup systemd -u "$u" --hp ${sq(home)} 2>&1 | tail -n 2`,
+        '    echo "@@pm2 $u ok"',
+        '  else echo "@@fail PM2 belum terpasang untuk $u"; fi',
+        'fi'
+      ].join('\n')
+    )
+    .join('\n')
+}
+
+/** Aturan UFW yang aman dijalankan ulang (tanpa karakter shell). */
+export function ufwRules(rules: string[]): string[] {
+  return rules
+    .map((r) => r.replace(/\s+comment\s+'[^']*'\s*$/, '').trim())
+    .filter((r) => /^ufw (allow|deny|limit|reject)( [A-Za-z0-9./:,_-]+)+$/.test(r))
+}
+
+export function firewallScript(rules: string[], active: boolean, sshPort: number): string {
+  return [
+    'command -v ufw >/dev/null 2>&1 || apt-get install -y -q ufw >/dev/null 2>&1',
+    `ufw allow ${sshPort}/tcp >/dev/null && echo "port SSH ${sshPort} dibuka"`,
+    ...ufwRules(rules).map(
+      (r) => `${r} >/dev/null 2>&1 && echo ${sq(r)} || echo ${sq('@@skip ' + r)}`
+    ),
+    active
+      ? 'ufw --force enable && echo "UFW aktif"'
+      : 'echo "UFW di server lama tidak aktif, dibiarkan"',
+    'ufw status | head -n 30'
+  ].join('\n')
+}
+
+export const VERIFY_SCRIPT = [
+  'echo @@failed',
+  "systemctl --failed --no-legend --plain --no-pager 2>/dev/null | awk '{print $1}'",
+  'echo @@ports',
+  "ss -ltnH 2>/dev/null | awk '{print $4}' | sed -E 's/.*:([0-9]+)$/\\1/' | sort -un"
+].join('\n')
