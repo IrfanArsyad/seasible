@@ -1,5 +1,6 @@
 import type { DbInspectResult, DbOperationRequest, RunSummary } from '@shared/types'
 import { parseInspectLog } from '../database/parse'
+import { buildContainerOperationPlaybook } from '../database/docker'
 import { buildInspectPlaybook, buildOperationPlaybook } from '../database/playbook'
 import { cleanRequest, limit as cleanLimit } from '../database/validation'
 import type { RunService } from './run.service'
@@ -35,8 +36,10 @@ export class DatabaseService {
 
   apply(input: DbOperationRequest): Promise<RunSummary> {
     const request = cleanRequest(input)
-    const { content, files } = buildOperationPlaybook(request.engine, request.operation)
-    const name = `database-${KIND_SLUG[request.operation.kind]}.yml`
+    const { content, files } = request.container
+      ? buildContainerOperationPlaybook(request.engine, request.container, request.operation)
+      : buildOperationPlaybook(request.engine, request.operation)
+    const name = `database-${request.container ? 'docker-' : ''}${KIND_SLUG[request.operation.kind]}.yml`
     return this.runs.startWithPlaybook(
       { name, content },
       { playbook: name, limit: request.limit, checkMode: false, verbosity: 0, extraVars: '' },

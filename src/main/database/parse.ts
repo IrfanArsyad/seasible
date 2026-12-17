@@ -7,6 +7,13 @@ import type {
   DbHostState,
   DbUser
 } from '@shared/types'
+import {
+  containerConnection,
+  containerError,
+  containerOf,
+  emptyContainerState,
+  type RawDockerInstance
+} from './docker'
 import { INSPECT_MARKER } from './playbook'
 
 // eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
@@ -25,6 +32,9 @@ interface RawEngine {
   stderr?: unknown
   msg?: unknown
 }
+
+const CLIENT_ONLY =
+  /could not connect to server|connection to server on socket|No such file or directory|unknown user:? postgres|user postgres does not exist|Can't connect to local (MySQL|server)|Can't connect to server on 'localhost'|ERROR 2002/i
 
 const emptyEngine = (): DbEngineState => ({ installed: false, users: [], databases: [] })
 
@@ -173,7 +183,10 @@ function parseEngine(
     'Gagal membaca database.'
 
   if (raw.rc !== 0) {
-    state.error = errorText()
+    const text = errorText()
+    // Hanya klien (psql/mysql) yang terpasang, servernya tidak ada (misalnya database di Docker).
+    if (CLIENT_ONLY.test(text)) return emptyEngine()
+    state.error = text
     return state
   }
 
@@ -190,6 +203,83 @@ function parseEngine(
     state.error = 'Output database tidak bisa dibaca.'
   }
   return state
+}
+
+const ENGINES: DbEngine[] = ['postgresql', 'mysql']
+
+const noDocker = (): Record<DbEngine, DbEngineState[]> => ({ postgresql: [], mysql: [] })
+
+function toInstance(value: unknown): RawDockerInstance | null {
+  const r = asRecord(value)
+  if (typeof r.name !== 'string' || !r.name) return null
+  if (r.engine !== 'postgresql' && r.engine !== 'mysql') return null
+  const ports = (Array.isArray(r.ports) ? r.ports : []).map(asRecord).map((p) => ({
+    container: Number(p.container) || 0,
+    ip: typeof p.ip === 'string' ? p.ip : '',
+    host: Number(p.host) || 0
+  }))
+  return {
+    id: String(r.id ?? ''),
+    name: r.name,
+    image: String(r.image ?? ''),
+    network: String(r.network ?? ''),
+    engine: r.engine,
+    ports,
+    rc: Number(r.rc),
+    stdout: String(r.stdout ?? ''),
+    stderr: String(r.stderr ?? '')
+  }
+}
+
+function dockerList(raw: unknown): unknown[] {
+  try {
+    return asArray(typeof raw === 'string' ? JSON.parse(raw.trim() || '[]') : raw)
+  } catch {
+    return []
+  }
+}
+
+/** Database di container Docker, dikelompokkan per mesin. */
+export function parseDocker(raw: unknown, ss = ''): Record<DbEngine, DbEngineState[]> {
+  const result = noDocker()
+  for (const item of dockerList(raw)) {
+    const instance = toInstance(item)
+    if (!instance) continue
+    const engine = instance.engine
+    const state = emptyContainerState(instance)
+    if (instance.rc !== 0) {
+      state.error = shorten(containerError(engine, instance.stderr))
+      state.connection = containerConnection(engine, instance, 0, [])
+    } else {
+      try {
+        const data = asRecord(JSON.parse(instance.stdout))
+        state.users = asArray(data.users)
+          .map(toUser)
+          .filter((u): u is DbUser => u !== null)
+        state.databases = asArray(data.databases)
+          .map(toDatabase)
+          .filter((d): d is DbDatabase => d !== null)
+        const inner = Number(data.port)
+        const hostListen = listenAddresses(ss, engine)
+          .filter((l) => l.port === inner)
+          .map((l) => l.address)
+        state.connection = containerConnection(engine, instance, inner, hostListen)
+        if (typeof data.version === 'string' && data.version)
+          state.connection.version = data.version.split(' ')[0]
+        const rules = asArray(data.rules)
+          .filter((r): r is string => typeof r === 'string' && Boolean(r))
+          .map(compactRule)
+        if (rules.length) state.connection.rules = rules
+      } catch {
+        state.error = 'Output database di container tidak bisa dibaca.'
+      }
+    }
+    state.container = containerOf(instance)
+    result[engine].push(state)
+  }
+  for (const engine of ENGINES)
+    result[engine].sort((a, b) => a.container!.name.localeCompare(b.container!.name))
+  return result
 }
 
 function decode(base64: string): Record<string, unknown> | null {
@@ -224,7 +314,8 @@ export function parseInspectLog(log: string): DbHostState[] {
       host: match[1],
       reachable: true,
       postgresql: parseEngine('postgresql', data.postgresql as RawEngine, ss, ufw),
-      mysql: parseEngine('mysql', data.mysql as RawEngine, ss, ufw)
+      mysql: parseEngine('mysql', data.mysql as RawEngine, ss, ufw),
+      docker: parseDocker(data.docker, ss)
     })
   }
 
@@ -236,7 +327,8 @@ export function parseInspectLog(log: string): DbHostState[] {
       reachable: kind !== 'UNREACHABLE',
       error: fatalMessage(json, kind),
       postgresql: emptyEngine(),
-      mysql: emptyEngine()
+      mysql: emptyEngine(),
+      docker: noDocker()
     })
   }
 

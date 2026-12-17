@@ -239,6 +239,37 @@ pre {
   @apply select-text;
 }
 
+/*
+ * Tailwind v4 tidak lagi memberi pointer pada tombol. Semua elemen yang bisa diklik
+ * mendapatkannya di sini, supaya komponen baru tidak perlu menambahkan cursor-pointer sendiri.
+ */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'],
+  select,
+  summary,
+  label[for],
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='file'],
+  input[type='range'] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+
 code {
   @apply rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[0.85em] text-zinc-200;
 }

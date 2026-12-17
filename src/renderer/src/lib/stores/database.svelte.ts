@@ -27,6 +27,12 @@ export function describeOperation(operation: DbOperation): string {
   }
 }
 
+export interface DbInstance {
+  key: string
+  label: string
+  state: DbEngineState
+}
+
 export interface DbTask {
   title: string
   run: RunSummary
@@ -54,8 +60,32 @@ class DatabaseStore {
   /** Operasi terakhir yang dijalankan, ditampilkan di panel progres. */
   task = $state.raw<DbTask | null>(null)
 
+  /** Instance yang dipilih: '' = terpasang langsung di server, selain itu nama container. */
+  instance = $state('')
+
   host = $derived(this.hosts.find((h) => h.host === this.selectedHost) ?? this.hosts[0] ?? null)
-  state = $derived<DbEngineState | null>(this.host ? this.host[this.engine] : null)
+  /** Semua instance mesin terpilih di host ini: di server (bila terpasang) lalu tiap container. */
+  instances = $derived.by<DbInstance[]>(() => {
+    const host = this.host
+    if (!host) return []
+    const native = host[this.engine]
+    return [
+      ...(native.installed ? [{ key: '', label: 'Di server', state: native }] : []),
+      ...(host.docker?.[this.engine] ?? []).map((state) => ({
+        key: state.container!.name,
+        label: state.container!.name,
+        state
+      }))
+    ]
+  })
+  state = $derived<DbEngineState | null>(
+    this.host
+      ? ((this.instances.find((i) => i.key === this.instance) ?? this.instances[0])?.state ??
+          this.host[this.engine])
+      : null
+  )
+  /** Container tujuan operasi, bila instance terpilih berjalan di Docker. */
+  container = $derived(this.state?.container?.name ?? '')
   taskRunning = $derived(
     this.task ? runs.items.find((r) => r.id === this.task?.run.id)?.status === 'running' : false
   )
@@ -96,13 +126,19 @@ class DatabaseStore {
    * target, misalnya pengaturan port yang hanya untuk host yang sedang dilihat.
    */
   async apply(operation: DbOperation, limit = this.limit): Promise<RunSummary> {
+    const container = this.container
     const run = await api.database.apply({
       engine: this.engine,
-      limit,
-      operation: $state.snapshot(operation) as DbOperation
+      // Container hanya ada di satu host, jadi operasinya selalu ke host itu saja.
+      limit: container ? (this.host?.host ?? limit) : limit,
+      operation: $state.snapshot(operation) as DbOperation,
+      ...(container ? { container } : {})
     })
     runs.track(run)
-    this.task = { title: describeOperation(operation), run }
+    this.task = {
+      title: `${describeOperation(operation)}${container ? ` (container ${container})` : ''}`,
+      run
+    }
     const finished = await runs.waitFor(run.id)
     if (finished.status === 'success') await this.inspect().catch(() => undefined)
     return finished

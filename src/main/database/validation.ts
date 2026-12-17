@@ -16,6 +16,8 @@ import {
   PROTECTED_DB_USERS
 } from '@shared/validation'
 
+import { containerName } from './docker'
+
 // eslint-disable-next-line no-control-regex -- sengaja menolak karakter kontrol
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
 
@@ -181,9 +183,20 @@ export function cleanOperation(dbEngine: DbEngine, op: DbOperation): DbOperation
 
 export function cleanRequest(request: DbOperationRequest): DbOperationRequest {
   const dbEngine = engine(request?.engine)
+  const target = limit(request.limit)
+  const container = String(request.container ?? '').trim()
+  if (container) {
+    if (!target || /[,:&!*]/.test(target))
+      throw new Error('Operasi di container hanya untuk satu host. Pilih host-nya dulu.')
+    if (request.operation?.kind === 'configure')
+      throw new Error(
+        'Port dan akses database di container diatur oleh Docker (ports di docker compose atau -p di docker run).'
+      )
+  }
   return {
     engine: dbEngine,
-    limit: limit(request.limit),
-    operation: cleanOperation(dbEngine, request.operation)
+    limit: target,
+    operation: cleanOperation(dbEngine, request.operation),
+    ...(container ? { container: containerName(container) } : {})
   }
 }

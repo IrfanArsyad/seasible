@@ -15,9 +15,11 @@
     open?: boolean
     engine: DbEngine
     onsubmit: (operation: DbOperation) => void
+    /** MySQL: pilihan awal `Boleh konek dari`. Container memakai %, karena aplikasi konek dari container lain. */
+    defaultHost?: 'localhost' | '%'
   }
 
-  let { open = $bindable(false), engine, onsubmit }: Props = $props()
+  let { open = $bindable(false), engine, onsubmit, defaultHost = 'localhost' }: Props = $props()
 
   let name = $state('')
   let password = $state('')
@@ -33,7 +35,7 @@
     if (!open) return
     name = ''
     password = ''
-    hostMode = 'localhost'
+    hostMode = defaultHost
     customHost = ''
     superuser = false
     createDb = false
@@ -98,7 +100,12 @@
           bind:value={hostMode}
           options={[
             { value: 'localhost', label: 'Server ini saja', description: 'localhost' },
-            { value: '%', label: 'Semua host', description: '% (hati-hati)' },
+            {
+              value: '%',
+              label: defaultHost === '%' ? 'Semua host (container)' : 'Semua host',
+              description:
+                defaultHost === '%' ? '% untuk aplikasi di container lain' : '% (hati-hati)'
+            },
             { value: 'custom', label: 'Host/IP tertentu' }
           ]}
         />

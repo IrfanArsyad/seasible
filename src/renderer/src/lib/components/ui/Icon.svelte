@@ -9,6 +9,7 @@
     stop: 'M6 6h12v12H6z',
     terminal: 'M4 17l6-6-6-6M12 19h8',
     settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+    container: 'M2 7h20v13H2zM6 10v7M10 10v7M14 10v7M18 10v7M5 7V4h14v3',
     package: 'M16.5 9.4 7.5 4.2M21 16V8l-9-5-9 5v8l9 5 9-5ZM3.3 7 12 12l8.7-5M12 22V12',
     shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
     plus: 'M12 5v14M5 12h14',

@@ -598,7 +598,8 @@ export interface DbDatabase {
 }
 
 /** Status firewall untuk port database. `none`: UFW tidak terpasang. */
-export type DbFirewall = 'inactive' | 'open' | 'closed' | 'none'
+/** `docker`: port dibuka Docker, yang melewati aturan UFW. */
+export type DbFirewall = 'inactive' | 'open' | 'closed' | 'none' | 'docker'
 
 /** Cara database bisa dihubungi: port, alamat yang didengarkan, dan firewall. */
 export interface DbConnection {
@@ -611,6 +612,18 @@ export interface DbConnection {
   version?: string
   /** PostgreSQL: aturan login dari pg_hba, satu baris per aturan. */
   rules?: string[]
+  /** Hanya container: port di dalam container dan apakah dipublikasikan ke host. */
+  containerPort?: number
+  published?: boolean
+}
+
+/** Container Docker yang menjalankan database. */
+export interface DbContainer {
+  id: string
+  name: string
+  image: string
+  /** Mode jaringan Docker, misalnya `bridge`, `host`, atau nama network compose. */
+  network?: string
 }
 
 export interface DbEngineState {
@@ -620,6 +633,8 @@ export interface DbEngineState {
   connection?: DbConnection
   /** Pesan bila engine terpasang tetapi gagal dibaca. */
   error?: string
+  /** Ada bila instance ini berjalan di container Docker, bukan terpasang langsung di server. */
+  container?: DbContainer
 }
 
 export interface DbHostState {
@@ -628,6 +643,8 @@ export interface DbHostState {
   error?: string
   postgresql: DbEngineState
   mysql: DbEngineState
+  /** Instance database yang berjalan di container Docker, per mesin. */
+  docker: Record<DbEngine, DbEngineState[]>
 }
 
 export interface DbInspectResult {
@@ -672,6 +689,8 @@ export interface DbOperationRequest {
   /** Host, group, atau pola Ansible. Kosong = semua host. */
   limit: string
   operation: DbOperation
+  /** Nama container Docker tujuan. Kosong = database yang terpasang langsung di server. */
+  container?: string
 }
 
 /* ---------- Monitoring ---------- */
@@ -1030,4 +1049,98 @@ export interface UpdateStatus {
   /** Versi portable tidak bisa memasang sendiri: unduh manual dari halaman rilis. */
   manual?: boolean
   releaseUrl: string
+}
+
+/* ---------- Clone server ---------- */
+
+export type CloneGroup = 'system' | 'users' | 'config' | 'apps' | 'database' | 'docker'
+
+/** Satu hal di server lama yang bisa disalin ke server baru. */
+export interface CloneItem {
+  /** Unik per scan, misalnya `packages`, `path:/var/www`, `docker`. */
+  id: string
+  group: CloneGroup
+  label: string
+  detail: string
+  sizeKb?: number
+  /** Dipilih saat pertama kali tampil. */
+  selected: boolean
+  warning?: string
+}
+
+export interface CloneOs {
+  id: string
+  version: string
+  pretty: string
+  arch: string
+}
+
+/** Hasil pemindaian server sumber. Hanya membaca. */
+export interface CloneScan {
+  hostId: string
+  host: string
+  hostname: string
+  os: CloneOs
+  usedKb: number
+  root: boolean
+  items: CloneItem[]
+  /** Hal yang tidak bisa disalin otomatis, beserta alasannya. */
+  manual: string[]
+  /** Domain dari konfigurasi web server, untuk pengingat DNS setelah pindah. */
+  domains: string[]
+  scannedAt: string
+}
+
+/** Kondisi server tujuan sebelum clone. */
+export interface CloneTarget {
+  hostId: string
+  host: string
+  hostname: string
+  os: CloneOs
+  freeKb: number
+  root: boolean
+  /** Paket yang dipasang manual (sudah dipakai atau masih kosong). */
+  manualPackages: number
+  /** Folder aplikasi yang sudah berisi data. */
+  existingData: string[]
+  sshPort: number
+}
+
+export interface CloneRequest {
+  sourceId: string
+  targetId: string
+  items: string[]
+  /** Hentikan container Docker sebentar saat volume disalin supaya datanya konsisten. */
+  stopContainers: boolean
+}
+
+export type CloneStepStatus = 'pending' | 'running' | 'done' | 'warning' | 'failed' | 'skipped'
+
+export interface CloneStep {
+  id: string
+  label: string
+  status: CloneStepStatus
+  detail?: string
+  /** Byte yang sudah dialirkan (terkompresi) untuk langkah salin. */
+  bytes?: number
+  startedAt?: string
+  finishedAt?: string
+  /** Potongan output terakhir, untuk diagnosis. */
+  log?: string
+}
+
+export type CloneJobStatus = 'running' | 'done' | 'failed' | 'cancelled'
+
+export interface CloneJob {
+  id: string
+  sourceId: string
+  targetId: string
+  source: string
+  target: string
+  status: CloneJobStatus
+  steps: CloneStep[]
+  startedAt: string
+  finishedAt?: string
+  /** Langkah lanjutan setelah selesai, misalnya arahkan DNS. */
+  notes: string[]
 }

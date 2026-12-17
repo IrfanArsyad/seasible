@@ -2,6 +2,7 @@ import type { DbEngine, DbOperation } from '@shared/types'
 import type { JobFile } from '../ansible/executor'
 import { renderPlaybook } from '../provisioning/composer'
 import type { AnsibleTask } from '../provisioning/recipe'
+import { DOCKER_SCRIPT, dockerInspectScript } from './docker'
 import { mysqlNetworkTasks, PG_PORT, pgDetectPort, pgNetworkTasks } from './network'
 
 /** Penanda baris debug yang dibaca `parseInspectLog`. */
@@ -92,6 +93,12 @@ export function buildInspectPlaybook(): BuiltPlaybook {
       ...quietCheck
     },
     {
+      name: 'Database | Baca database di container Docker',
+      'ansible.builtin.script': { cmd: DOCKER_SCRIPT, executable: 'python3' },
+      register: 'seasible_db_docker',
+      ...quietCheck
+    },
+    {
       name: 'Database | Baca port yang didengarkan',
       'ansible.builtin.shell': 'ss -ltnpH 2>/dev/null || true',
       register: 'seasible_db_listen',
@@ -112,6 +119,7 @@ export function buildInspectPlaybook(): BuiltPlaybook {
           `'postgresql': { ${engineSummary('seasible_has_pg', 'seasible_pg')} }, ` +
           `'mysql': { ${engineSummary('seasible_has_mysql', 'seasible_mysql')} }, ` +
           `'listen': seasible_db_listen.stdout | default(''), ` +
+          `'docker': seasible_db_docker.stdout | default('[]'), ` +
           `'ufw': seasible_db_ufw.stdout | default('') ` +
           `} | to_json | b64encode }}`
       }
@@ -122,7 +130,7 @@ export function buildInspectPlaybook(): BuiltPlaybook {
     content: renderPlaybook([
       { name: 'Database | Baca isi server', hosts: 'all', become: true, gather_facts: false, tasks }
     ]),
-    files: []
+    files: [dockerInspectScript(PG_INSPECT_SQL, MYSQL_INSPECT_SQL)]
   }
 }
 

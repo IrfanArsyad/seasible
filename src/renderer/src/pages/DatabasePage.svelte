@@ -54,9 +54,20 @@
     (['postgresql', 'mysql'] as DbEngine[]).map((id) => ({
       id,
       label: ENGINE_LABELS[id],
-      count: database.host?.[id].installed ? database.host[id].users.length : undefined
+      count: engineCount(id)
     }))
   )
+
+  /** Jumlah user di semua instance mesin ini (di server dan container) pada host terpilih. */
+  function engineCount(engine: DbEngine): number | undefined {
+    const host = database.host
+    if (!host) return undefined
+    const states = [
+      ...(host[engine].installed ? [host[engine]] : []),
+      ...(host.docker?.[engine] ?? [])
+    ]
+    return states.length ? states.reduce((sum, s) => sum + s.users.length, 0) : undefined
+  }
 
   const busy = $derived(database.loading || database.taskRunning)
   const targetHosts = $derived(database.hosts.length)
@@ -111,6 +122,11 @@
     if (!finished) return
     if (finished.status === 'success') toast.success(`${label} terpasang di ${host}`)
     else toast.error(`Gagal memasang ${label}`, 'Lihat log di panel untuk penyebabnya.')
+  }
+
+  /** `postgres:16-alpine` → `postgres:16-alpine`; `ghcr.io/org/db:1` → `db:1`. */
+  function shortImage(image: string): string {
+    return image.split('@')[0].split('/').at(-1) ?? image
   }
 
   function openGrant(preset: { user?: string; database?: string }): void {
@@ -239,7 +255,47 @@
         </span>
       </div>
 
-      {#if targetHosts > 1}
+      {#if database.instances.length > 1 || database.container}
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pilih instance">
+          <span class="mr-1 text-xs text-zinc-500">Instance</span>
+          {#each database.instances as item (item.key)}
+            {@const active = database.state === item.state}
+            <button
+              type="button"
+              onclick={() => (database.instance = item.key)}
+              title={item.state.container?.image}
+              class={[
+                'flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
+                active
+                  ? 'border-primary-500/50 bg-primary-500/10 text-zinc-50'
+                  : 'border-border text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+              ]}
+            >
+              <Icon
+                name={item.state.container ? 'container' : 'server'}
+                size={13}
+                class={item.state.container ? 'text-sky-400' : 'text-primary-400'}
+              />
+              {item.label}
+              {#if item.state.container}
+                <span class="font-normal text-zinc-500">
+                  {shortImage(item.state.container.image)}
+                </span>
+              {/if}
+              {#if item.state.error}<span class="size-1.5 rounded-full bg-red-400"></span>{/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      {#if database.container}
+        <Alert tone="info">
+          {ENGINE_LABELS[database.engine]} ini berjalan di container Docker
+          <strong class="font-semibold">{database.container}</strong> di {database.host?.host}.
+          Operasi dijalankan lewat <code>docker exec</code> ke container itu saja, memakai login superuser
+          dari environment container.
+        </Alert>
+      {:else if targetHosts > 1}
         <Alert tone="info">
           Target berisi {targetHosts} host. Operasi seperti buat user dijalankan ke
           <strong class="font-semibold">semua host</strong> di target, bukan hanya host yang sedang ditampilkan.
@@ -263,7 +319,7 @@
           <EmptyState
             icon="package"
             title={`${ENGINE_LABELS[database.engine]} belum terpasang`}
-            description={`Tidak ditemukan di ${database.host?.host}. Pasang ${ENGINE_INSTALL_LABELS[database.engine]} sekarang dengan pengaturan aman (hanya bisa diakses dari server itu sendiri), lalu data dimuat ulang otomatis.`}
+            description={`Tidak ditemukan di ${database.host?.host}, baik terpasang langsung maupun sebagai container Docker yang sedang berjalan. Pasang ${ENGINE_INSTALL_LABELS[database.engine]} sekarang dengan pengaturan aman (hanya bisa diakses dari server itu sendiri), lalu data dimuat ulang otomatis.`}
           >
             {#snippet action()}
               <Button variant="ghost" icon="settings" onclick={() => router.go('provisioning')}>
@@ -292,8 +348,9 @@
             engine={database.engine}
             connection={database.state.connection}
             host={database.host.host}
+            container={database.state.container}
             {busy}
-            onconfigure={() => (portOpen = true)}
+            onconfigure={database.container ? undefined : () => (portOpen = true)}
           />
         {/if}
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -335,7 +392,12 @@
   {/if}
 </Page>
 
-<CreateUserModal bind:open={createUserOpen} engine={database.engine} onsubmit={execute} />
+<CreateUserModal
+  bind:open={createUserOpen}
+  engine={database.engine}
+  defaultHost={database.container ? '%' : undefined}
+  onsubmit={execute}
+/>
 <CreateDatabaseModal
   bind:open={createDbOpen}
   engine={database.engine}

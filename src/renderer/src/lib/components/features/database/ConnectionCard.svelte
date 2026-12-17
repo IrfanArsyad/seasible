@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DbConnection, DbEngine, TunnelInfo } from '@shared/types'
+  import type { DbConnection, DbContainer, DbEngine, TunnelInfo } from '@shared/types'
   import { inventory } from '../../../stores/inventory.svelte'
   import { terminals } from '../../../stores/terminal.svelte'
   import { toast } from '../../../stores/toast.svelte'
@@ -14,12 +14,14 @@
     engine: DbEngine
     connection: DbConnection
     host: string
+    /** Ada bila database berjalan di container Docker. */
+    container?: DbContainer
     /** Buka pengaturan port & akses. */
     onconfigure?: () => void
     busy?: boolean
   }
 
-  let { engine, connection, host, onconfigure, busy = false }: Props = $props()
+  let { engine, connection, host, container, onconfigure, busy = false }: Props = $props()
 
   let opening = $state(false)
 
@@ -29,9 +31,31 @@
   const tunnel = $derived<TunnelInfo | undefined>(
     terminals.tunnels.find((t) => t.hostId === hostId && t.remotePort === connection.port)
   )
-  const running = $derived(connection.listen.length > 0)
+  /** Container yang portnya tidak dipublikasikan: hanya terjangkau dari network Docker-nya. */
+  const internalOnly = $derived(Boolean(container) && connection.published === false)
+  const running = $derived(connection.listen.length > 0 || internalOnly)
+  const publicBind = $derived(connection.listen.some((a) => a === '0.0.0.0' || a === '::'))
 
   const exposure = $derived.by(() => {
+    if (container) {
+      if (internalOnly)
+        return {
+          tone: 'success' as const,
+          badge: 'Hanya network Docker',
+          text: `Port ${connection.port} tidak dipublikasikan ke host, jadi hanya container lain di network yang sama yang bisa konek (pakai nama container ${container.name} sebagai host). Aman dari internet.`
+        }
+      if (connection.localOnly)
+        return {
+          tone: 'success' as const,
+          badge: 'Hanya dari server',
+          text: `Docker mempublikasikan port ${connection.port} hanya di 127.0.0.1, jadi aman dari internet. Aplikasi di server konek ke 127.0.0.1:${connection.port}, container lain ke ${container.name}:${connection.containerPort ?? connection.port}.`
+        }
+      return {
+        tone: 'danger' as const,
+        badge: 'Terbuka ke internet',
+        text: `Docker mempublikasikan port ${connection.port} di ${connection.listen.join(', ')}, dan aturan UFW tidak berlaku untuk port Docker (Docker menulis aturan iptables sendiri). Siapa pun bisa mencoba login. Bila tidak perlu diakses dari luar, ubah ports di docker compose menjadi "127.0.0.1:${connection.port}:${connection.containerPort ?? connection.port}" lalu jalankan ulang container.`
+      }
+    }
     if (!running)
       return {
         tone: 'danger' as const,
@@ -56,6 +80,11 @@
 
   const firewallText = $derived(
     {
+      docker: internalOnly
+        ? 'Tidak dipublikasikan'
+        : publicBind
+          ? 'Dilewati Docker (UFW tidak berlaku)'
+          : 'Hanya loopback',
       inactive: 'UFW tidak aktif',
       open: `Port ${connection.port} dibuka`,
       closed: `Port ${connection.port} diblokir`,
@@ -64,11 +93,22 @@
   )
 
   const adminCommand = $derived.by(() => {
+    if (container)
+      return engine === 'postgresql'
+        ? `sudo docker exec -it ${container.name} psql -U postgres`
+        : `sudo docker exec -it ${container.name} mariadb -uroot -p`
     if (engine === 'postgresql')
       return `sudo -u postgres psql${connection.port === 5432 ? '' : ` -p ${connection.port}`}`
     return 'sudo mariadb'
   })
-  const appUrl = $derived(`${scheme}://USER:PASSWORD@127.0.0.1:${connection.port}/NAMA_DB`)
+  const appUrl = $derived(
+    `${scheme}://USER:PASSWORD@${internalOnly ? `${container?.name}:${connection.containerPort ?? connection.port}` : `127.0.0.1:${connection.port}`}/NAMA_DB`
+  )
+  const containerUrl = $derived(
+    container
+      ? `${scheme}://USER:PASSWORD@${container.name}:${connection.containerPort ?? connection.port}/NAMA_DB`
+      : ''
+  )
 
   /** Arti metode login pg_hba dalam bahasa sehari-hari. */
   function ruleMeaning(rule: string): { text: string; danger: boolean } {
@@ -120,7 +160,7 @@
 
 <Card
   title="Koneksi"
-  description={`${label}${connection.version ? ` ${connection.version}` : ''} di ${host}`}
+  description={`${label}${connection.version ? ` ${connection.version}` : ''} di ${container ? `container ${container.name} (${container.image}), ` : ''}${host}`}
   padded={false}
 >
   {#snippet actions()}
@@ -156,17 +196,30 @@
   </p>
 
   <div class="divide-y divide-border">
-    {@render copyRow(
-      'Dari aplikasi di server ini',
-      appUrl,
-      'Ganti USER, PASSWORD, dan NAMA_DB dengan user yang punya password.'
-    )}
+    {#if !internalOnly}
+      {@render copyRow(
+        'Dari aplikasi di server ini',
+        appUrl,
+        'Ganti USER, PASSWORD, dan NAMA_DB dengan user yang punya password.'
+      )}
+    {/if}
+    {#if containerUrl}
+      {@render copyRow(
+        'Dari container lain di network Docker yang sama',
+        containerUrl,
+        'Nama container dipakai sebagai host, port memakai port di dalam container.'
+      )}
+    {/if}
     {@render copyRow(
       'Login admin di server (menu Terminal)',
       adminCommand,
-      engine === 'postgresql'
-        ? 'User postgres bawaan tidak berpassword: masuk lewat user Linux postgres.'
-        : 'User root MariaDB login lewat socket, tanpa password.'
+      container
+        ? engine === 'postgresql'
+          ? 'Masuk ke psql di dalam container sebagai superuser (POSTGRES_USER bila diganti).'
+          : 'Password root ada di environment container (MYSQL_ROOT_PASSWORD / MARIADB_ROOT_PASSWORD).'
+        : engine === 'postgresql'
+          ? 'User postgres bawaan tidak berpassword: masuk lewat user Linux postgres.'
+          : 'User root MariaDB login lewat socket, tanpa password.'
     )}
     <div class="flex min-w-0 items-center gap-3 px-4 py-2.5">
       <div class="min-w-0 flex-1">
@@ -178,6 +231,13 @@
           <p class="mt-0.5 text-[11px] text-zinc-500">
             Diteruskan lewat SSH ke 127.0.0.1:{connection.port} di {host}. Tetap terbuka selama
             Seasible berjalan.
+          </p>
+        {:else if internalOnly}
+          <p class="text-[12.5px] text-zinc-300">
+            Port tidak dipublikasikan ke host, jadi tunnel SSH tidak bisa menjangkaunya.
+            Publikasikan ke 127.0.0.1 (ports "127.0.0.1:{connection.containerPort ??
+              connection.port}:{connection.containerPort ?? connection.port}") supaya bisa diakses
+            lewat tunnel tanpa terbuka ke internet.
           </p>
         {:else}
           <p class="text-[12.5px] text-zinc-300">
@@ -203,7 +263,7 @@
           variant="soft"
           icon="link"
           loading={opening}
-          disabled={!running}
+          disabled={!running || internalOnly}
           onclick={openTunnel}
         >
           Buka tunnel
