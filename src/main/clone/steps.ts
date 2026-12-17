@@ -167,26 +167,45 @@ for f in /etc/sudoers.d/*; do
 done
 `
 
-/** Tujuan: buat group dan user (UID sama bila bebas), gabungkan SSH key, pasang sudoers yang valid. */
-export function usersTarget(loginUser: string): string {
+/**
+ * Tujuan: buat user yang belum ada (UID sama bila bebas), gabungkan SSH key, pasang sudoers baru.
+ * User yang sudah ada di server baru tidak diubah sama sekali (password, group, home), termasuk
+ * user login server baru. User login server lama tidak dibuat bila server baru login dengan user
+ * lain: miliknya dialihkan ke user login server baru (lihat `loginMapScript`). File sudoers yang
+ * sudah ada tidak ditimpa; bila akses sudo user login tetap berkurang, backup dipulihkan.
+ */
+export function usersTarget(loginUser: string, sourceLogin = ''): string {
+  const skip =
+    loginUser !== 'root' && sourceLogin && sourceLogin !== 'root' && sourceLogin !== loginUser
+      ? sourceLogin
+      : ''
   return String.raw`
 LOGIN=${sq(loginUser)}
+SKIP=${sq(skip)}
+BK=$(mktemp -d)
+cp -a /etc/sudoers.d "$BK/" 2>/dev/null
+SUDO_BEFORE=$(sudo -l -U "$LOGIN" -n 2>/dev/null | grep -c 'NOPASSWD')
 while IFS='	' read -r kind a b c d e f g h; do
   case "$kind" in
   U)
     name=$a; uid=$b; gname=$c; gid=$d; home=$e; shell=$f; hash=$g; groups=$h
+    if [ -n "$SKIP" ] && [ "$name" = "$SKIP" ]; then
+      echo "user login server lama $name tidak dibuat; miliknya dialihkan ke $LOGIN"
+      continue
+    fi
+    if id "$name" >/dev/null 2>&1; then
+      echo "user $name sudah ada di server baru, tidak diubah"
+      continue
+    fi
     [ -n "$gname" ] || gname=$name
     if ! getent group "$gname" >/dev/null; then
       if getent group "$gid" >/dev/null; then groupadd "$gname"; else groupadd -g "$gid" "$gname"; fi
     fi
     [ -x "$shell" ] || shell=/bin/bash
-    if id "$name" >/dev/null 2>&1; then
-      echo "user $name sudah ada"
-    else
-      if getent passwd "$uid" >/dev/null; then useradd -M -d "$home" -s "$shell" -g "$gname" "$name"
-      else useradd -M -u "$uid" -d "$home" -s "$shell" -g "$gname" "$name"; fi && echo "user $name dibuat"
-    fi
-    if [ "$name" != "$LOGIN" ] && [ -n "$hash" ]; then usermod -p "$hash" "$name"; fi
+    if getent passwd "$uid" >/dev/null; then useradd -M -d "$home" -s "$shell" -g "$gname" "$name"
+    else useradd -M -u "$uid" -d "$home" -s "$shell" -g "$gname" "$name"; fi || { echo "@@skip user $name gagal dibuat"; continue; }
+    echo "user $name dibuat"
+    [ -n "$hash" ] && usermod -p "$hash" "$name"
     for gr in $(echo "$groups" | tr ',' ' '); do
       [ "$gr" = "$gname" ] && continue
       getent group "$gr" >/dev/null && usermod -aG "$gr" "$name"
@@ -197,12 +216,17 @@ while IFS='	' read -r kind a b c d e f g h; do
     home=$a; key=$b
     [ -d "$home" ] || continue
     owner=$(stat -c %U "$home"); grp=$(stat -c %G "$home")
+    # Hanya home user yang baru dibuat atau milik user lain; home user login server baru tidak diubah.
+    [ "$owner" = "$LOGIN" ] && continue
     mkdir -p "$home/.ssh"; touch "$home/.ssh/authorized_keys"
-    grep -qxF "$key" "$home/.ssh/authorized_keys" || { printf '%s\n' "$key" >> "$home/.ssh/authorized_keys"; echo "SSH key ditambahkan di $home"; }
+    grep -qxF "$key" "$home/.ssh/authorized_keys" || { printf '%s
+' "$key" >> "$home/.ssh/authorized_keys"; echo "SSH key ditambahkan di $home"; }
     chown -R "$owner:$grp" "$home/.ssh"; chmod 700 "$home/.ssh"; chmod 600 "$home/.ssh/authorized_keys"
     ;;
   S)
-    file=$a; tmp=$(mktemp)
+    file=$a
+    if [ -e "/etc/sudoers.d/$file" ]; then echo "sudoers $file sudah ada di server baru, tidak ditimpa"; continue; fi
+    tmp=$(mktemp)
     printf '%s' "$b" | base64 -d > "$tmp" 2>/dev/null
     if visudo -cf "$tmp" >/dev/null 2>&1; then install -m 440 -o root -g root "$tmp" "/etc/sudoers.d/$file"; echo "sudoers $file dipasang"
     else echo "@@skip sudoers $file (tidak valid)"; fi
@@ -210,8 +234,53 @@ while IFS='	' read -r kind a b c d e f g h; do
     ;;
   esac
 done
+# Pengaman: akses sudo user login server baru tidak boleh berkurang.
+SUDO_AFTER=$(sudo -l -U "$LOGIN" -n 2>/dev/null | grep -c 'NOPASSWD')
+if [ "$LOGIN" != root ] && { [ "$SUDO_AFTER" -lt "$SUDO_BEFORE" ] || ! visudo -c >/dev/null 2>&1; }; then
+  rm -rf /etc/sudoers.d && cp -a "$BK/sudoers.d" /etc/sudoers.d
+  echo "@@fail sudoers dipulihkan karena akses sudo $LOGIN berkurang"
+fi
+rm -rf "$BK"
 echo "@@code 0"
 `
+}
+
+/**
+ * Alihkan milik user login server lama ke user login server baru: file di folder yang disalin,
+ * crontab (digabung), dan unit systemd dengan User=/Group=. Tidak dijalankan bila user lama
+ * ternyata ada di server baru.
+ */
+export function loginMapScript(
+  from: { name: string; uid: number; gid: number },
+  to: string,
+  paths: string[]
+): string {
+  const list = paths.map(sq).join(' ')
+  return [
+    `SRC=${sq(from.name)}; DST=${sq(to)}; SUID=${from.uid}; SGID=${from.gid}`,
+    'if id "$SRC" >/dev/null 2>&1; then echo "user $SRC ada di server baru, tidak dialihkan"; exit 0; fi',
+    'G=$(id -gn "$DST")',
+    'OWNER=$(getent passwd "$SUID" | cut -d: -f1)',
+    `for p in ${list}; do`,
+    '  [ -e "$p" ] || continue',
+    '  if [ -z "$OWNER" ]; then find "$p" -xdev -uid "$SUID" -exec chown -h "$DST:$G" {} + 2>/dev/null',
+    '  elif [ "$OWNER" != "$DST" ]; then echo "@@skip UID $SUID di server baru dipakai $OWNER; file milik $SRC di $p tidak dialihkan otomatis"; fi',
+    '  getent group "$SGID" >/dev/null || find "$p" -xdev -gid "$SGID" -exec chgrp -h "$G" {} + 2>/dev/null',
+    'done',
+    'echo "file milik $SRC di folder yang disalin sekarang milik $DST"',
+    'C=/var/spool/cron/crontabs',
+    'if [ -f "$C/$SRC" ]; then',
+    `  { crontab -u "$DST" -l 2>/dev/null; grep -v '^#' "$C/$SRC"; } | awk 'NF && !seen[$0]++' | crontab -u "$DST" - && rm -f "$C/$SRC" && echo "cron $SRC digabung ke crontab $DST"`,
+    'fi',
+    'for u in /etc/systemd/system/*.service; do',
+    '  [ -f "$u" ] || continue',
+    '  if grep -qE "^(User|Group)=$SRC$" "$u"; then',
+    '    sed -i -E "s/^User=$SRC$/User=$DST/; s/^Group=$SRC$/Group=$G/" "$u" && echo "$(basename "$u") sekarang berjalan sebagai $DST"',
+    '  fi',
+    'done',
+    'command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload 2>/dev/null',
+    'exit 0'
+  ].join('\n')
 }
 
 /** Port PostgreSQL cluster yang sedang online. */
@@ -436,13 +505,17 @@ export function servicesScript(units: string[]): string {
   ].join('\n')
 }
 
+/** Path home untuk disisipkan di dalam kutip ganda; selain karakter aman memakai $HOME. */
+const safeHome = (home: string): string => (/^[A-Za-z0-9._/-]+$/.test(home) ? home : '$HOME')
+
 export function pm2Script(homes: string[]): string {
   return homes
     .map((home) =>
       [
         `if [ -s ${sq(home + '/.pm2/dump.pm2')} ]; then`,
         `  u=$(stat -c %U ${sq(home)})`,
-        `  INIT='export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; export PATH="$PATH:/usr/local/bin"'`,
+        // NVM dan PM2 dari folder home yang disalin: pemiliknya bisa user lain (user login server baru).
+        `  INIT='export NVM_DIR="${safeHome(home)}/.nvm" PM2_HOME="${safeHome(home)}/.pm2"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; export PATH="$PATH:/usr/local/bin"'`,
         '  P=$(runuser -l "$u" -c "$INIT; command -v pm2" 2>/dev/null)',
         '  if [ -n "$P" ]; then',
         '    runuser -l "$u" -c "$INIT; pm2 resurrect && pm2 save" 2>&1 | tail -n 4',
@@ -487,3 +560,47 @@ export const VERIFY_SCRIPT = [
   `  awk 'FNR>1 && $4=="0A" {split($2,a,":"); print a[2]}' /proc/net/tcp /proc/net/tcp6 2>/dev/null | while read -r h; do printf '%d\\n' "0x$h"; done | sort -un`,
   'fi'
 ].join('\n')
+
+/**
+ * Pulihkan sudo user login server baru yang tertimpa sudoers server lama (clone versi lama).
+ * Dijalankan sebagai root lewat user login server lama, yang ikut dibuat di server baru. Aturan
+ * untuk user lama dipindahkan ke user login baru; bila sudoers tidak valid, backup dikembalikan.
+ */
+export function sudoRepairScript(login: string, old: string): string {
+  return [
+    `LOGIN=${sq(login)}; OLD=${sq(old)}`,
+    'BK=$(mktemp -d); cp -a /etc/sudoers.d "$BK/"',
+    'for f in /etc/sudoers.d/*; do',
+    '  [ -f "$f" ] || continue',
+    '  if grep -qE "^$OLD[[:space:]]" "$f"; then',
+    '    sed -i -E "s/^$OLD([[:space:]])/$LOGIN\\1/" "$f" && echo "$(basename "$f"): aturan sudo dikembalikan ke $LOGIN"',
+    '  fi',
+    'done',
+    'if ! sudo -l -U "$LOGIN" -n 2>/dev/null | grep -q NOPASSWD; then',
+    '  printf \'%s ALL=(ALL) NOPASSWD:ALL\\n\' "$LOGIN" > /etc/sudoers.d/90-seasible-login && chmod 440 /etc/sudoers.d/90-seasible-login',
+    '  echo "aturan sudo tanpa password untuk $LOGIN ditambahkan"',
+    'fi',
+    'if ! visudo -c >/dev/null 2>&1; then rm -rf /etc/sudoers.d && cp -a "$BK/sudoers.d" /etc/sudoers.d; echo "@@fail sudoers tidak valid, dikembalikan seperti semula"; fi',
+    'rm -rf "$BK"',
+    'sudo -l -U "$LOGIN" -n 2>/dev/null | grep -q NOPASSWD && echo "@@ok"',
+    'exit 0'
+  ].join('\n')
+}
+
+/**
+ * Hapus user login server lama yang terlanjur dibuat clone versi lama di server baru. Home-nya
+ * ikut dihapus hanya bila isinya sebatas file tersembunyi bawaan (dotfile dan .ssh).
+ */
+export function removeOldLoginScript(old: string): string {
+  return [
+    `OLD=${sq(old)}`,
+    'id "$OLD" >/dev/null 2>&1 || { echo "user $OLD tidak ada"; exit 0; }',
+    'H=$(getent passwd "$OLD" | cut -d: -f6)',
+    'pkill -u "$OLD" 2>/dev/null; sleep 1',
+    'userdel "$OLD" 2>&1 && echo "user $OLD dihapus"',
+    'rm -f "/var/spool/cron/crontabs/$OLD"',
+    'if [ -d "$H" ] && [ -z "$(find "$H" -mindepth 1 -maxdepth 1 ! -name \'.*\' 2>/dev/null)" ]; then rm -rf "$H"; echo "home $H dihapus";',
+    'elif [ -d "$H" ]; then echo "home $H berisi file, dibiarkan"; fi',
+    'exit 0'
+  ].join('\n')
+}

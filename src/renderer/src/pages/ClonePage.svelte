@@ -5,6 +5,7 @@
   import { fade } from 'svelte/transition'
   import CloneApprovalCard from '../lib/components/features/clone/CloneApprovalCard.svelte'
   import CloneCommandList from '../lib/components/features/clone/CloneCommandList.svelte'
+  import CloneRepairAccess from '../lib/components/features/clone/CloneRepairAccess.svelte'
   import CloneDbChoices from '../lib/components/features/clone/CloneDbChoices.svelte'
   import ClonePlanCard from '../lib/components/features/clone/ClonePlanCard.svelte'
   import CloneWorkerPicker from '../lib/components/features/clone/CloneWorkerPicker.svelte'
@@ -171,6 +172,9 @@
     <div class="flex flex-col gap-5" in:fade={{ duration: 150 }}>
       {#if job.approval}
         <CloneApprovalCard approval={job.approval} />
+      {/if}
+      {#if clone.noRoot}
+        <CloneRepairAccess sourceId={job.sourceId} targetId={job.targetId} target={job.target} />
       {/if}
       <Card padded={false}>
         <div class="flex flex-wrap items-center gap-3 px-5 py-4">
@@ -364,7 +368,14 @@
       {#if clone.scanError}
         <Alert tone="danger" title={`Gagal memindai ${sourceName}`}>{clone.scanError}</Alert>
       {/if}
-      {#if clone.targetError}
+      {#if clone.targetNoRoot && clone.sourceId}
+        <CloneRepairAccess
+          sourceId={clone.sourceId}
+          targetId={clone.targetId}
+          target={targetName}
+          onrepaired={() => clone.prepare()}
+        />
+      {:else if clone.targetError}
         <Alert tone="danger" title={`Gagal memeriksa ${targetName}`}>{clone.targetError}</Alert>
       {/if}
 

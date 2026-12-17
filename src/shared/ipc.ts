@@ -180,6 +180,7 @@ export const IpcChannels = {
     plan: 'clone:plan',
     cancelPlan: 'clone:cancel-plan',
     approve: 'clone:approve',
+    repairAccess: 'clone:repair-access',
     /** Event main -> renderer: progres clone. */
     progress: 'clone:progress',
     /** Event main -> renderer: potongan analisis AI saat menyusun rencana. */
@@ -379,6 +380,8 @@ export interface SeasibleApi {
     cancelPlan(): Promise<void>
     /** Setujui atau tolak perbaikan yang diusulkan AI saat clone berjalan. */
     approve(approvalId: string, allowed: boolean): Promise<void>
+    /** Pulihkan akses root user login server baru (sudoers tertimpa clone versi lama). */
+    repairAccess(sourceId: string, targetId: string): Promise<{ message: string; log: string }>
     onProgress(listener: (job: CloneJob) => void): Unsubscribe
     onPlanText(listener: (event: { text: string }) => void): Unsubscribe
   }

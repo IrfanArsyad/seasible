@@ -159,7 +159,7 @@ Seasible punya mesin clone yang sudah teruji. Mesin itu mengerjakan setiap item 
 - repos: menyalin repository APT tambahan dan kuncinya (file yang sudah ada tidak ditimpa).
 - packages: apt-get install semua paket yang dipasang manual di server lama (paket yang tidak tersedia dilewati).
 - snaps: snap install.
-- users: membuat user dengan UID sama bila bisa, hash password, SSH key (digabung), sudoers (divalidasi visudo).
+- users: membuat user yang BELUM ada di server baru (UID sama bila bisa, hash password, SSH key), dan memasang file sudoers baru (divalidasi visudo). User yang sudah ada di server baru, termasuk user login server baru, tidak diubah sama sekali; file sudoers yang sudah ada tidak ditimpa. User login server lama tidak dibuat bila server baru login dengan user lain: file, crontab, unit systemd (User=), dan PM2 miliknya dialihkan ke user login server baru. Jangan menulis perintah yang mengubah user, password, atau sudoers.
 - configs: menyalin folder /etc milik layanan (nginx, php, apache2, redis, dll.) dan file konfigurasi paket yang diubah. SSH, jaringan, hostname, fstab tidak pernah disalin.
 - ssl: /etc/letsencrypt.
 - path:<folder>: menyalin folder aplikasi/data (tar, pemilik dipertahankan). Pola exclude berlaku di sini.

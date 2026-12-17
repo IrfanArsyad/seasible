@@ -264,6 +264,28 @@ class CloneStore {
     this.excludes = this.excludes.filter((e) => e !== pattern)
   }
 
+  /** Clone berhenti karena server baru kehilangan akses root (sudoers tertimpa clone versi lama). */
+  noRoot = $derived(
+    this.job?.status === 'failed' &&
+      this.job.steps.some((s) => s.status === 'failed' && /Butuh akses root/.test(s.detail ?? ''))
+  )
+  /** Server baru yang dipilih tidak punya akses root saat diperiksa. */
+  targetNoRoot = $derived(/Butuh akses root/.test(this.targetError ?? ''))
+  repairing = $state(false)
+
+  /** Pulihkan akses root server baru, lalu periksa ulang. */
+  async repairAccess(
+    sourceId: string,
+    targetId: string
+  ): Promise<{ message: string; log: string }> {
+    this.repairing = true
+    try {
+      return await api.clone.repairAccess(sourceId, targetId)
+    } finally {
+      this.repairing = false
+    }
+  }
+
   approve(allowed: boolean): Promise<void> {
     const approval = this.job?.approval
     return approval ? api.clone.approve(approval.id, allowed) : Promise.resolve()

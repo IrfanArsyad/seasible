@@ -55,6 +55,9 @@ import {
   firewallScript,
   freeDbPortsScript,
   HOME_EXCLUDES,
+  loginMapScript,
+  removeOldLoginScript,
+  sudoRepairScript,
   MYSQL_PREPARE,
   MYSQL_SOURCE,
   MYSQL_TARGET,
@@ -128,7 +131,13 @@ interface StepContext {
 interface WhenContext {
   selected: Set<string>
   details: ScanDetails
+  /** User SSH (login) server lama dan server baru. */
+  logins: { source: string; target: string }
 }
+
+/** User login server lama tidak dibuat di server baru; miliknya dialihkan ke user login baru. */
+const mapsLogin = (l: WhenContext['logins']): boolean =>
+  l.target !== 'root' && l.source !== 'root' && l.source !== l.target
 
 interface StepDef {
   id: string
@@ -420,7 +429,8 @@ export class CloneService {
     }
 
     const selected = new Set(request.items)
-    let defs = STEPS.filter((s) => s.when({ selected, details }))
+    const logins = { source: sourceHost.user || 'root', target: targetHost.user || 'root' }
+    let defs = STEPS.filter((s) => s.when({ selected, details, logins }))
     if (supervisor && request.ai) {
       const enabled = new Set(request.ai.commands)
       const before = supervisor.runtime.plan.before.filter((c) => enabled.has(c.id))
@@ -459,6 +469,90 @@ export class CloneService {
 
   cancel(): void {
     this.controller?.abort()
+  }
+
+  /**
+   * Pulihkan akses root user login server baru setelah sudoers-nya tertimpa sudoers server lama.
+   * Masuk ke server baru sebagai user login server lama (ikut dibuat clone, dengan key dan sudo
+   * dari server lama), kembalikan sudo user login baru, lalu hapus user lama itu.
+   */
+  async repairAccess(
+    sourceId: string,
+    targetId: string
+  ): Promise<{ message: string; log: string }> {
+    if (this.job?.status === 'running') throw new Error('Clone masih berjalan.')
+    if (!sourceId || !targetId || sourceId === targetId)
+      throw new Error('Pilih server lama dan server baru dulu.')
+    const [source, target] = await Promise.all([
+      this.deps.connector.findHost(sourceId),
+      this.deps.connector.findHost(targetId)
+    ])
+    const login = target.user || 'root'
+    const old = source.user || 'root'
+    if (login === 'root' || old === 'root' || login === old)
+      throw new Error(
+        `Tidak bisa dipulihkan otomatis karena ${target.name} login sebagai ${login}. Simpan password sudo di Edit host.`
+      )
+
+    let log = ''
+    let hasRoot = false
+    const side = await this.open(target.id)
+    try {
+      await runRoot(side.client, 'true', side.password, { timeoutMs: 60_000 })
+      hasRoot = true
+    } catch (error) {
+      if (!(error instanceof NoRootError)) throw error
+    } finally {
+      side.client.end()
+    }
+
+    if (!hasRoot) {
+      // Alamat server baru, tetapi user, key, dan passphrase milik server lama.
+      const client = await this.deps.connector
+        .connect({
+          ...target,
+          id: source.id,
+          user: old,
+          privateKeyPath: source.privateKeyPath,
+          hasPassphrase: source.hasPassphrase
+        })
+        .catch((error: unknown) => {
+          throw new Error(
+            `Tidak bisa masuk ke ${target.name} sebagai ${old}: ${toMessage(error)} Pulihkan manual lewat panel VPS, atau simpan password sudo ${login} di Edit host.`
+          )
+        })
+      try {
+        const result = await runRoot(
+          client,
+          sudoRepairScript(login, old),
+          await this.deps.inventory.sudoPasswordFor(source.id),
+          { timeoutMs: 120_000 }
+        )
+        log += result.stdout
+        if (!result.stdout.includes('@@ok'))
+          throw new Error(
+            `Sudo ${login} belum pulih.\n${tailLines(result.stdout + result.stderr, 6)}`
+          )
+      } finally {
+        client.end()
+      }
+    }
+
+    const again = await this.open(target.id)
+    try {
+      const result = await runRoot(again.client, removeOldLoginScript(old), again.password, {
+        timeoutMs: 120_000
+      })
+      log += result.stdout
+    } finally {
+      again.client.end()
+    }
+    return {
+      message: `${login} bisa sudo lagi di ${target.name}${/dihapus/.test(log) ? ` dan user ${old} sudah dihapus` : ''}. Jalankan clone lagi.`,
+      log: hidden(log)
+        .replace(/^@@ok$/m, '')
+        .trim()
+    }
   }
 
   private async facts(hostId: string, signal: AbortSignal): Promise<string> {
@@ -964,7 +1058,7 @@ const STEPS: StepDef[] = [
         { client: ctx.source.client, command: USERS_SOURCE, password: ctx.source.password },
         {
           client: ctx.target.client,
-          command: usersTarget(ctx.target.host.user || 'root'),
+          command: usersTarget(ctx.target.host.user || 'root', ctx.source.host.user || 'root'),
           password: ctx.target.password
         },
         { signal: ctx.signal }
@@ -1004,6 +1098,33 @@ const STEPS: StepDef[] = [
     label: 'File service, timer, dan cron job',
     when: has('services'),
     run: (ctx) => copy(ctx, SERVICE_PATHS, SERVICE_EXCLUDES)
+  },
+  {
+    id: 'login-map',
+    label: 'Alihkan milik user login server lama ke user login server baru',
+    when: (ctx) =>
+      mapsLogin(ctx.logins) &&
+      ([...ctx.selected].some((id) => id.startsWith('path:')) || ctx.selected.has('services')),
+    run: async (ctx) => {
+      const source = ctx.source.host.user
+      const target = ctx.target.host.user
+      const from = ctx.details.users.find((u) => u.name === source)
+      if (!from) {
+        ctx.step.detail = `${source} bukan user biasa di server lama, tidak ada yang dialihkan`
+        return 'done'
+      }
+      const paths = [...ctx.selected]
+        .filter((id) => id.startsWith('path:'))
+        .map((id) => id.slice(5))
+      const out = await sh(
+        ctx,
+        'target',
+        loginMapScript(from, target, [...new Set([...paths, from.home])]),
+        1_800_000
+      )
+      ctx.step.detail = `Milik ${source} (file, cron, service, PM2) sekarang milik ${target}`
+      return outcome(out)
+    }
   },
   {
     id: 'postgresql',

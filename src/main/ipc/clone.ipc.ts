@@ -43,6 +43,9 @@ export function registerCloneIpc(clone: CloneService): void {
     })
   )
   handle(ch.cancelPlan, () => clone.cancelPlan())
+  handle(ch.repairAccess, (sourceId: string, targetId: string) =>
+    clone.repairAccess(String(sourceId ?? ''), String(targetId ?? ''))
+  )
   handle(ch.approve, (approvalId: string, allowed: boolean) =>
     clone.approve(String(approvalId), allowed === true)
   )
