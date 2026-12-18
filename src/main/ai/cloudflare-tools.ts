@@ -214,8 +214,15 @@ export async function runCloudflareTool(
   switch (name) {
     case 'cloudflare_overview': {
       ctx.progress('Membaca domain dan tunnel Cloudflare', 'running')
-      const [status, zones, tunnels] = await Promise.all([cf.status(), cf.zones(), cf.tunnels()])
+      const [status, zones, tunnels, insight] = await Promise.all([
+        cf.status(),
+        cf.zones(),
+        cf.tunnels(),
+        cf.tunnelInsight().catch(() => null)
+      ])
       const routes = await Promise.all(tunnels.map((t) => cf.routes(t.id).catch(() => [])))
+      const blocked = insight?.hidden.filter((h) => h.state === 'no-access') ?? []
+      const missing = insight?.hidden.filter((h) => h.state === 'missing') ?? []
       ctx.progress('Membaca domain dan tunnel Cloudflare', 'done')
       return JSON.stringify({
         account: status.account?.name,
@@ -231,7 +238,23 @@ export async function runCloudflareTool(
           status: t.status,
           servers: t.connectors.map((c) => c.originIp),
           routes: routes[i].map((r) => ({ hostname: r.hostname, service: r.service }))
-        }))
+        })),
+        ...(blocked.length
+          ? {
+              tunnels_hidden_from_token: blocked.map((h) => ({ id: h.id, hostnames: h.hostnames })),
+              token_problem: insight?.accountAccess
+                ? 'Token belum punya izin Account › Cloudflare Tunnel, jadi tunnel di atas tidak bisa dibaca atau diubah. Minta pengguna menambah izin itu di token lalu klik Cek ulang di halaman Cloudflare.'
+                : `Token hanya mencakup domain, belum akun ${status.account?.name ?? ''}, jadi Cloudflare menyembunyikan semua tunnel. Minta pengguna mengedit token: Account Resources › Include › akunnya, dan izin Account › Cloudflare Tunnel › Edit. Token yang diedit tetap sama, cukup klik Cek ulang di halaman Cloudflare.`
+            }
+          : {}),
+        ...(missing.length
+          ? {
+              dns_pointing_to_missing_tunnels: missing.map((h) => ({
+                id: h.id,
+                hostnames: h.hostnames
+              }))
+            }
+          : {})
       })
     }
     case 'cloudflare_dns_list': {

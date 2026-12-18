@@ -10,7 +10,9 @@
   const PERMISSIONS = [
     ['Account', 'Cloudflare Tunnel', 'Edit'],
     ['Zone', 'DNS', 'Edit'],
-    ['Zone', 'Zone', 'Read']
+    ['Zone', 'Zone', 'Read'],
+    ['Zone', 'Zone Settings', 'Edit'],
+    ['Zone', 'Cache Purge', 'Purge']
   ] as const
 
   async function connect(): Promise<void> {
@@ -60,8 +62,9 @@
       <li class="flex gap-3">
         <span class="step">2</span>
         <div class="min-w-0 flex-1 text-[13px] text-zinc-300">
-          Tambahkan tiga izin ini, lalu di <b class="text-zinc-100">Zone Resources</b> pilih semua
-          domain (atau domain yang mau dipakai):
+          Tambahkan izin ini. Di <b class="text-zinc-100">Account Resources</b> pilih
+          <b class="text-zinc-100">Include › akun Anda</b> (tanpa ini daftar tunnel selalu kosong),
+          dan di <b class="text-zinc-100">Zone Resources</b> pilih semua domain:
           <div class="mt-2 overflow-hidden rounded-lg border border-border">
             {#each PERMISSIONS as [scope, item, level] (item + level)}
               <div
@@ -72,7 +75,7 @@
                 <span
                   class={[
                     'rounded px-1.5 py-0.5 text-[11px] font-medium',
-                    level === 'Edit' ? HUE_TILE.amber : HUE_TILE.sky
+                    level === 'Read' ? HUE_TILE.sky : HUE_TILE.amber
                   ]}
                 >
                   {level}

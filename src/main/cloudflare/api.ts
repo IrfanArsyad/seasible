@@ -87,6 +87,10 @@ export class CloudflareApi {
 
 function explain(status: number, detail: string, what: string): string {
   const suffix = detail ? ` Detail: ${detail}` : ''
+  // 401 "Not authorized" (1001) berarti token sah tetapi tidak mencakup resource ini.
+  if (/not authorized|unauthorized to access/i.test(detail)) {
+    return `Token tidak punya akses untuk ${what}. Edit token di dashboard Cloudflare: pastikan izinnya ${REQUIRED_PERMISSIONS}, dan Account Resources mencakup akun Anda.${suffix}`
+  }
   if (status === 401 || /invalid api token|authentication error/i.test(detail)) {
     return `Token Cloudflare ditolak. Pastikan token disalin lengkap dan belum dicabut.${suffix}`
   }

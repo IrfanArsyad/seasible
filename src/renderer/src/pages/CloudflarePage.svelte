@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import CloudflareConnect from '../lib/components/features/cloudflare/CloudflareConnect.svelte'
+  import HiddenTunnelDetail from '../lib/components/features/cloudflare/HiddenTunnelDetail.svelte'
+  import TunnelAccessAlert from '../lib/components/features/cloudflare/TunnelAccessAlert.svelte'
   import TunnelDetail from '../lib/components/features/cloudflare/TunnelDetail.svelte'
   import ZoneDetail from '../lib/components/features/cloudflare/ZoneDetail.svelte'
   import { TUNNEL_STATUS } from '../lib/components/features/cloudflare/status'
@@ -10,6 +12,7 @@
     Button,
     Card,
     EmptyState,
+    Icon,
     Input,
     Select,
     Skeleton,
@@ -25,9 +28,14 @@
   let busy = $state(false)
   let zoneQuery = $state('')
 
+  const hidden = $derived(cloudflare.insight?.hidden ?? [])
   const tabs = $derived([
     { id: 'domains' as const, label: 'Domain & DNS', count: cloudflare.zones.length },
-    { id: 'tunnels' as const, label: 'Tunnel', count: cloudflare.tunnels.length }
+    {
+      id: 'tunnels' as const,
+      label: 'Tunnel',
+      count: cloudflare.tunnels.length + hidden.length
+    }
   ])
   const zoneList = $derived(
     cloudflare.zones.filter((z) => z.name.includes(zoneQuery.trim().toLowerCase()))
@@ -167,6 +175,7 @@
         {/if}
       </div>
     {:else}
+      <TunnelAccessAlert />
       <div class="grid min-w-0 items-start gap-6 lg:grid-cols-[280px_1fr]">
         <Card padded={false}>
           <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
@@ -211,9 +220,13 @@
               <Skeleton class="h-10" />
               <Skeleton class="h-10" />
             </div>
-          {:else if !cloudflare.tunnels.length}
+          {:else if !cloudflare.tunnels.length && !hidden.length}
             <p class="px-4 py-6 text-center text-[13px] text-zinc-500">
-              Belum ada tunnel. Klik <b class="text-zinc-300">Baru</b> untuk membuat.
+              {#if cloudflare.insightLoading}
+                Memeriksa tunnel yang dipakai DNS…
+              {:else}
+                Belum ada tunnel. Klik <b class="text-zinc-300">Baru</b> untuk membuat.
+              {/if}
             </p>
           {:else}
             <div class="flex flex-col p-1.5">
@@ -244,9 +257,53 @@
               {/each}
             </div>
           {/if}
+          {#if hidden.length}
+            <p
+              class="border-t border-border px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase"
+            >
+              Terdeteksi dari DNS
+            </p>
+            <div class="flex flex-col p-1.5 pt-0">
+              {#each hidden as item (item.id)}
+                {@const selected = item.id === cloudflare.hiddenId}
+                <button
+                  type="button"
+                  class={[
+                    'flex items-center gap-3 rounded-md px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selected ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                  ]}
+                  aria-current={selected ? 'true' : undefined}
+                  onclick={() => cloudflare.selectHidden(item.id)}
+                >
+                  <Icon
+                    name={item.state === 'no-access' ? 'lock' : 'cloud'}
+                    size={13}
+                    class={[
+                      'shrink-0',
+                      item.state === 'no-access' ? 'text-amber-400' : 'text-zinc-500'
+                    ]}
+                  />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-medium text-zinc-100">
+                      {item.hostnames[0]}
+                    </span>
+                    <span class="block truncate text-[11px] text-zinc-500">
+                      {item.hostnames.length} domain · {item.state === 'no-access'
+                        ? 'butuh izin token'
+                        : 'tunnel tidak ada'}
+                    </span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </Card>
 
-        {#if cloudflare.selected}
+        {#if cloudflare.hiddenSelected}
+          {#key cloudflare.hiddenSelected.id}
+            <HiddenTunnelDetail tunnel={cloudflare.hiddenSelected} />
+          {/key}
+        {:else if cloudflare.selected}
           {#key cloudflare.selected.id}
             <TunnelDetail tunnel={cloudflare.selected} />
           {/key}

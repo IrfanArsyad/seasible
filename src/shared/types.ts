@@ -1021,6 +1021,20 @@ export interface CloudflareAccount {
 }
 
 /** Status koneksi ke API Cloudflare. Token tidak pernah dikirim ke renderer. */
+/** Tunnel yang dirujuk DNS (CNAME ke *.cfargotunnel.com) tetapi tidak ada di daftar tunnel. */
+export interface CloudflareHiddenTunnel {
+  id: string
+  hostnames: string[]
+  /** `no-access`: token tidak boleh melihatnya. `missing`: tunnel sudah dihapus atau milik akun lain. */
+  state: 'no-access' | 'missing'
+}
+
+export interface CloudflareTunnelInsight {
+  /** false bila token tidak mencakup akun ini (Account Resources), sehingga semua tunnel tersembunyi. */
+  accountAccess: boolean
+  hidden: CloudflareHiddenTunnel[]
+}
+
 export interface CloudflareStatus {
   connected: boolean
   account: CloudflareAccount | null

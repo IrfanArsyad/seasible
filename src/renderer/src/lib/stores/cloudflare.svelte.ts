@@ -8,6 +8,7 @@ import type {
   CloudflareRouteResult,
   CloudflareStatus,
   CloudflareTunnel,
+  CloudflareTunnelInsight,
   CloudflareZone
 } from '@shared/types'
 import { api } from '../api/client'
@@ -26,6 +27,13 @@ class CloudflareStore {
   tab = $state<'domains' | 'tunnels'>('domains')
   /** Rute semua tunnel, untuk ditampilkan per domain. */
   allRoutes = $state<Record<string, CloudflareRoute[]>>({})
+  /** Tunnel yang dirujuk DNS tetapi tidak terlihat oleh token (lihat tunnelInsight). */
+  insight = $state<CloudflareTunnelInsight | null>(null)
+  insightLoading = $state(false)
+  hiddenId = $state<string | null>(null)
+  /** Pemuatan insight yang sedang berjalan, untuk ditunggu tombol "Cek ulang". */
+  insightPending: Promise<void> = Promise.resolve()
+  hiddenSelected = $derived(this.insight?.hidden.find((h) => h.id === this.hiddenId) ?? null)
 
   /* Domain dan DNS */
   selectedZoneId = $state<string | null>(null)
@@ -55,6 +63,8 @@ class CloudflareStore {
     this.selectedZoneId = null
     this.records = []
     this.settings = null
+    this.insight = null
+    this.hiddenId = null
   }
 
   async selectAccount(id: string): Promise<void> {
@@ -76,7 +86,29 @@ class CloudflareStore {
     } finally {
       this.loading = false
     }
+    this.insightPending = this.loadInsight()
     await Promise.all([this.loadRoutes(), this.loadZone(), this.loadAllRoutes()])
+  }
+
+  /** Dijalankan di latar: membaca DNS semua domain, jadi tidak menahan tampilan utama. */
+  async loadInsight(): Promise<void> {
+    this.insightLoading = true
+    const before = this.insight?.accountAccess
+    try {
+      this.insight = await api.cloudflare.tunnelInsight()
+      if (this.hiddenId && !this.hiddenSelected) this.hiddenId = null
+      // Token baru saja diberi akses akun: muat ulang supaya daftar tunnel asli tampil.
+      if (before === false && this.insight.accountAccess) await this.refresh()
+    } catch {
+      this.insight = null
+    } finally {
+      this.insightLoading = false
+    }
+  }
+
+  selectHidden(id: string): void {
+    this.hiddenId = id
+    this.tab = 'tunnels'
   }
 
   async loadAllRoutes(): Promise<void> {
@@ -146,6 +178,7 @@ class CloudflareStore {
 
   async select(id: string): Promise<void> {
     this.selectedId = id
+    this.hiddenId = null
     await this.loadRoutes()
   }
 

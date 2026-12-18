@@ -5,6 +5,8 @@ import type {
   CloudflareDnsType,
   CloudflareDnsRecord,
   CloudflareDnsInput,
+  CloudflareHiddenTunnel,
+  CloudflareTunnelInsight,
   CloudflareAccount,
   CloudflareInstallRequest,
   CloudflareRoute,
@@ -157,6 +159,15 @@ interface TunnelConfig {
 type Account = { id: string; name: string }
 
 /** Kesalahan izin (403) diperlakukan sebagai daftar kosong supaya bisa dicoba jalur lain. */
+const TUNNEL_CNAME =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.cfargotunnel\.com\.?$/i
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
+
 async function listOrEmpty<T>(api: CloudflareApi, path: string, what: string): Promise<T[]> {
   try {
     return await api.list<T>(path, what)
@@ -222,6 +233,9 @@ export class CloudflareService {
     private readonly base = CLOUDFLARE_API
   ) {}
 
+  /** Hasil cek akses akun terakhir (lihat hasAccountAccess); dihapus saat token/akun berubah. */
+  private access: { accountId: string; ok: boolean } | null = null
+
   async status(): Promise<CloudflareStatus> {
     const data = await this.store.read()
     const connected = await this.secrets.has(TOKEN_KEY)
@@ -238,6 +252,7 @@ export class CloudflareService {
     if (/\s/.test(token)) throw new Error('Token tidak boleh berisi spasi. Salin ulang tokennya.')
 
     const api = new CloudflareApi(token, this.fetcher, this.base)
+    this.access = null
     const accounts = await findAccounts(api)
     const usable = await checkTunnelAccess(api, accounts)
     await this.secrets.set(TOKEN_KEY, token)
@@ -249,6 +264,7 @@ export class CloudflareService {
 
   async disconnect(): Promise<CloudflareStatus> {
     await this.secrets.delete(TOKEN_KEY)
+    this.access = null
     await this.store.update(() => emptyCloudflare())
     return this.status()
   }
@@ -257,6 +273,7 @@ export class CloudflareService {
     const data = await this.store.read()
     const account = data.accounts.find((a) => a.id === accountId)
     if (!account) throw new Error('Akun Cloudflare tidak ditemukan. Hubungkan ulang token.')
+    this.access = null
     await this.store.update((d) => ({ ...d, account }))
     return this.status()
   }
@@ -394,8 +411,99 @@ export class CloudflareService {
     }
   }
 
+  /**
+   * Cari tunnel yang dirujuk DNS tetapi tidak muncul di daftar tunnel. Cloudflare mengembalikan
+   * daftar kosong (tanpa error) bila token tidak mencakup akun, jadi kasus ini perlu dideteksi
+   * sendiri supaya pengguna tahu cara memperbaiki tokennya.
+   */
+  async tunnelInsight(): Promise<CloudflareTunnelInsight> {
+    const { api, account } = await this.client()
+    const zones = await this.zones().catch(() => [] as CloudflareZone[])
+    // Ambil hanya CNAME ke tunnel (filter API), dengan cadangan daftar lengkap bila filter ditolak.
+    const tunnelCnames = (zoneId: string): Promise<CloudflareDnsRecord[]> =>
+      api
+        .list<ApiDnsRecord>(
+          `/zones/${zoneId}/dns_records?type=CNAME&content.endswith=.cfargotunnel.com`,
+          'membaca DNS'
+        )
+        .then((records) => records.map(toRecord))
+        .catch(() => this.listDns(zoneId).catch(() => [] as CloudflareDnsRecord[]))
+    const [listedAccess, ...lists] = await Promise.all([
+      this.hasAccountAccess(api, account.id, true),
+      ...zones.map((z) => tunnelCnames(z.id))
+    ])
+    const byTunnel = new Map<string, Set<string>>()
+    for (const record of (lists as CloudflareDnsRecord[][]).flat()) {
+      const id = TUNNEL_CNAME.exec(
+        record.type === 'CNAME' ? record.content : ''
+      )?.[1]?.toLowerCase()
+      if (id) byTunnel.set(id, (byTunnel.get(id) ?? new Set()).add(record.name))
+    }
+
+    let accountAccess = listedAccess as boolean
+    const first = byTunnel.keys().next().value
+    if (!accountAccess && first && (await this.probeTunnel(api, account.id, first)) === 'ok') {
+      // /accounts tidak mencantumkan akun, tetapi tunnel ternyata bisa dibaca langsung.
+      accountAccess = true
+      this.access = { accountId: account.id, ok: true }
+    }
+
+    const known = accountAccess ? await this.tunnels().catch(() => [] as CloudflareTunnel[]) : []
+    const knownIds = new Set(known.map((t) => t.id.toLowerCase()))
+    const entries = [...byTunnel.entries()].filter(([id]) => !knownIds.has(id))
+    const hidden: CloudflareHiddenTunnel[] = []
+    for (const batch of chunks(entries, 6)) {
+      hidden.push(
+        ...(await Promise.all(
+          batch.map(async ([id, names]) => ({
+            id,
+            hostnames: [...names].sort(),
+            state:
+              accountAccess && (await this.probeTunnel(api, account.id, id)) === 'missing'
+                ? ('missing' as const)
+                : ('no-access' as const)
+          }))
+        ))
+      )
+    }
+    return {
+      accountAccess,
+      hidden: hidden.sort((a, b) => b.hostnames.length - a.hostnames.length)
+    }
+  }
+
+  /**
+   * Apakah token mencakup akun ini. Tanpa itu Cloudflare mengembalikan daftar tunnel kosong,
+   * dan untuk token seperti ini permintaannya bisa makan sekitar 10 detik, jadi dilewati.
+   */
+  private async hasAccountAccess(
+    api: CloudflareApi,
+    accountId: string,
+    fresh = false
+  ): Promise<boolean> {
+    if (!fresh && this.access?.accountId === accountId) return this.access.ok
+    const listed = await listOrEmpty<Account>(api, '/accounts', 'membaca akun')
+    const ok = listed.some((a) => a.id === accountId)
+    this.access = { accountId, ok }
+    return ok
+  }
+
+  private async probeTunnel(
+    api: CloudflareApi,
+    accountId: string,
+    id: string
+  ): Promise<'ok' | 'no-access' | 'missing'> {
+    try {
+      await api.request('GET', `/accounts/${accountId}/cfd_tunnel/${id}`, undefined, 'tunnel')
+      return 'ok'
+    } catch (error) {
+      return error instanceof CloudflareError && error.status === 404 ? 'missing' : 'no-access'
+    }
+  }
+
   async tunnels(): Promise<CloudflareTunnel[]> {
     const { api, account } = await this.client()
+    if (!(await this.hasAccountAccess(api, account.id))) return []
     const tunnels = await api.list<ApiTunnel>(
       `/accounts/${account.id}/cfd_tunnel?is_deleted=false`,
       'membaca tunnel (Account › Cloudflare Tunnel)'

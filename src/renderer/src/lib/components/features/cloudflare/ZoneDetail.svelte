@@ -35,13 +35,21 @@
 
   const suffix = $derived(`.${zone.name}`)
   /** Semua tunnel beserta rute yang memakai domain ini. */
+  const inZone = (host: string): boolean => host === zone.name || host.endsWith(`.${zone.name}`)
   const zoneTunnels = $derived(
-    cloudflare.tunnels.map((t) => ({
-      tunnel: t,
-      routes: (cloudflare.allRoutes[t.id] ?? []).filter(
-        (r) => r.hostname === zone.name || r.hostname.endsWith(`.${zone.name}`)
-      )
-    }))
+    cloudflare.tunnels
+      .map((t) => ({
+        tunnel: t,
+        routes: (cloudflare.allRoutes[t.id] ?? []).filter((r) => inZone(r.hostname))
+      }))
+      // Satu tunnel saja: tetap tampil walau belum ada rute, supaya mudah ditambah.
+      .filter((t) => t.routes.length || cloudflare.tunnels.length === 1)
+  )
+  /** Tunnel yang hanya terlihat dari DNS (token belum bisa membacanya). */
+  const zoneHidden = $derived(
+    (cloudflare.insight?.hidden ?? [])
+      .map((h) => ({ item: h, hosts: h.hostnames.filter(inZone) }))
+      .filter((h) => h.hosts.length)
   )
 
   function manageTunnel(id: string): void {
@@ -258,10 +266,10 @@
       <p class="mr-auto text-sm font-semibold text-zinc-50">Tunnel</p>
       <span class="text-xs text-zinc-500">Rute yang memakai {zone.name}</span>
     </div>
-    {#if !zoneTunnels.length}
+    {#if !zoneTunnels.length && !zoneHidden.length}
       <p class="px-4 py-5 text-[13px] text-zinc-500">
-        Belum ada tunnel. Buat di tab Tunnel, atau minta Asisten AI: "online-kan aplikasi di port
-        3000 ke app.{zone.name}".
+        {cloudflare.tunnels.length ? 'Belum ada rute tunnel di domain ini.' : 'Belum ada tunnel.'}
+        Tambahkan di tab Tunnel, atau minta Asisten AI: "online-kan aplikasi di port 3000 ke app.{zone.name}".
       </p>
     {:else}
       <div class="divide-y divide-border/60">
@@ -294,6 +302,36 @@
             </div>
             <Button size="sm" variant="ghost" onclick={() => manageTunnel(tunnel.id)}>
               Kelola
+            </Button>
+          </div>
+        {/each}
+        {#each zoneHidden as { item, hosts } (item.id)}
+          <div class="flex flex-wrap items-start gap-3 px-4 py-3">
+            <div class="flex w-48 min-w-0 items-center gap-2">
+              <Icon
+                name={item.state === 'no-access' ? 'lock' : 'cloud'}
+                size={13}
+                class={[
+                  'shrink-0',
+                  item.state === 'no-access' ? 'text-amber-400' : 'text-zinc-500'
+                ]}
+              />
+              <span class="min-w-0">
+                <span class="block truncate font-mono text-[13px] font-medium text-zinc-100">
+                  {item.id.slice(0, 8)}
+                </span>
+                <span class="block truncate text-[11px] text-zinc-500">
+                  {item.state === 'no-access' ? 'Butuh izin token' : 'Tunnel tidak ada'}
+                </span>
+              </span>
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              {#each hosts as host (host)}
+                <span class="truncate font-mono text-xs text-zinc-200">{host}</span>
+              {/each}
+            </div>
+            <Button size="sm" variant="ghost" onclick={() => cloudflare.selectHidden(item.id)}>
+              Lihat
             </Button>
           </div>
         {/each}

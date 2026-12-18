@@ -73,6 +73,7 @@ const api: SeasibleApi = {
     install: (request) => invoke(cloudflare.install, request),
     zone: (id) => invoke(cloudflare.zone, id),
     listDns: (id) => invoke(cloudflare.listDns, id),
+    tunnelInsight: () => invoke(cloudflare.tunnelInsight),
     saveDns: (input) => invoke(cloudflare.saveDns, input),
     deleteDns: (zoneId, recordId) => invoke(cloudflare.deleteDns, zoneId, recordId),
     zoneSettings: (id) => invoke(cloudflare.zoneSettings, id),

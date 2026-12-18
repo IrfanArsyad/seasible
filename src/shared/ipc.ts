@@ -2,6 +2,7 @@ import type {
   CloudflareZoneSettings,
   CloudflareZoneSettingKey,
   CloudflareDnsRecord,
+  CloudflareTunnelInsight,
   CloudflareDnsInput,
   AiApprovalMode,
   AiChatRecord,
@@ -219,6 +220,7 @@ export const IpcChannels = {
     install: 'cloudflare:install',
     zone: 'cloudflare:zone',
     listDns: 'cloudflare:list-dns',
+    tunnelInsight: 'cloudflare:tunnel-insight',
     saveDns: 'cloudflare:save-dns',
     deleteDns: 'cloudflare:delete-dns',
     zoneSettings: 'cloudflare:zone-settings',
@@ -441,6 +443,7 @@ export interface SeasibleApi {
     install(request: CloudflareInstallRequest): Promise<RunSummary>
     zone(zoneId: string): Promise<CloudflareZone>
     listDns(zoneId: string): Promise<CloudflareDnsRecord[]>
+    tunnelInsight(): Promise<CloudflareTunnelInsight>
     /** Buat record baru (tanpa id) atau ubah record yang ada. */
     saveDns(input: CloudflareDnsInput): Promise<CloudflareDnsRecord>
     deleteDns(zoneId: string, recordId: string): Promise<void>

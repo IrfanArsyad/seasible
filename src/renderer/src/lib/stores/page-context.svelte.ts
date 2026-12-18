@@ -267,6 +267,14 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
       `Domain: ${cloudflare.zones.map((z) => `${z.name} (${z.status})`).join(', ') || 'belum ada'}`,
       `Tunnel: ${cloudflare.tunnels.map((t) => `${t.name} (${t.status})`).join(', ') || 'belum ada'}`
     ]
+    const blocked = cloudflare.insight?.hidden.filter((h) => h.state === 'no-access') ?? []
+    if (blocked.length)
+      lines.push(
+        `Peringatan: DNS memakai ${blocked.length} tunnel yang tidak bisa dibaca token (${cloudflare.insight?.accountAccess ? 'izin Cloudflare Tunnel belum ada' : 'Account Resources token belum mencakup akun'}). Domain: ${blocked
+          .flatMap((h) => h.hostnames)
+          .slice(0, 12)
+          .join(', ')}`
+      )
     if (cloudflare.tab === 'domains' && cloudflare.selectedZone) {
       const records = cloudflare.records
       lines.push(

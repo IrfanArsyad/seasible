@@ -17,6 +17,7 @@ export function registerCloudflareIpc(cloudflare: CloudflareService): void {
   handle(ch.zones, () => cloudflare.zones())
   handle(ch.zone, (id: string) => cloudflare.zone(String(id ?? '')))
   handle(ch.listDns, (id: string) => cloudflare.listDns(String(id ?? '')))
+  handle(ch.tunnelInsight, () => cloudflare.tunnelInsight())
   handle(ch.saveDns, (input: CloudflareDnsInput) => {
     if (!input || typeof input !== 'object') throw new Error('Data record tidak valid.')
     return cloudflare.saveDns(input)
