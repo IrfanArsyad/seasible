@@ -55,7 +55,10 @@ import {
   firewallScript,
   freeDbPortsScript,
   HOME_EXCLUDES,
+  loginFilesScript,
+  loginGroupsScript,
   loginMapScript,
+  userGroupsSource,
   removeOldLoginScript,
   sudoRepairScript,
   MYSQL_PREPARE,
@@ -1046,6 +1049,18 @@ async function sh(
   return result.stdout + '\n' + result.stderr
 }
 
+/** Grup tambahan user login di server lama (docker, adm, ...). */
+async function sourceGroups(ctx: StepContext, name: string): Promise<string[]> {
+  const result = await runRoot(ctx.source.client, userGroupsSource(name), ctx.source.password, {
+    timeoutMs: 60_000,
+    signal: ctx.signal
+  })
+  return result.stdout
+    .split('\n')
+    .map((g) => g.trim())
+    .filter((g) => /^[a-z_][a-z0-9_.-]*$/i.test(g))
+}
+
 /**
  * Jalankan perintah usulan AI satu per satu di server baru (sebagai root). Perintah disaring
  * lagi tepat sebelum dijalankan. Gagal satu tidak menghentikan yang lain.
@@ -1179,7 +1194,7 @@ const STEPS: StepDef[] = [
         const ipv6 = await sh(ctx, 'target', IPV6_ENABLE_TARGET, 600_000)
         if (/^@@reboot/m.test(ipv6)) {
           ctx.step.detail =
-            'IPv6 dimatikan dari boot di server baru, padahal aktif di server lama. Sudah diaktifkan dan berlaku setelah server baru di-reboot: reboot setelah clone selesai, lalu Ulangi langkah Docker bila ada project yang gagal.'
+            'IPv6 dimatikan dari boot di server baru, padahal aktif di server lama. Sudah diaktifkan dan berlaku setelah server baru di-reboot: reboot setelah clone selesai, lalu Ulangi langkah Firewall (supaya aturan IPv6 ikut dibuat) dan langkah Docker bila ada project yang gagal.'
           return 'warning'
         }
       }
@@ -1282,10 +1297,11 @@ const STEPS: StepDef[] = [
       const paths = [...ctx.selected]
         .filter((id) => id.startsWith('path:'))
         .map((id) => id.slice(5))
+      const groups = await sourceGroups(ctx, source)
       const out = await sh(
         ctx,
         'target',
-        loginMapScript(from, target, [...new Set([...paths, from.home])]),
+        loginMapScript(from, target, [...new Set([...paths, from.home])], groups),
         1_800_000
       )
       ctx.step.detail = `Milik ${source} (file, cron, service, PM2) sekarang milik ${target}`
@@ -1450,6 +1466,26 @@ const STEPS: StepDef[] = [
         .filter((dir) => !copied.some((c) => dir === c || dir.startsWith(c + '/')))
       if (extra.length)
         await copy(ctx, [...new Set(extra)], [...HOME_EXCLUDES, ...(ctx.request.excludes ?? [])])
+      // Langkah login-map sudah lewat: folder project yang baru disalin di sini dan grup docker
+      // (baru ada setelah Docker terpasang) dialihkan ke user login server baru di sini.
+      if (
+        mapsLogin({
+          source: ctx.source.host.user || 'root',
+          target: ctx.target.host.user || 'root'
+        })
+      ) {
+        const from = ctx.details.users.find((u) => u.name === ctx.source.host.user)
+        const groups = (await sourceGroups(ctx, ctx.source.host.user)).filter((g) => g === 'docker')
+        const script = [
+          from && extra.length
+            ? loginFilesScript(from, ctx.target.host.user, [...new Set(extra)])
+            : '',
+          loginGroupsScript(ctx.target.host.user, groups)
+        ]
+          .filter(Boolean)
+          .join('\n')
+        if (script) await sh(ctx, 'target', script, 1_800_000)
+      }
       // Database bawaan server baru yang memakai port container database: yang kosong dimatikan.
       const clashes = ctx.details.dbDocker.flatMap((c) => {
         const native = nativeDb(ctx.targetInfo, c.engine)

@@ -24,23 +24,36 @@ export const HOME_EXCLUDES = [
  * Tar dari server sumber, dikompresi. Kode keluar tar dicetak di stderr (`@@tar N`): 1 berarti
  * ada file yang berubah saat dibaca, yang wajar di server yang sedang berjalan.
  */
-export function tarSource(paths: string[], excludes: string[] = [], base = '/'): string {
+export function tarSource(
+  paths: string[],
+  excludes: string[] = [],
+  base = '/',
+  numeric = false
+): string {
   const rel = paths.map((p) => sq(p.replace(/^\/+/, '') || '.'))
   const ex = excludes.map((e) => `--exclude=${sq(e)}`).join(' ')
+  const num = numeric ? ' --numeric-owner' : ''
   return [
     `cd ${sq(base)} || exit 1`,
-    `( tar -cpf - --ignore-failed-read --warning=no-file-changed --warning=no-file-removed --warning=no-file-ignored --acls --xattrs ${ex} ${rel.join(' ')}; echo "@@tar $?" >&2 ) | ${GZIP}`
+    `( tar -cpf - --ignore-failed-read --warning=no-file-changed --warning=no-file-removed --warning=no-file-ignored --acls --xattrs${num} ${ex} ${rel.join(' ')}; echo "@@tar $?" >&2 ) | ${GZIP}`
   ].join('\n')
 }
 
 /**
  * Ekstrak di server tujuan. Pemilik file dipetakan lewat nama user (user dibuat lebih dulu
  * dengan UID yang sama bila bisa). `skipExisting` tidak menimpa file yang sudah ada.
+ * `exact`: UID angka apa adanya dan folder yang sudah ada ikut diberi pemilik/izin dari sumber
+ * (untuk volume Docker, yang isinya dipakai container dengan UID-nya sendiri).
  */
-export function tarTarget(base = '/', skipExisting = false): string {
+export function tarTarget(base = '/', skipExisting = false, exact = false): string {
+  const mode = exact
+    ? '--numeric-owner --overwrite-dir'
+    : skipExisting
+      ? '--skip-old-files'
+      : '--no-overwrite-dir'
   return [
     `mkdir -p ${sq(base)} && cd ${sq(base)} || exit 1`,
-    `${GUNZIP} | tar -xpf - --acls --xattrs --keep-directory-symlink ${skipExisting ? '--skip-old-files' : '--no-overwrite-dir'}`,
+    `${GUNZIP} | tar -xpf - --acls --xattrs --keep-directory-symlink ${mode}`,
     'echo "@@untar $?" >&2'
   ].join('\n')
 }
@@ -281,21 +294,12 @@ echo "@@code 0"
 export function loginMapScript(
   from: { name: string; uid: number; gid: number },
   to: string,
-  paths: string[]
+  paths: string[],
+  groups: string[] = []
 ): string {
-  const list = paths.map(sq).join(' ')
   return [
-    `SRC=${sq(from.name)}; DST=${sq(to)}; SUID=${from.uid}; SGID=${from.gid}`,
-    'if id "$SRC" >/dev/null 2>&1; then echo "user $SRC ada di server baru, tidak dialihkan"; exit 0; fi',
-    'G=$(id -gn "$DST")',
-    'OWNER=$(getent passwd "$SUID" | cut -d: -f1)',
-    `for p in ${list}; do`,
-    '  [ -e "$p" ] || continue',
-    '  if [ -z "$OWNER" ]; then find "$p" -xdev -uid "$SUID" -exec chown -h "$DST:$G" {} + 2>/dev/null',
-    '  elif [ "$OWNER" != "$DST" ]; then echo "@@skip UID $SUID di server baru dipakai $OWNER; file milik $SRC di $p tidak dialihkan otomatis"; fi',
-    '  getent group "$SGID" >/dev/null || find "$p" -xdev -gid "$SGID" -exec chgrp -h "$G" {} + 2>/dev/null',
-    'done',
-    'echo "file milik $SRC di folder yang disalin sekarang milik $DST"',
+    loginFilesScript(from, to, paths),
+    loginGroupsScript(to, groups),
     'C=/var/spool/cron/crontabs',
     'if [ -f "$C/$SRC" ]; then',
     `  { crontab -u "$DST" -l 2>/dev/null; grep -v '^#' "$C/$SRC"; } | awk 'NF && !seen[$0]++' | crontab -u "$DST" - && rm -f "$C/$SRC" && echo "cron $SRC digabung ke crontab $DST"`,
@@ -310,6 +314,61 @@ export function loginMapScript(
     'exit 0'
   ].join('\n')
 }
+
+/**
+ * File milik user lama di `paths` dialihkan ke user baru. UID lama sering juga dipakai container
+ * (misalnya `user: "1000:1000"` di compose, yang di server lama kebetulan sama dengan user login),
+ * jadi UID itu tetap diberi akses lewat ACL, termasuk ACL bawaan folder supaya file baru dari
+ * container bisa diubah user baru dan sebaliknya. Hanya bila UID lama tidak dipakai user lain.
+ */
+export function loginFilesScript(
+  from: { name: string; uid: number; gid: number },
+  to: string,
+  paths: string[]
+): string {
+  const list = paths.map(sq).join(' ')
+  return [
+    `SRC=${sq(from.name)}; DST=${sq(to)}; SUID=${from.uid}; SGID=${from.gid}`,
+    'if id "$SRC" >/dev/null 2>&1; then echo "user $SRC ada di server baru, tidak dialihkan"; exit 0; fi',
+    'G=$(id -gn "$DST")',
+    'OWNER=$(getent passwd "$SUID" | cut -d: -f1)',
+    'if [ -z "$OWNER" ] && ! command -v setfacl >/dev/null 2>&1; then',
+    '  { apt-get install -y -q acl || dnf install -y -q acl || yum install -y -q acl; } >/dev/null 2>&1',
+    'fi',
+    'ACL=0; command -v setfacl >/dev/null 2>&1 && ACL=1',
+    `for p in ${list}; do`,
+    '  [ -e "$p" ] || continue',
+    '  if [ -z "$OWNER" ]; then',
+    '    if [ $ACL = 1 ]; then',
+    '      find "$p" -xdev -uid "$SUID" ! -type l -exec setfacl -m "u:$SUID:rwX" {} + 2>/dev/null',
+    '      find "$p" -xdev -uid "$SUID" -type d -exec setfacl -m "d:u:$SUID:rwX,d:u:$DST:rwX" {} + 2>/dev/null',
+    '    fi',
+    '    find "$p" -xdev -uid "$SUID" -exec chown -h "$DST:$G" {} + 2>/dev/null',
+    '  elif [ "$OWNER" != "$DST" ]; then echo "@@skip UID $SUID di server baru dipakai $OWNER; file milik $SRC di $p tidak dialihkan otomatis"; fi',
+    '  getent group "$SGID" >/dev/null || find "$p" -xdev -gid "$SGID" -exec chgrp -h "$G" {} + 2>/dev/null',
+    'done',
+    'echo "file milik $SRC di folder yang disalin sekarang milik $DST"',
+    '[ -z "$OWNER" ] && [ $ACL = 1 ] && echo "UID $SUID (dipakai container seperti di server lama) tetap bisa menulis lewat ACL"',
+    '[ -z "$OWNER" ] && [ $ACL = 0 ] && echo "@@skip setfacl tidak ada: container yang berjalan dengan UID $SUID mungkin tidak bisa menulis ke folder project"',
+    'true'
+  ].join('\n')
+}
+
+/** User baru ikut masuk grup tambahan user lama yang ada di server baru (docker, adm, ...). */
+export function loginGroupsScript(to: string, groups: string[]): string {
+  if (!groups.length) return ''
+  return [
+    `for g in ${groups.map(sq).join(' ')}; do`,
+    '  getent group "$g" >/dev/null || continue',
+    `  id -nG ${sq(to)} | tr ' ' '\\n' | grep -qxF "$g" && continue`,
+    `  usermod -aG "$g" ${sq(to)} && echo "${to} masuk grup $g seperti user lama"`,
+    'done'
+  ].join('\n')
+}
+
+/** Grup tambahan user di server lama (tanpa grup utamanya sendiri). */
+export const userGroupsSource = (name: string): string =>
+  `id -nG ${sq(name)} 2>/dev/null | tr ' ' '\\n' | grep -vxF ${sq(name)}`
 
 /** Port PostgreSQL cluster yang sedang online. */
 const PG_PORT = `PORT=$(pg_lsclusters -h 2>/dev/null | awk '$4=="online"{print $3; exit}'); PORT=\${PORT:-5432}`
@@ -443,7 +502,7 @@ export function volumesSource(volumes: string[], stop: boolean): string {
           '[ -n "$IDS" ] && docker stop -t 30 $IDS >/dev/null 2>&1'
         ].join('\n')
       : '',
-    tarSource(paths, [], '$ROOT/volumes').replace(`cd '$ROOT/volumes'`, 'cd "$ROOT/volumes"')
+    tarSource(paths, [], '$ROOT/volumes', true).replace(`cd '$ROOT/volumes'`, 'cd "$ROOT/volumes"')
   ]
     .filter(Boolean)
     .join('\n')
@@ -452,7 +511,7 @@ export function volumesSource(volumes: string[], stop: boolean): string {
 export function volumesTarget(): string {
   return [
     'ROOT=$(docker info -f "{{.DockerRootDir}}" 2>/dev/null); ROOT=${ROOT:-/var/lib/docker}',
-    tarTarget('$ROOT/volumes').replace(/'\$ROOT\/volumes'/g, '"$ROOT/volumes"')
+    tarTarget('$ROOT/volumes', false, true).replace(/'\$ROOT\/volumes'/g, '"$ROOT/volumes"')
   ].join('\n')
 }
 
