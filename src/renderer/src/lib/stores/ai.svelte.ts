@@ -35,6 +35,9 @@ export type AiEntry =
       runId?: string
       workflowId?: string
       playbook?: string
+      /** Waktu mulai dan selesai (ms), untuk menampilkan lama proses. */
+      startedAt?: number
+      endedAt?: number
     }
   | {
       id: string
@@ -398,6 +401,8 @@ class AiStore {
             e.kind === 'tool' && e.callId === event.callId
         )
         if (existing) {
+          if (event.status === 'running') existing.startedAt ??= Date.now()
+          else if (existing.status === 'running') existing.endedAt = Date.now()
           existing.status = event.status
           existing.summary = event.summary
           existing.runId = event.runId ?? existing.runId
@@ -413,7 +418,8 @@ class AiStore {
             status: event.status,
             runId: event.runId,
             workflowId: event.workflowId,
-            playbook: event.playbook
+            playbook: event.playbook,
+            ...(event.status === 'running' ? { startedAt: Date.now() } : {})
           })
         }
         if (event.name === 'save_workflow' && event.status === 'done' && event.workflowId)

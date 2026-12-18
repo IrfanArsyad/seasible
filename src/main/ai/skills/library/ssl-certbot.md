@@ -102,6 +102,7 @@ DNS-01 tidak butuh port 80 dan tetap jalan meski domain di-proxy Cloudflare (ora
 ## Renewal
 
 - Timer: apt → `certbot.timer`; snap → `snap.certbot.renew.timer`; RHEL EPEL → `certbot-renew.timer`.
+- Saat dijalankan tanpa terminal (seperti dari Seasible/Ansible), `certbot renew` sengaja diam menunggu acak hingga ~8 menit sebelum mulai. Untuk renew manual tambahkan `--no-random-sleep-on-renew`; bila certbot dipanggil lewat skrip/container milik pengguna, beri tahu pengguna bahwa perintahnya bisa lama.
 - Renew hanya terjadi kalau sisa masa berlaku < ~30 hari (atau sepertiga masa berlaku). Paksa: `certbot renew --cert-name <nama> --force-renewal` (hemat-hemat, kena rate limit).
 - Metode renew disimpan di `/etc/letsencrypt/renewal/<nama>.conf` (`authenticator = nginx|webroot|dns-cloudflare|standalone`).
 - Reload web server setelah renew: plugin nginx/apache otomatis; webroot/dns/standalone butuh hook. Global hook:

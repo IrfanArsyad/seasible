@@ -11,6 +11,7 @@
   import { toast } from '../../../stores/toast.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import { attempt } from '../../../utils/action'
+  import { formatDuration } from '../../../utils/format'
   import { Alert, Badge, Button, Icon, Spinner, Tooltip } from '../../ui'
   import { aiConfigured } from '../../../utils/ai-providers'
   import { imageFiles, imageUrl, MAX_ATTACHMENTS, readImage } from '../../../utils/images'
@@ -188,6 +189,23 @@
   function openPlaybook(name: string): void {
     playbooks.requested = name
     router.go('playbooks')
+  }
+
+  /** Lama sebuah tool: berjalan terus saat running, ditampilkan setelah selesai bila ≥ 10 detik. */
+  function toolTime(entry: { status: string; startedAt?: number; endedAt?: number }): {
+    text: string
+    long: boolean
+  } {
+    if (!entry.startedAt) return { text: '', long: false }
+    const running = entry.status === 'running'
+    const end = running ? now : entry.endedAt
+    if (!end) return { text: '', long: false }
+    const ms = end - entry.startedAt
+    if (ms < (running ? 3000 : 10_000)) return { text: '', long: false }
+    return {
+      text: formatDuration(new Date(entry.startedAt).toISOString(), new Date(end).toISOString()),
+      long: running && ms > 60_000
+    }
   }
 
   function openRun(runId: string): void {
@@ -382,6 +400,7 @@
             </div>
           {:else if entry.kind === 'tool'}
             {@const access = entry.status === 'done' ? runAccess(entry.runId) : []}
+            {@const time = toolTime(entry)}
             <div class="-my-2 flex flex-col gap-2">
               <div class="flex min-w-0 items-center gap-2 text-xs text-zinc-400">
                 <span class="flex size-4 shrink-0 items-center justify-center">
@@ -396,6 +415,9 @@
                   {/if}
                 </span>
                 <span class="min-w-0 truncate font-mono text-[11.5px]">{entry.summary}</span>
+                {#if time.text}
+                  <span class="shrink-0 text-zinc-500 tabular-nums">{time.text}</span>
+                {/if}
                 {#if entry.workflowId && entry.name === 'save_workflow' && entry.status === 'done'}
                   <button
                     type="button"
@@ -424,6 +446,12 @@
                   </button>
                 {/if}
               </div>
+              {#if time.long}
+                <p class="pl-6 text-[11.5px] leading-relaxed text-zinc-500">
+                  Masih berjalan di server. Output baru muncul setelah perintah selesai. Perintah
+                  seperti certbot renew, apt upgrade, atau docker pull memang bisa lama.
+                </p>
+              {/if}
               {#if access.length}
                 <div class="pl-6"><RunAccessCard {access} /></div>
               {/if}
