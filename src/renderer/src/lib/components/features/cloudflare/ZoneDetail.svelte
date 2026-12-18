@@ -187,7 +187,9 @@
           {#if zone.paused}<Badge tone="warning">Dijeda</Badge>{/if}
         </div>
         <p class="mt-1 text-xs text-zinc-500">
-          {zone.plan ?? 'Paket tidak diketahui'} · {cloudflare.records.length} record DNS
+          {zone.plan ?? 'Paket tidak diketahui'} · {cloudflare.recordsError
+            ? 'record DNS belum terbaca'
+            : `${cloudflare.records.length} record DNS`}
         </p>
       </div>
       <a
@@ -347,7 +349,42 @@
       <Button variant="primary" icon="plus" onclick={add}>Tambah record</Button>
     </div>
 
-    {#if cloudflare.recordsLoading && !cloudflare.records.length}
+    {#if cloudflare.recordsError}
+      {@const needsPermission = cloudflare.recordsError.startsWith('Token belum punya izin')}
+      <div class="p-4">
+        <Alert
+          tone="warning"
+          icon="lock"
+          title={needsPermission ? 'Token belum punya izin DNS' : 'Record DNS tidak bisa dibaca'}
+        >
+          {#if needsPermission}
+            <p>Tokennya masih sah, hanya izin Zone › DNS yang belum ada. Tambahkan izinnya:</p>
+            <ol class="mt-1.5 list-decimal space-y-0.5 pl-5">
+              <li>Buka dash.cloudflare.com › My Profile › API Tokens, klik Edit pada token ini.</li>
+              <li>Di Permissions, tambah baris <b>Zone › DNS › Edit</b>.</li>
+              <li>Di Zone Resources, pilih Include › All zones.</li>
+              <li>Continue to summary › Update token, lalu klik Cek ulang di sini.</li>
+            </ol>
+            <p class="mt-1.5 text-xs opacity-80">
+              Token tidak perlu diganti atau ditempel ulang di Seasible.
+            </p>
+          {:else}
+            <p>{cloudflare.recordsError}</p>
+          {/if}
+          {#snippet action()}
+            <Button
+              size="sm"
+              variant="soft"
+              icon="refresh"
+              loading={cloudflare.recordsLoading}
+              onclick={() => cloudflare.loadZone()}
+            >
+              Cek ulang
+            </Button>
+          {/snippet}
+        </Alert>
+      </div>
+    {:else if cloudflare.recordsLoading && !cloudflare.records.length}
       <div class="flex flex-col gap-2 p-4">
         <Skeleton class="h-9" />
         <Skeleton class="h-9" />

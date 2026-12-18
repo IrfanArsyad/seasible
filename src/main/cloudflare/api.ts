@@ -55,9 +55,30 @@ export class CloudflareApi {
 
     const data = (await res.json().catch(() => null)) as Envelope<T> | null
     if (res.ok && data?.success) return data.result
+    return this.fail(res.status, data, what)
+  }
 
+  /**
+   * Terjemahkan respons gagal jadi pesan. Cloudflare menjawab 403 "Authentication error (10000)"
+   * baik untuk token yang tidak sah maupun token sah yang kurang izin; token diverifikasi dulu
+   * supaya pengguna tahu mana yang terjadi.
+   */
+  private async fail(
+    status: number,
+    data: { errors?: { code: number; message: string }[] } | null,
+    what: string
+  ): Promise<never> {
     const detail = data?.errors?.map((e) => `${e.message} (${e.code})`).join('; ') ?? ''
-    throw new CloudflareError(explain(res.status, detail, what), res.status)
+    let tokenValid: boolean | undefined
+    if (status === 403 || data?.errors?.some((e) => e.code === 10000)) {
+      tokenValid = await this.fetcher(`${this.base}/user/tokens/verify`, {
+        headers: { Authorization: `Bearer ${this.token}` },
+        signal: AbortSignal.timeout(10_000)
+      })
+        .then(async (r) => r.ok && ((await r.json()) as Envelope<unknown>).success)
+        .catch(() => undefined)
+    }
+    throw new CloudflareError(explain(status, detail, what, tokenValid), status)
   }
 
   /** Ambil semua halaman dari endpoint daftar. */
@@ -74,10 +95,7 @@ export class CloudflareApi {
         )
       })
       const data = (await res.json().catch(() => null)) as Envelope<T[]> | null
-      if (!res.ok || !data?.success) {
-        const detail = data?.errors?.map((e) => `${e.message} (${e.code})`).join('; ') ?? ''
-        throw new CloudflareError(explain(res.status, detail, what), res.status)
-      }
+      if (!res.ok || !data?.success) return this.fail(res.status, data, what)
       items.push(...data.result)
       if (!data.result_info || page >= data.result_info.total_pages) break
     }
@@ -85,17 +103,25 @@ export class CloudflareApi {
   }
 }
 
-function explain(status: number, detail: string, what: string): string {
+/** Langkah singkat mengedit token di dashboard Cloudflare. */
+const EDIT_TOKEN = 'Buka dash.cloudflare.com › My Profile › API Tokens › Edit pada token ini'
+
+function explain(status: number, detail: string, what: string, tokenValid?: boolean): string {
   const suffix = detail ? ` Detail: ${detail}` : ''
   // 401 "Not authorized" (1001) berarti token sah tetapi tidak mencakup resource ini.
   if (/not authorized|unauthorized to access/i.test(detail)) {
-    return `Token tidak punya akses untuk ${what}. Edit token di dashboard Cloudflare: pastikan izinnya ${REQUIRED_PERMISSIONS}, dan Account Resources mencakup akun Anda.${suffix}`
+    return `Token tidak punya akses untuk ${what}. ${EDIT_TOKEN}: pastikan izinnya ${REQUIRED_PERMISSIONS}, dan Account Resources mencakup akun Anda.${suffix}`
   }
-  if (status === 401 || /invalid api token|authentication error/i.test(detail)) {
+  // Token masih sah tetapi ditolak: izinnya yang kurang, bukan tokennya yang salah.
+  if (tokenValid === true || (status === 403 && tokenValid === undefined)) {
+    return `Token belum punya izin untuk ${what}. ${EDIT_TOKEN}, tambahkan izin itu, lalu simpan (tokennya tetap sama). Izin lengkap untuk Seasible: ${REQUIRED_PERMISSIONS}.${suffix}`
+  }
+  if (
+    status === 401 ||
+    tokenValid === false ||
+    /invalid api token|authentication error/i.test(detail)
+  ) {
     return `Token Cloudflare ditolak. Pastikan token disalin lengkap dan belum dicabut.${suffix}`
-  }
-  if (status === 403 || /unauthorized to access/i.test(detail)) {
-    return `Token tidak punya izin untuk ${what}. Edit token di dashboard Cloudflare dan pastikan izinnya: ${REQUIRED_PERMISSIONS}.${suffix}`
   }
   if (status === 429)
     return 'Terlalu banyak permintaan ke Cloudflare. Tunggu sebentar lalu coba lagi.'

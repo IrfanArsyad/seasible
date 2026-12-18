@@ -11,6 +11,7 @@ import type {
   CloudflareTunnelInsight,
   CloudflareZone
 } from '@shared/types'
+import { toMessage } from '@shared/errors'
 import { api } from '../api/client'
 
 /** State halaman Cloudflare: koneksi akun, domain, tunnel, dan rute tunnel terpilih. */
@@ -39,6 +40,8 @@ class CloudflareStore {
   selectedZoneId = $state<string | null>(null)
   records = $state<CloudflareDnsRecord[]>([])
   recordsLoading = $state(false)
+  /** Record DNS gagal dimuat (biasanya izin token kurang); ditampilkan di kartu Record DNS. */
+  recordsError = $state<string | null>(null)
   settings = $state<CloudflareZoneSettings | null>(null)
   selectedZone = $derived(this.zones.find((z) => z.id === this.selectedZoneId) ?? null)
 
@@ -131,17 +134,24 @@ class CloudflareStore {
     if (!id) {
       this.records = []
       this.settings = null
+      this.recordsError = null
       return
     }
     this.recordsLoading = true
     try {
       const [records, settings] = await Promise.all([
-        api.cloudflare.listDns(id),
+        api.cloudflare.listDns(id).catch((error: unknown) => error as Error),
         api.cloudflare.zoneSettings(id).catch(() => null)
       ])
       if (this.selectedZoneId !== id) return
-      this.records = records
       this.settings = settings
+      if (records instanceof Error) {
+        this.records = []
+        this.recordsError = toMessage(records)
+      } else {
+        this.records = records
+        this.recordsError = null
+      }
     } finally {
       this.recordsLoading = false
     }
