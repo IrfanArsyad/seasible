@@ -1,5 +1,7 @@
 import type {
   AiApprovalMode,
+  AiChatRecord,
+  AiChatSummary,
   AiEvent,
   AiMessage,
   AiTestResult,
@@ -148,6 +150,10 @@ export const IpcChannels = {
     cancel: 'ai:cancel',
     approve: 'ai:approve',
     test: 'ai:test',
+    historyList: 'ai:history-list',
+    historyGet: 'ai:history-get',
+    historySave: 'ai:history-save',
+    historyRemove: 'ai:history-remove',
     /** Event main -> renderer. */
     event: 'ai:event'
   },
@@ -343,6 +349,11 @@ export interface SeasibleApi {
     approve(approvalId: string, allowed: boolean, autoAfter?: boolean): Promise<void>
     /** Cek alamat API AI dan ambil daftar model. */
     test(): Promise<AiTestResult>
+    /** Riwayat percakapan, terbaru dulu. */
+    historyList(): Promise<AiChatSummary[]>
+    historyGet(id: string): Promise<AiChatRecord | null>
+    historySave(record: AiChatRecord): Promise<void>
+    historyRemove(id: string): Promise<void>
     onEvent(listener: (event: AiEvent) => void): Unsubscribe
   }
   terminal: {

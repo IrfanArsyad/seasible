@@ -346,6 +346,26 @@ export interface AiMessage {
   tool_call_id?: string
 }
 
+/** Ringkasan satu percakapan asisten di riwayat. */
+export interface AiChatSummary {
+  id: string
+  title: string
+  updatedAt: string
+  /** Jumlah pesan pengguna. */
+  turns: number
+}
+
+/**
+ * Percakapan tersimpan. `entries` dan `usage` adalah tampilan milik renderer (disimpan apa adanya);
+ * `messages` yang dikirim lagi ke model saat percakapan dilanjutkan.
+ */
+export interface AiChatRecord extends AiChatSummary {
+  createdAt: string
+  messages: AiMessage[]
+  entries: unknown[]
+  usage: unknown
+}
+
 export type AiToolStatus = 'running' | 'done' | 'error' | 'denied'
 
 /**

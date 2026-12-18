@@ -10,6 +10,8 @@
   import { attempt } from '../lib/utils/action'
 
   let hostId = $state('')
+  /** Panel web di server disembunyikan sampai dibutuhkan. */
+  let showTunnels = $state(false)
 
   const hostOptions = $derived(
     inventory.activeHosts.map((h) => ({ value: h.id, label: h.name, description: h.address }))
@@ -44,6 +46,18 @@
         triggerClass="w-56"
       />
       <Button
+        variant={showTunnels ? 'soft' : 'secondary'}
+        icon="link"
+        tooltip="Buka panel web yang berjalan di server (misalnya wg-easy) lewat SSH"
+        onclick={() => (showTunnels = !showTunnels)}
+      >
+        Panel web{#if terminals.tunnels.length}<span
+            class="ml-1 rounded-full bg-primary-500/20 px-1.5 text-[11px] text-primary-300 tabular-nums"
+          >
+            {terminals.tunnels.length}
+          </span>{/if}
+      </Button>
+      <Button
         variant="primary"
         icon="terminal"
         loading={terminals.connecting}
@@ -55,7 +69,7 @@
     </div>
   {/snippet}
 
-  <div class="grid min-h-0 flex-1 grid-cols-[1fr_300px] gap-6">
+  <div class={['grid min-h-0 flex-1 gap-6', showTunnels ? 'grid-cols-[1fr_300px]' : 'grid-cols-1']}>
     <Card padded={false} class="min-h-0 overflow-hidden">
       <div class="flex h-full flex-col">
         {#if terminals.tabs.length}
@@ -139,9 +153,12 @@
       </div>
     </Card>
 
-    <TunnelPanel
-      hostId={active?.session.hostId ?? (hostId || null)}
-      hostName={active?.session.hostName}
-    />
+    {#if showTunnels}
+      <TunnelPanel
+        hostId={active?.session.hostId ?? (hostId || null)}
+        hostName={active?.session.hostName}
+        onclose={() => (showTunnels = false)}
+      />
+    {/if}
   </div>
 </Page>

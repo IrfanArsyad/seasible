@@ -7,9 +7,11 @@
     /** Host terminal yang sedang aktif; tunnel baru dibuat ke host ini. */
     hostId: string | null
     hostName?: string
+    /** Tombol tutup panel. */
+    onclose?: () => void
   }
 
-  let { hostId, hostName }: Props = $props()
+  let { hostId, hostName, onclose }: Props = $props()
 
   let port = $state('51821')
   let opening = $state(false)
@@ -31,6 +33,17 @@
   description="Buka panel yang berjalan di server (misalnya wg-easy) tanpa membuka port ke internet. Lalu lintasnya lewat koneksi SSH ke server."
   class="min-h-0"
 >
+  {#snippet actions()}
+    {#if onclose}
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        icon="x"
+        tooltip="Sembunyikan panel"
+        onclick={onclose}
+      />
+    {/if}
+  {/snippet}
   <form class="flex items-end gap-2" onsubmit={open}>
     <Input
       label={hostName ? `Port panel di ${hostName}` : 'Port panel di server'}

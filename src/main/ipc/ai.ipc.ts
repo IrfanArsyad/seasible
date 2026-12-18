@@ -1,9 +1,10 @@
 import { IpcChannels } from '@shared/ipc'
-import type { AiApprovalMode, AiMessage } from '@shared/types'
+import type { AiApprovalMode, AiChatRecord, AiMessage } from '@shared/types'
 import type { AiService } from '../services/ai.service'
+import type { ChatHistoryService } from '../services/chat-history.service'
 import { handle } from './handle'
 
-export function registerAiIpc(ai: AiService): void {
+export function registerAiIpc(ai: AiService, chats: ChatHistoryService): void {
   const ch = IpcChannels.ai
   handle(
     ch.chat,
@@ -20,4 +21,19 @@ export function registerAiIpc(ai: AiService): void {
     ai.approve(String(approvalId), Boolean(allowed), autoAfter === true)
   )
   handle(ch.test, () => ai.test())
+  handle(ch.historyList, () => chats.list())
+  handle(ch.historyGet, (id: string) => chats.get(String(id)))
+  handle(ch.historySave, (record: AiChatRecord) => {
+    if (!record || typeof record !== 'object' || !Array.isArray(record.messages))
+      throw new Error('Percakapan tidak valid.')
+    return chats.save({
+      ...record,
+      id: String(record.id),
+      title: String(record.title ?? ''),
+      createdAt: String(record.createdAt ?? new Date().toISOString()),
+      updatedAt: new Date().toISOString(),
+      entries: Array.isArray(record.entries) ? record.entries : []
+    })
+  })
+  handle(ch.historyRemove, (id: string) => chats.remove(String(id)))
 }

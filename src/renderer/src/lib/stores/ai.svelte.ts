@@ -1,5 +1,6 @@
 import type {
   AiApprovalMode,
+  AiChatSummary,
   AiEvent,
   AiImage,
   AiMessage,
@@ -14,9 +15,12 @@ import { router } from './router.svelte'
 import { workflows } from './workflows.svelte'
 
 export type AiEntry =
-  | { id: string; kind: 'user'; text: string; images?: AiImage[] }
+  /** `msgIndex`: posisi pesan ini di `messages`, untuk edit/ulangi dari titik ini. */
+  | { id: string; kind: 'user'; text: string; images?: AiImage[]; msgIndex?: number; at?: string }
   | { id: string; kind: 'assistant'; text: string; meta?: TurnMeta }
   | { id: string; kind: 'error'; text: string }
+  /** Catatan kecil di alur percakapan, misalnya "Dihentikan". */
+  | { id: string; kind: 'notice'; text: string }
   | {
       id: string
       kind: 'tool'
@@ -66,6 +70,8 @@ export interface ConversationUsage {
 }
 
 const MODE_KEY = 'seasible.ai.mode'
+/** Percakapan yang terakhir dibuka, dilanjutkan saat aplikasi dibuka lagi. */
+const CURRENT_KEY = 'seasible.ai.current'
 
 const newId = (): string => crypto.randomUUID()
 
@@ -81,17 +87,32 @@ class AiStore {
   /** Manual: setiap perintah menunggu izin. Otomatis: yang tidak berisiko langsung jalan. */
   mode = $state<AiApprovalMode>(localStorage.getItem(MODE_KEY) === 'auto' ? 'auto' : 'manual')
   usage = $state<ConversationUsage | null>(null)
+  /** Kotak tulis dipakai bersama panel samping dan halaman penuh. */
+  draft = $state('')
+  attachments = $state<AiImage[]>([])
+  /** Riwayat percakapan, terbaru dulu. */
+  history = $state<AiChatSummary[]>([])
+  /** Kapan giliran yang sedang berjalan dimulai (untuk penghitung "Berpikir… N dtk"). */
+  turnStartedAt = $state<number | null>(null)
+  /** Id percakapan yang sedang tampil. */
+  currentId = $state(newId())
 
   /** Token giliran yang sedang berjalan, ditempel ke jawaban terakhir saat selesai. */
   private turn = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
 
   private messages: AiMessage[] = []
-  private chatId = newId()
+  private createdAt = new Date().toISOString()
+  private stopping = false
   private connected = false
+
+  private get chatId(): string {
+    return this.currentId
+  }
 
   connect(): () => void {
     if (this.connected) return () => undefined
     this.connected = true
+    void this.restore()
     const off = api.ai.onEvent((event) => this.handle(event))
     return () => {
       off()
@@ -109,33 +130,173 @@ class AiStore {
       id: newId(),
       kind: 'user',
       text: typed,
+      msgIndex: this.messages.length,
+      at: new Date().toISOString(),
       ...(images.length ? { images } : {})
     })
     this.messages.push({ role: 'user', content, ...(images.length ? { images } : {}) })
     this.busy = true
+    this.stopping = false
     const chatId = this.chatId
     const started = performance.now()
+    this.turnStartedAt = Date.now()
     this.turn = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
+    const entriesAtStart = this.entries.length
+    void this.persist()
     try {
       const result = await api.ai.chat(chatId, this.messages, screenContext(), this.mode)
       if (chatId === this.chatId) this.messages = result
     } catch (error) {
       if (chatId === this.chatId) {
-        this.entries.push({ id: newId(), kind: 'error', text: toMessage(error) })
-        // Buang pesan terakhir supaya bisa dikirim ulang tanpa duplikat.
-        this.messages.pop()
+        if (this.stopping) {
+          // Dihentikan: pertanyaan dan jawaban setengah jadi tetap jadi bagian percakapan.
+          const partial = this.entries
+            .slice(entriesAtStart)
+            .filter((e) => e.kind === 'assistant')
+            .map((e) => e.text)
+            .join('\n\n')
+            .trim()
+          this.messages.push({
+            role: 'assistant',
+            content: partial
+              ? `${partial}\n\n(dihentikan pengguna)`
+              : '(dihentikan pengguna sebelum menjawab)'
+          })
+          this.entries.push({ id: newId(), kind: 'notice', text: 'Dihentikan' })
+        } else {
+          this.entries.push({ id: newId(), kind: 'error', text: toMessage(error) })
+          // Buang pesan terakhir supaya bisa dikirim ulang tanpa duplikat.
+          this.messages.pop()
+        }
       }
     } finally {
       if (chatId === this.chatId) {
         this.busy = false
+        this.turnStartedAt = null
         this.closePending()
         this.finishTurn(started)
+        void this.persist()
       }
     }
   }
 
   async stop(): Promise<void> {
+    if (this.busy) this.stopping = true
     await api.ai.cancel(this.chatId).catch(() => undefined)
+  }
+
+  /** Kirim isi kotak tulis (teks dan lampiran). */
+  async submit(text = this.draft): Promise<void> {
+    if (this.busy) return
+    const images = text === this.draft ? this.attachments : []
+    if (!text.trim() && !images.length) return
+    if (text === this.draft) {
+      this.draft = ''
+      this.attachments = []
+    }
+    await this.send(text, images)
+  }
+
+  /**
+   * Hapus pesan pengguna `entry` beserta semua sesudahnya, lalu kembalikan isinya. Dipakai untuk
+   * edit dan ulangi jawaban.
+   */
+  private rewind(
+    entry: Extract<AiEntry, { kind: 'user' }>
+  ): { text: string; images: AiImage[] } | null {
+    if (this.busy || entry.msgIndex === undefined) return null
+    const at = this.entries.indexOf(entry)
+    if (at < 0) return null
+    this.entries = this.entries.slice(0, at)
+    this.messages = this.messages.slice(0, entry.msgIndex)
+    return { text: entry.text, images: entry.images ?? [] }
+  }
+
+  /** Taruh pesan kembali di kotak tulis untuk diubah; percakapan mundur ke sebelum pesan itu. */
+  edit(entry: Extract<AiEntry, { kind: 'user' }>): void {
+    const back = this.rewind(entry)
+    if (!back) return
+    this.draft = back.text
+    this.attachments = back.images
+    void this.persist()
+  }
+
+  /** Minta jawaban baru untuk pesan pengguna terakhir. */
+  async retry(): Promise<void> {
+    const last = this.lastUser()
+    if (!last) return
+    const back = this.rewind(last)
+    if (back) await this.send(back.text || ' ', back.images)
+  }
+
+  lastUser(): Extract<AiEntry, { kind: 'user' }> | undefined {
+    return this.entries.findLast((e): e is Extract<AiEntry, { kind: 'user' }> => e.kind === 'user')
+  }
+
+  /** Muat ulang daftar riwayat. */
+  async loadHistory(): Promise<void> {
+    this.history = await api.ai.historyList()
+  }
+
+  /** Buka percakapan dari riwayat. */
+  async open(id: string): Promise<void> {
+    if (this.busy || id === this.currentId) return
+    const record = await api.ai.historyGet(id)
+    if (!record) {
+      this.history = this.history.filter((h) => h.id !== id)
+      throw new Error('Percakapan ini tidak ditemukan lagi.')
+    }
+    this.currentId = record.id
+    this.createdAt = record.createdAt
+    this.messages = record.messages
+    this.entries = record.entries as AiEntry[]
+    this.usage = (record.usage as ConversationUsage | null) ?? null
+    this.closePending()
+    localStorage.setItem(CURRENT_KEY, record.id)
+  }
+
+  async remove(id: string): Promise<void> {
+    await api.ai.historyRemove(id)
+    this.history = this.history.filter((h) => h.id !== id)
+    if (id === this.currentId) this.reset()
+  }
+
+  /** Simpan percakapan yang sedang tampil ke riwayat. */
+  private async persist(): Promise<void> {
+    const first = this.entries.find((e) => e.kind === 'user')
+    if (!first) return
+    const turns = this.entries.filter((e) => e.kind === 'user').length
+    const title =
+      (first.kind === 'user' && first.text.split('\n')[0].trim().slice(0, 80)) || 'Gambar'
+    const record = {
+      id: this.currentId,
+      title,
+      turns,
+      createdAt: this.createdAt,
+      updatedAt: new Date().toISOString(),
+      messages: $state.snapshot(this.messages) as AiMessage[],
+      entries: $state.snapshot(this.entries) as unknown[],
+      usage: $state.snapshot(this.usage)
+    }
+    try {
+      await api.ai.historySave(record)
+      localStorage.setItem(CURRENT_KEY, record.id)
+      const summary = { id: record.id, title, turns, updatedAt: record.updatedAt }
+      this.history = [summary, ...this.history.filter((h) => h.id !== record.id)]
+    } catch {
+      // Gagal menyimpan riwayat tidak boleh mengganggu percakapan.
+    }
+  }
+
+  /** Saat aplikasi dibuka: muat riwayat dan lanjutkan percakapan terakhir. */
+  private async restore(): Promise<void> {
+    try {
+      await this.loadHistory()
+      const id = localStorage.getItem(CURRENT_KEY)
+      if (id && !this.entries.length && this.history.some((h) => h.id === id)) await this.open(id)
+    } catch {
+      // Riwayat tidak terbaca: mulai dengan percakapan kosong.
+    }
   }
 
   /** `autoAfter`: izinkan lalu pindah ke mode Otomatis, berlaku juga untuk sisa giliran ini. */
@@ -166,11 +327,14 @@ class AiStore {
 
   reset(): void {
     void this.stop()
-    this.chatId = newId()
+    this.currentId = newId()
+    this.createdAt = new Date().toISOString()
     this.messages = []
     this.entries = []
     this.busy = false
+    this.turnStartedAt = null
     this.usage = null
+    localStorage.removeItem(CURRENT_KEY)
   }
 
   private finishTurn(started: number): void {

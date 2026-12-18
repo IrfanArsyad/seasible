@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import type { AiImage, RunAccess } from '@shared/types'
-  import { ai } from '../../../stores/ai.svelte'
+  import { ai, type AiEntry } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { pageLabel, pageSuggestions } from '../../../stores/page-context.svelte'
   import { playbooks } from '../../../stores/playbooks.svelte'
@@ -23,15 +23,27 @@
   /** `compact`: tampilan sempit untuk panel samping. */
   let { compact = false }: { compact?: boolean } = $props()
 
-  let draft = $state('')
-  let attachments = $state<AiImage[]>([])
   let dragging = $state(false)
   let preview = $state<string | null>(null)
   let scroller = $state<HTMLDivElement | null>(null)
   let fileInput = $state<HTMLInputElement | null>(null)
+  let textarea = $state<HTMLTextAreaElement | null>(null)
+  /** Tetap menempel ke bawah selama pengguna tidak menggulir ke atas untuk membaca. */
+  let pinned = $state(true)
+  let now = $state(Date.now())
 
   const configured = $derived(aiConfigured(settings.current?.ai))
-  const canSend = $derived(configured && Boolean(draft.trim() || attachments.length))
+  const canSend = $derived(configured && Boolean(ai.draft.trim() || ai.attachments.length))
+  const lastUserId = $derived(ai.entries.findLast((e) => e.kind === 'user')?.id)
+  /** Jawaban terakhir (atau error terakhir) yang bisa diulang. */
+  const retryId = $derived.by(() => {
+    if (ai.busy) return undefined
+    const last = ai.entries.findLast((e) => e.kind !== 'tool' && e.kind !== 'approval')
+    return last && last.kind !== 'user' ? last.id : undefined
+  })
+  const elapsed = $derived(
+    ai.turnStartedAt ? Math.max(0, Math.round((now - ai.turnStartedAt) / 1000)) : 0
+  )
   /** Tampilkan "Berpikir…" saat model sedang bekerja tapi belum menulis teks. */
   const thinking = $derived.by(() => {
     if (!ai.busy) return false
@@ -44,26 +56,55 @@
 
   const SUGGESTIONS = $derived(pageSuggestions(router.current))
 
-  // Gulir ke bawah setiap ada isi baru.
+  // Gulir ke bawah setiap ada isi baru, kecuali pengguna sedang membaca bagian atas.
   $effect(() => {
     void ai.entries.length
-    void ai.entries.at(-1)
+    const last = ai.entries.at(-1)
+    void (last && 'text' in last ? last.text : last)
     const el = scroller
-    if (el) void tick().then(() => el.scrollTo({ top: el.scrollHeight }))
+    if (el && pinned) void tick().then(() => el.scrollTo({ top: el.scrollHeight }))
   })
 
-  async function send(text = draft): Promise<void> {
-    const images = text === draft ? attachments : []
-    if (!text.trim() && !images.length) return
-    if (images === attachments) attachments = []
-    draft = ''
-    await ai.send(text, images)
+  // Pesan baru dari pengguna selalu membawa kembali ke bawah.
+  $effect(() => {
+    void lastUserId
+    pinned = true
+  })
+
+  // Penghitung waktu saat model bekerja.
+  $effect(() => {
+    if (!ai.turnStartedAt) return
+    now = Date.now()
+    const timer = setInterval(() => (now = Date.now()), 1000)
+    return () => clearInterval(timer)
+  })
+
+  function onScroll(): void {
+    const el = scroller
+    if (el) pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
+
+  function toBottom(): void {
+    pinned = true
+    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
+  }
+
+  async function send(text?: string): Promise<void> {
+    await ai.submit(text)
+  }
+
+  function edit(entry: Extract<AiEntry, { kind: 'user' }>): void {
+    ai.edit(entry)
+    void tick().then(() => {
+      textarea?.focus()
+      textarea?.setSelectionRange(ai.draft.length, ai.draft.length)
+    })
   }
 
   /** Tambah gambar dari paste, drag & drop, atau tombol lampirkan. */
   async function attach(files: File[]): Promise<void> {
     if (!files.length || !configured) return
-    const room = MAX_ATTACHMENTS - attachments.length
+    const room = MAX_ATTACHMENTS - ai.attachments.length
     if (room <= 0) {
       toast.info(`Maksimal ${MAX_ATTACHMENTS} gambar per pesan.`)
       return
@@ -71,7 +112,7 @@
     if (files.length > room) toast.info(`Hanya ${room} gambar pertama yang dilampirkan.`)
     for (const file of files.slice(0, room)) {
       try {
-        attachments.push(await readImage(file))
+        ai.attachments.push(await readImage(file))
       } catch (error) {
         toast.error(error instanceof Error ? error.message : String(error))
       }
@@ -100,9 +141,19 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
       void send()
+    } else if (event.key === 'Escape' && ai.busy) {
+      event.preventDefault()
+      void ai.stop()
+    } else if (event.key === 'ArrowUp' && !ai.draft && !ai.busy) {
+      // Panggil lagi pesan terakhir untuk diketik ulang.
+      const last = ai.lastUser()
+      if (last?.text) {
+        event.preventDefault()
+        ai.draft = last.text
+      }
     }
   }
 
@@ -115,10 +166,13 @@
   const runAccess = (runId: string | undefined): RunAccess[] =>
     runId ? (runs.items.find((r) => r.id === runId)?.access ?? []) : []
 
-  async function copyText(text: string): Promise<void> {
+  async function copyText(text: string, what = 'Jawaban'): Promise<void> {
     await navigator.clipboard.writeText(text)
-    toast.success('Jawaban disalin.')
+    toast.success(`${what} disalin.`)
   }
+
+  const timeLabel = (iso?: string): string =>
+    iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''
 
   function openPlaybook(name: string): void {
     playbooks.requested = name
@@ -146,276 +200,330 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
-  <div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto select-text">
-    <div class={['mx-auto flex flex-col gap-5', compact ? 'px-4 py-4' : 'max-w-3xl px-6 py-8']}>
-      {#if settings.current && !configured}
-        <Alert tone="info" icon="bot" title="Asisten belum diatur">
-          Pilih Claude (Claude Code), ChatGPT (Codex), atau 9router di Settings, bagian Asisten AI.
-          {#snippet action()}
-            <Button
-              size="sm"
-              variant="primary"
-              icon="settings"
-              onclick={() => router.go('settings')}
-            >
-              Buka Settings
-            </Button>
-          {/snippet}
-        </Alert>
-      {/if}
+  <div class="relative min-h-0 flex-1">
+    <div bind:this={scroller} onscroll={onScroll} class="h-full overflow-y-auto select-text">
+      <div class={['mx-auto flex flex-col gap-5', compact ? 'px-4 py-4' : 'max-w-3xl px-6 py-8']}>
+        {#if settings.current && !configured}
+          <Alert tone="info" icon="bot" title="Asisten belum diatur">
+            Pilih Claude (Claude Code), ChatGPT (Codex), atau 9router di Settings, bagian Asisten
+            AI.
+            {#snippet action()}
+              <Button
+                size="sm"
+                variant="primary"
+                icon="settings"
+                onclick={() => router.go('settings')}
+              >
+                Buka Settings
+              </Button>
+            {/snippet}
+          </Alert>
+        {/if}
 
-      {#each ai.entries as entry (entry.id)}
-        {#if entry.kind === 'user'}
-          <div class="flex max-w-[85%] flex-col items-end gap-1.5 self-end">
-            {#if entry.images?.length}
-              <div class="flex flex-wrap justify-end gap-1.5">
-                {#each entry.images as image, i (i)}
-                  {@const url = imageUrl(image)}
-                  <button
-                    type="button"
-                    class="overflow-hidden rounded-xl border border-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                    aria-label={`Perbesar gambar ${i + 1}`}
-                    onclick={() => (preview = url)}
-                  >
-                    <img
-                      src={url}
-                      alt={`Lampiran ${i + 1}`}
-                      class={['object-cover', compact ? 'max-h-32 max-w-48' : 'max-h-48 max-w-72']}
-                    />
-                  </button>
-                {/each}
-              </div>
-            {/if}
-            {#if entry.text}
-              <div
-                class="rounded-2xl rounded-br-md bg-white/[0.07] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-zinc-100"
-              >
-                {entry.text}
-              </div>
-            {/if}
-          </div>
-        {:else if entry.kind === 'assistant'}
-          <div class="group flex flex-col gap-1.5">
-            <div class="text-sm leading-relaxed"><AiText text={entry.text} /></div>
-            {#if entry.meta}
-              <div
-                class="flex h-6 items-center gap-1 text-[11px] text-zinc-500 tabular-nums opacity-70 transition-opacity group-hover:opacity-100"
-              >
-                <Tooltip content="Salin jawaban">
-                  {#snippet trigger(props)}
+        {#each ai.entries as entry (entry.id)}
+          {#if entry.kind === 'user'}
+            <div class="group/user flex max-w-[85%] flex-col items-end gap-1 self-end">
+              {#if entry.images?.length}
+                <div class="flex flex-wrap justify-end gap-1.5">
+                  {#each entry.images as image, i (i)}
+                    {@const url = imageUrl(image)}
                     <button
-                      {...props}
                       type="button"
-                      class="flex size-6 items-center justify-center rounded-md hover:bg-white/[0.06] hover:text-zinc-200"
-                      aria-label="Salin jawaban"
-                      onclick={() => copyText(entry.text)}
+                      class="overflow-hidden rounded-xl border border-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                      aria-label={`Perbesar gambar ${i + 1}`}
+                      onclick={() => (preview = url)}
                     >
-                      <Icon name="copy" size={12} />
+                      <img
+                        src={url}
+                        alt={`Lampiran ${i + 1}`}
+                        class={[
+                          'object-cover',
+                          compact ? 'max-h-32 max-w-48' : 'max-h-48 max-w-72'
+                        ]}
+                      />
                     </button>
-                  {/snippet}
-                </Tooltip>
-
-                {#if entry.meta.inputTokens || entry.meta.outputTokens}
-                  <span title="Token masuk → keluar untuk jawaban ini">
-                    {formatTokens(entry.meta.inputTokens)} → {formatTokens(entry.meta.outputTokens)} token
-                  </span>
-                  <span aria-hidden="true">·</span>
+                  {/each}
+                </div>
+              {/if}
+              {#if entry.text}
+                <div
+                  class="rounded-2xl rounded-br-md bg-white/[0.07] px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap text-zinc-100"
+                >
+                  {entry.text}
+                </div>
+              {/if}
+              <div
+                class="-mb-4 flex h-6 items-center gap-0.5 text-[11px] text-zinc-500 opacity-0 transition-opacity group-hover/user:opacity-100 focus-within:opacity-100"
+              >
+                {#if entry.at}<span class="mr-1 tabular-nums">{timeLabel(entry.at)}</span>{/if}
+                {#if entry.text}
+                  {@render iconAction('copy', 'Salin pesan', () => copyText(entry.text, 'Pesan'))}
                 {/if}
-                {#if entry.meta.costUsd}
-                  <span title="Perkiraan setara API">≈ {formatUsd(entry.meta.costUsd)}</span>
-                  <span aria-hidden="true">·</span>
+                {#if !ai.busy && entry.msgIndex !== undefined}
+                  {@render iconAction('pencil', 'Ubah pesan ini dan kirim ulang', () =>
+                    edit(entry)
+                  )}
                 {/if}
-                <span>
-                  {Math.max(0.1, entry.meta.seconds).toLocaleString('id-ID', {
-                    maximumFractionDigits: 1
-                  })} dtk
-                </span>
               </div>
-            {/if}
-          </div>
-        {:else if entry.kind === 'error'}
-          <Alert tone="danger" icon="alert">{entry.text}</Alert>
-        {:else if entry.kind === 'tool'}
-          {@const access = entry.status === 'done' ? runAccess(entry.runId) : []}
-          <div class="-my-2 flex flex-col gap-2">
-            <div class="flex min-w-0 items-center gap-2 text-xs text-zinc-400">
-              <span class="flex size-4 shrink-0 items-center justify-center">
-                {#if entry.status === 'running'}
-                  <Spinner size={12} />
-                {:else if entry.status === 'done'}
-                  <span class="size-2 rounded-full bg-emerald-400"></span>
-                {:else if entry.status === 'denied'}
-                  <span class="size-2 rounded-full bg-zinc-500"></span>
-                {:else}
-                  <span class="size-2 rounded-full bg-amber-400"></span>
-                {/if}
-              </span>
-              <span class="min-w-0 truncate font-mono text-[11.5px]">{entry.summary}</span>
-              {#if entry.workflowId && entry.name === 'save_workflow' && entry.status === 'done'}
-                <button
-                  type="button"
-                  class="shrink-0 font-medium text-primary-400 hover:underline"
-                  onclick={() => openWorkflow(entry.workflowId!)}
+            </div>
+          {:else if entry.kind === 'assistant'}
+            <div class="group flex flex-col gap-1.5">
+              <div class="text-sm leading-relaxed"><AiText text={entry.text} /></div>
+              {#if entry.meta || entry.id === retryId}
+                <div
+                  class="flex h-6 items-center gap-1 text-[11px] text-zinc-500 tabular-nums opacity-70 transition-opacity group-hover:opacity-100"
                 >
-                  Buka di canvas
-                </button>
-              {/if}
-              {#if entry.playbook && entry.name === 'save_playbook' && entry.status === 'done'}
-                <button
-                  type="button"
-                  class="shrink-0 font-medium text-primary-400 hover:underline"
-                  onclick={() => openPlaybook(entry.playbook!)}
-                >
-                  Buka di Playbooks
-                </button>
-              {/if}
-              {#if entry.runId}
-                <button
-                  type="button"
-                  class="shrink-0 text-primary-400 hover:underline"
-                  onclick={() => openRun(entry.runId!)}
-                >
-                  Lihat log
-                </button>
+                  {@render iconAction('copy', 'Salin jawaban', () => copyText(entry.text))}
+                  {#if entry.id === retryId}
+                    {@render iconAction('refresh', 'Minta jawaban baru', () => ai.retry())}
+                  {/if}
+                  {#if entry.meta}
+                    {#if entry.meta.inputTokens || entry.meta.outputTokens}
+                      <span title="Token masuk → keluar untuk jawaban ini">
+                        {formatTokens(entry.meta.inputTokens)} → {formatTokens(
+                          entry.meta.outputTokens
+                        )} token
+                      </span>
+                      <span aria-hidden="true">·</span>
+                    {/if}
+                    {#if entry.meta.costUsd}
+                      <span title="Perkiraan setara API">≈ {formatUsd(entry.meta.costUsd)}</span>
+                      <span aria-hidden="true">·</span>
+                    {/if}
+                    <span>
+                      {Math.max(0.1, entry.meta.seconds).toLocaleString('id-ID', {
+                        maximumFractionDigits: 1
+                      })} dtk
+                    </span>
+                  {/if}
+                </div>
               {/if}
             </div>
-            {#if access.length}
-              <div class="pl-6"><RunAccessCard {access} /></div>
+          {:else if entry.kind === 'error'}
+            {#if entry.id === retryId}
+              <Alert tone="danger" icon="alert">
+                {entry.text}
+                {#snippet action()}
+                  <Button size="sm" variant="soft" icon="refresh" onclick={() => ai.retry()}>
+                    Coba lagi
+                  </Button>
+                {/snippet}
+              </Alert>
+            {:else}
+              <Alert tone="danger" icon="alert">{entry.text}</Alert>
             {/if}
-          </div>
-        {:else if entry.kind === 'approval'}
-          {#if entry.state === 'pending'}
-            <div
-              class={[
-                'overflow-hidden rounded-xl border bg-card',
-                entry.reason ? 'border-amber-500/40' : 'border-primary-500/35'
-              ]}
-            >
-              <div class="flex flex-wrap items-center gap-2 px-3.5 pt-3 text-[13px] text-zinc-200">
-                <Icon
-                  name={entry.reason ? 'alert' : 'terminal'}
-                  size={14}
-                  class={entry.reason ? 'text-amber-400' : 'text-primary-400'}
-                />
-                <span class="font-medium">{entry.title}</span>
-                <b class="font-mono text-[12px] text-zinc-50">{entry.target}</b>
-                {#if entry.asRoot}<Badge tone="warning">root</Badge>{/if}
-              </div>
-              <pre
-                class="mx-3.5 mt-2.5 max-h-56 overflow-auto rounded-lg bg-black/40 px-3 py-2 font-mono text-xs leading-relaxed text-zinc-100">{entry.command}</pre>
-              {#if entry.reason}
-                <p class="mx-3.5 mt-2 text-xs text-amber-300">
-                  Perhatian: perintah ini {entry.reason}.
-                  {#if ai.mode === 'auto'}Mode Otomatis tetap meminta izin untuk perintah berisiko.{/if}
-                </p>
-              {/if}
-              <div
-                class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2"
-              >
-                <Button
-                  size="sm"
-                  variant={entry.reason ? 'danger' : 'primary'}
-                  icon="check"
-                  onclick={() => ai.answer(entry, true)}
+          {:else if entry.kind === 'notice'}
+            <div class="-my-1 flex items-center gap-2 text-xs text-zinc-500">
+              <span class="h-px flex-1 bg-border"></span>
+              <Icon name="stop" size={10} class="fill-current" />
+              {entry.text}
+              {#if entry.id === retryId}
+                <button
+                  type="button"
+                  class="font-medium text-primary-400 hover:underline"
+                  onclick={() => ai.retry()}
                 >
-                  Izinkan
-                </Button>
-                {#if !entry.reason && ai.mode === 'manual'}
+                  Ulangi
+                </button>
+              {/if}
+              <span class="h-px flex-1 bg-border"></span>
+            </div>
+          {:else if entry.kind === 'tool'}
+            {@const access = entry.status === 'done' ? runAccess(entry.runId) : []}
+            <div class="-my-2 flex flex-col gap-2">
+              <div class="flex min-w-0 items-center gap-2 text-xs text-zinc-400">
+                <span class="flex size-4 shrink-0 items-center justify-center">
+                  {#if entry.status === 'running'}
+                    <Spinner size={12} />
+                  {:else if entry.status === 'done'}
+                    <span class="size-2 rounded-full bg-emerald-400"></span>
+                  {:else if entry.status === 'denied'}
+                    <span class="size-2 rounded-full bg-zinc-500"></span>
+                  {:else}
+                    <span class="size-2 rounded-full bg-amber-400"></span>
+                  {/if}
+                </span>
+                <span class="min-w-0 truncate font-mono text-[11.5px]">{entry.summary}</span>
+                {#if entry.workflowId && entry.name === 'save_workflow' && entry.status === 'done'}
+                  <button
+                    type="button"
+                    class="shrink-0 font-medium text-primary-400 hover:underline"
+                    onclick={() => openWorkflow(entry.workflowId!)}
+                  >
+                    Buka di canvas
+                  </button>
+                {/if}
+                {#if entry.playbook && entry.name === 'save_playbook' && entry.status === 'done'}
+                  <button
+                    type="button"
+                    class="shrink-0 font-medium text-primary-400 hover:underline"
+                    onclick={() => openPlaybook(entry.playbook!)}
+                  >
+                    Buka di Playbooks
+                  </button>
+                {/if}
+                {#if entry.runId}
+                  <button
+                    type="button"
+                    class="shrink-0 text-primary-400 hover:underline"
+                    onclick={() => openRun(entry.runId!)}
+                  >
+                    Lihat log
+                  </button>
+                {/if}
+              </div>
+              {#if access.length}
+                <div class="pl-6"><RunAccessCard {access} /></div>
+              {/if}
+            </div>
+          {:else if entry.kind === 'approval'}
+            {#if entry.state === 'pending'}
+              <div
+                class={[
+                  'overflow-hidden rounded-xl border bg-card',
+                  entry.reason ? 'border-amber-500/40' : 'border-primary-500/35'
+                ]}
+              >
+                <div
+                  class="flex flex-wrap items-center gap-2 px-3.5 pt-3 text-[13px] text-zinc-200"
+                >
+                  <Icon
+                    name={entry.reason ? 'alert' : 'terminal'}
+                    size={14}
+                    class={entry.reason ? 'text-amber-400' : 'text-primary-400'}
+                  />
+                  <span class="font-medium">{entry.title}</span>
+                  <b class="font-mono text-[12px] text-zinc-50">{entry.target}</b>
+                  {#if entry.asRoot}<Badge tone="warning">root</Badge>{/if}
+                </div>
+                <pre
+                  class="mx-3.5 mt-2.5 max-h-56 overflow-auto rounded-lg bg-white/[0.04] px-3 py-2 font-mono text-xs leading-relaxed text-zinc-100">{entry.command}</pre>
+                {#if entry.reason}
+                  <p class="mx-3.5 mt-2 text-xs text-amber-300">
+                    Perhatian: perintah ini {entry.reason}.
+                    {#if ai.mode === 'auto'}Mode Otomatis tetap meminta izin untuk perintah
+                      berisiko.{/if}
+                  </p>
+                {/if}
+                <div
+                  class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2"
+                >
+                  <Button
+                    size="sm"
+                    variant={entry.reason ? 'danger' : 'primary'}
+                    icon="check"
+                    onclick={() => ai.answer(entry, true)}
+                  >
+                    Izinkan
+                  </Button>
+                  {#if !entry.reason && ai.mode === 'manual'}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="zap"
+                      onclick={() => ai.answer(entry, true, true)}
+                    >
+                      Izinkan & jangan tanya lagi
+                    </Button>
+                  {/if}
                   <Button
                     size="sm"
                     variant="ghost"
-                    icon="zap"
-                    onclick={() => ai.answer(entry, true, true)}
+                    class="ml-auto"
+                    onclick={() => ai.answer(entry, false)}
                   >
-                    Izinkan & jangan tanya lagi
+                    Tolak
                   </Button>
-                {/if}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  class="ml-auto"
-                  onclick={() => ai.answer(entry, false)}
-                >
-                  Tolak
-                </Button>
+                </div>
               </div>
-            </div>
-          {:else}
-            <details class="group -my-2 text-xs text-zinc-400">
-              <summary
-                class="flex cursor-pointer list-none items-center gap-2 select-none [&::-webkit-details-marker]:hidden"
-              >
-                <span class="flex size-4 shrink-0 items-center justify-center">
-                  <Icon
-                    name={entry.state === 'denied' ? 'x' : entry.auto ? 'zap' : 'check'}
-                    size={12}
-                    class={entry.state === 'denied'
-                      ? 'text-zinc-500'
+            {:else}
+              <details class="group -my-2 text-xs text-zinc-400">
+                <summary
+                  class="flex cursor-pointer list-none items-center gap-2 select-none [&::-webkit-details-marker]:hidden"
+                >
+                  <span class="flex size-4 shrink-0 items-center justify-center">
+                    <Icon
+                      name={entry.state === 'denied' ? 'x' : entry.auto ? 'zap' : 'check'}
+                      size={12}
+                      class={entry.state === 'denied'
+                        ? 'text-zinc-500'
+                        : entry.auto
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'}
+                    />
+                  </span>
+                  <span class="shrink-0">
+                    {entry.state === 'denied'
+                      ? 'Ditolak'
                       : entry.auto
-                        ? 'text-amber-400'
-                        : 'text-emerald-400'}
+                        ? 'Dijalankan otomatis'
+                        : 'Diizinkan'}
+                  </span>
+                  <span class="min-w-0 truncate font-mono text-[11.5px] text-zinc-500">
+                    {entry.command.split('\n')[0]} · {entry.target}
+                  </span>
+                  <Icon
+                    name="chevronDown"
+                    size={12}
+                    class="shrink-0 text-zinc-600 transition-transform group-open:rotate-180"
                   />
-                </span>
-                <span class="shrink-0">
-                  {entry.state === 'denied'
-                    ? 'Ditolak'
-                    : entry.auto
-                      ? 'Dijalankan otomatis'
-                      : 'Diizinkan'}
-                </span>
-                <span class="min-w-0 truncate font-mono text-[11.5px] text-zinc-500">
-                  {entry.command.split('\n')[0]} · {entry.target}
-                </span>
-                <Icon
-                  name="chevronDown"
-                  size={12}
-                  class="shrink-0 text-zinc-600 transition-transform group-open:rotate-180"
-                />
-              </summary>
-              <pre
-                class="mt-2 ml-6 max-h-56 overflow-auto rounded-lg bg-black/30 px-3 py-2 font-mono text-xs leading-relaxed text-zinc-300">{entry.command}</pre>
-            </details>
+                </summary>
+                <pre
+                  class="mt-2 ml-6 max-h-56 overflow-auto rounded-lg bg-white/[0.04] px-3 py-2 font-mono text-xs leading-relaxed text-zinc-300">{entry.command}</pre>
+              </details>
+            {/if}
           {/if}
+        {:else}
+          <div class={['flex flex-col items-center gap-4 text-center', compact ? 'py-8' : 'py-16']}>
+            <div
+              class="flex size-12 items-center justify-center rounded-xl bg-primary-500/15 text-primary-300"
+            >
+              <Icon name="bot" size={22} />
+            </div>
+            <div>
+              <p class="text-base font-semibold text-zinc-100">Ada yang bisa dibantu?</p>
+              <p class="mt-1 text-[13px] text-zinc-500">
+                {router.current === 'assistant'
+                  ? 'Asisten bisa melihat server, log run, dan membuatkan workflow atau playbook.'
+                  : `Asisten melihat halaman ${pageLabel(router.current)} yang sedang Anda buka dan membahasnya lebih dulu.`}
+                {ai.mode === 'manual'
+                  ? 'Perintah ke server menunggu izin Anda.'
+                  : 'Mode Otomatis: perintah aman langsung dijalankan.'}
+              </p>
+            </div>
+            <div class="flex max-w-xl flex-wrap justify-center gap-2">
+              {#each SUGGESTIONS as suggestion (suggestion)}
+                <button
+                  type="button"
+                  class="rounded-full border border-border px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:border-primary-500/40 hover:text-zinc-50 disabled:opacity-50"
+                  disabled={!configured}
+                  onclick={() => send(suggestion)}
+                >
+                  {suggestion}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/each}
+        {#if thinking}
+          <div class="-mt-1 flex items-center gap-2 text-xs text-zinc-500">
+            <span class="flex size-4 items-center justify-center"><Spinner size={12} /></span>
+            Berpikir…{#if elapsed >= 3}<span class="tabular-nums">{elapsed} dtk</span>{/if}
+            <span class="text-zinc-600">· Esc untuk berhenti</span>
+          </div>
         {/if}
-      {:else}
-        <div class={['flex flex-col items-center gap-4 text-center', compact ? 'py-8' : 'py-16']}>
-          <div
-            class="flex size-12 items-center justify-center rounded-xl bg-primary-500/15 text-primary-300"
-          >
-            <Icon name="bot" size={22} />
-          </div>
-          <div>
-            <p class="text-base font-semibold text-zinc-100">Ada yang bisa dibantu?</p>
-            <p class="mt-1 text-[13px] text-zinc-500">
-              {router.current === 'assistant'
-                ? 'Asisten bisa melihat server, log run, dan membuatkan workflow atau playbook.'
-                : `Asisten melihat halaman ${pageLabel(router.current)} yang sedang Anda buka dan membahasnya lebih dulu.`}
-              {ai.mode === 'manual'
-                ? 'Perintah ke server menunggu izin Anda.'
-                : 'Mode Otomatis: perintah aman langsung dijalankan.'}
-            </p>
-          </div>
-          <div class="flex max-w-xl flex-wrap justify-center gap-2">
-            {#each SUGGESTIONS as suggestion (suggestion)}
-              <button
-                type="button"
-                class="rounded-full border border-border px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:border-primary-500/40 hover:text-zinc-50 disabled:opacity-50"
-                disabled={!configured}
-                onclick={() => send(suggestion)}
-              >
-                {suggestion}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/each}
-      {#if thinking}
-        <div class="-mt-1 flex items-center gap-2 text-xs text-zinc-500">
-          <span class="flex size-4 items-center justify-center"><Spinner size={12} /></span>
-          Berpikir…
-        </div>
-      {/if}
+      </div>
     </div>
+    {#if !pinned && ai.entries.length}
+      <button
+        type="button"
+        aria-label="Ke pesan terbaru"
+        class="absolute bottom-3 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-card text-zinc-300 shadow-popover transition-colors hover:text-zinc-50"
+        onclick={toBottom}
+      >
+        <Icon name="chevronDown" size={16} />
+      </button>
+    {/if}
   </div>
 
   <div class={[compact ? 'px-3 pt-1 pb-3' : 'px-6 pt-2 pb-4']}>
@@ -441,9 +549,9 @@
           <Icon name="image" size={16} /> Lepas gambar di sini
         </div>
       {/if}
-      {#if attachments.length}
+      {#if ai.attachments.length}
         <div class="flex flex-wrap gap-1.5 px-2 pt-2">
-          {#each attachments as image, i (i)}
+          {#each ai.attachments as image, i (i)}
             <div
               class="flex h-9 items-center gap-2 rounded-lg border border-border bg-white/[0.03] pr-1 pl-1"
             >
@@ -463,7 +571,7 @@
                 type="button"
                 aria-label={`Hapus lampiran ${i + 1}`}
                 class="flex size-6 items-center justify-center rounded-md text-zinc-500 hover:bg-white/[0.06] hover:text-red-400"
-                onclick={() => attachments.splice(i, 1)}
+                onclick={() => ai.attachments.splice(i, 1)}
               >
                 <Icon name="x" size={12} />
               </button>
@@ -479,7 +587,8 @@
             : 'Contoh: nginx di server saya tidak mau jalan, cek kenapa. Screenshot bisa di-paste.'
           : 'Atur asisten dulu di Settings'}
         rows="1"
-        bind:value={draft}
+        bind:this={textarea}
+        bind:value={ai.draft}
         onkeydown={onKeydown}
         onpaste={onPaste}
         disabled={!configured}
@@ -505,7 +614,7 @@
               type="button"
               class="flex size-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-50"
               aria-label="Lampirkan gambar"
-              disabled={!configured || attachments.length >= MAX_ATTACHMENTS}
+              disabled={!configured || ai.attachments.length >= MAX_ATTACHMENTS}
               onclick={() => fileInput?.click()}
             >
               <Icon name="plus" size={16} />
@@ -545,11 +654,28 @@
     </div>
     {#if !compact}
       <p class="mx-auto mt-1.5 max-w-3xl text-center text-[11px] text-zinc-500">
-        Enter kirim · Shift+Enter baris baru · Paste atau seret screenshot langsung ke kotak ini
+        Enter kirim · Shift+Enter baris baru · ↑ panggil pesan terakhir · Esc berhenti · Paste atau
+        seret screenshot ke kotak ini
       </p>
     {/if}
   </div>
 </div>
+
+{#snippet iconAction(icon: 'copy' | 'pencil' | 'refresh', label: string, run: () => unknown)}
+  <Tooltip content={label}>
+    {#snippet trigger(props)}
+      <button
+        {...props}
+        type="button"
+        class="flex size-6 items-center justify-center rounded-md text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+        aria-label={label}
+        onclick={() => void run()}
+      >
+        <Icon name={icon} size={12} />
+      </button>
+    {/snippet}
+  </Tooltip>
+{/snippet}
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && preview && (preview = null)} />
 

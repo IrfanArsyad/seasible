@@ -19,6 +19,7 @@ import { SettingsService } from '../services/settings.service'
 import { SshService } from '../services/ssh.service'
 import { TerminalService } from '../services/terminal.service'
 import { AiService } from '../services/ai.service'
+import { ChatHistoryService } from '../services/chat-history.service'
 import {
   CloudflareService,
   emptyCloudflare,
@@ -45,6 +46,7 @@ export interface Container {
   monitoring: MonitoringService
   terminal: TerminalService
   ai: AiService
+  chats: ChatHistoryService
   cloudflare: CloudflareService
   clone: CloneService
   executors: ExecutorFactory
@@ -124,6 +126,7 @@ export async function createContainer(): Promise<Container> {
       environments,
       events: windowEventBus
     }),
+    chats: new ChatHistoryService(join(paths.data, 'chats')),
     cloudflare: new CloudflareService(
       new JsonStore<CloudflareData>(join(paths.data, 'cloudflare.json'), emptyCloudflare),
       secrets,

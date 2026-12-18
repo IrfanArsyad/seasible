@@ -7,6 +7,9 @@
   import { AI_PROVIDER_LABEL } from '../../../utils/ai-providers'
   import { Button, Icon, Kbd } from '../../ui'
   import AiChatSafe from './AiChatSafe.svelte'
+  import AiHistory from './AiHistory.svelte'
+
+  let showHistory = $state(false)
 </script>
 
 <!-- Panel asisten di sisi kanan: halaman tetap terlihat dan bisa dipakai di sebelahnya. -->
@@ -30,11 +33,18 @@
     </div>
     <Button
       size="icon-sm"
+      variant={showHistory ? 'soft' : 'ghost'}
+      icon="clock"
+      tooltip="Riwayat percakapan"
+      onclick={() => (showHistory = !showHistory)}
+    />
+    <Button
+      size="icon-sm"
       variant="ghost"
       icon="plus"
       tooltip="Percakapan baru"
-      disabled={!ai.entries.length}
-      onclick={() => ai.reset()}
+      disabled={!ai.entries.length || ai.busy}
+      onclick={() => ((showHistory = false), ai.reset())}
     />
     <Button
       size="icon-sm"
@@ -51,8 +61,13 @@
       onclick={() => (ai.panelOpen = false)}
     />
   </header>
-  <div class="min-h-0 flex-1">
+  <div class="relative min-h-0 flex-1">
     <AiChatSafe compact />
+    {#if showHistory}
+      <div class="absolute inset-0 z-20 bg-card" aria-label="Riwayat percakapan">
+        <AiHistory onpick={() => (showHistory = false)} />
+      </div>
+    {/if}
   </div>
   <p class="border-t border-border px-3 py-1.5 text-[11px] text-zinc-500">
     <Kbd>Ctrl</Kbd>
