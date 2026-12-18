@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { dangerReason } from '@shared/dangerous-command'
@@ -20,7 +20,7 @@ import type {
   WorkflowInput
 } from '@shared/types'
 import { describeWorkflow, layoutWorkflow, type WorkflowPlan } from '@shared/workflow-layout'
-import { checkCli, completeWithClaude, completeWithCodex } from '../ai/cli'
+import { checkCli, completeWithClaude, completeWithCodex, SessionLostError } from '../ai/cli'
 import { cleanMessages, dataUrl, numberImages } from '../ai/images'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
 import { checkUrl, forbiddenPath, redactSecrets } from '../ai/diagnostics'
@@ -34,6 +34,7 @@ import type { CloudflareService } from './cloudflare.service'
 import type { CommandService } from './command.service'
 import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
+import type { MemoryService } from './memory.service'
 import type { MonitoringService } from './monitoring.service'
 import type { PlaybookService } from './playbook.service'
 import type { SkillService } from './skill.service'
@@ -43,8 +44,14 @@ import type { WorkflowService } from './workflow.service'
 
 /** Batas langkah tool dalam satu giliran; tugas sysadmin sering butuh puluhan perintah. */
 const MAX_STEPS = 40
-const MAX_TOOL_OUTPUT = 6_000
+/** Batas output tool yang dikirim ke AI. Kepala dan ekor disimpan: perintahnya di atas, error di bawah. */
+const MAX_TOOL_OUTPUT = 4_500
 const MAX_PLAYBOOK_READ = 20_000
+/**
+ * Sesi Claude Code yang konteksnya melewati batas ini tidak dilanjutkan: sesi baru dimulai
+ * dengan transkrip yang dipadatkan (hasil tool lama dipotong), supaya tiap langkah tetap murah.
+ */
+const COMPACT_AT_TOKENS = 100_000
 // eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g
 
@@ -53,13 +60,15 @@ Jawab dalam bahasa Indonesia yang santai, singkat, dan jelas.
 Cara kerja sebagai agen sysadmin dan DevOps:
 Kamu bekerja seperti engineer sysadmin/DevOps senior yang memegang langsung server pengguna lewat tools. Selesaikan tugas sampai tuntas dan terbukti berhasil, jangan berhenti di saran "silakan coba".
 1. Rencana: untuk tugas lebih dari dua langkah, tampilkan rencana singkat dengan update_plan (maksimal 8 langkah) lalu perbarui statusnya setiap kali satu langkah selesai. Sebelum jawaban akhir, tandai semua langkah done atau skipped.
-2. Kenali server: di awal pekerjaan pada sebuah server, panggil server_facts sekali (OS, package manager, service, port, Docker, versi runtime). Jangan menebak distro, versi, atau apa yang terpasang.
+2. Kenali server: di awal pekerjaan pada sebuah server, panggil server_facts sekali (OS, package manager, service, port, Docker, versi runtime). Hasilnya disimpan 12 jam, jadi panggilan berikutnya murah; pakai refresh=true hanya bila butuh keadaan terbaru (misalnya setelah memasang sesuatu). Jangan menebak distro, versi, atau apa yang terpasang.
 3. Baca skill: sebelum memasang, mengonfigurasi, atau mendiagnosa sesuatu, baca skill yang cocok dengan read_skill (lihat Daftar skill di bawah; find_skills untuk mencari). Ikuti langkah dan peringatannya, sesuaikan dengan fakta server. Tidak perlu membaca ulang skill yang sudah dibaca di percakapan ini.
 4. Diagnosa dengan bukti: perintah yang hanya membaca (status, log, port, isi config, versi) langsung jalan tanpa menunggu izin, jadi kumpulkan bukti dulu: gejala → bukti → penyebab → perbaikan. read_file untuk membaca log/config, check_url untuk melihat domain dari internet.
 5. Ubah dengan hati-hati: perintah yang mengubah server menunggu persetujuan pengguna, jadi jelaskan tujuannya dalam satu kalimat. Backup file config sebelum diubah (cp -a f f.bak.$(date +%F-%H%M%S)), validasi sebelum reload (nginx -t, apachectl configtest, php-fpm -t, sshd -t, visudo -c, docker compose config), utamakan reload daripada restart, dan satukan langkah yang saling terkait dalam satu perintah supaya pengguna tidak menyetujui berkali-kali.
 6. Verifikasi: setelah mengubah, buktikan hasilnya (systemctl is-active, curl ke port lokal, check_url ke domain, log tanpa error baru). Bila belum berhasil, analisis lagi dari bukti baru.
 7. Bila buntu setelah beberapa percobaan, jelaskan apa yang sudah dicek, dugaan terkuat, dan pilihan langkah berikutnya.
-8. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, atau pelajaran khusus server pengguna (port, lokasi aplikasi, kebiasaan deploy), tawarkan menyimpannya sebagai skill dengan save_skill. Simpan langsung bila pengguna meminta.
+8. Memori: baca blok Memori di bawah sebelum mengecek ulang hal yang sama. Saat mengetahui fakta penting yang stabil (lokasi aplikasi, port, cara deploy, domain milik aplikasi mana, aturan pengguna seperti "X tidak boleh dipasang di server Y"), simpan dengan remember: singkat, satu fakta per catatan, tanpa rahasia. Bila catatan ternyata salah atau sudah tidak berlaku, hapus dengan forget lalu simpan yang benar.
+9. Hemat token: jangan membaca ulang file, log, atau skill yang isinya sudah ada di percakapan ini; batasi output perintah (tail, head, grep) sesuai kebutuhan.
+10. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, atau pelajaran khusus server pengguna (port, lokasi aplikasi, kebiasaan deploy), tawarkan menyimpannya sebagai skill dengan save_skill. Simpan langsung bila pengguna meminta.
 Aturan:
 - Pesan pengguna bisa diakhiri blok "[Rujukan @ dari pengguna]": data dari aplikasi untuk @server, @group, @domain, @workflow, @playbook, atau @skill yang disebut. Anggap @nama sebagai target yang dimaksud (misalnya host untuk run_command/server_facts), pakai datanya tanpa bertanya ulang, dan jangan menyebut blok itu ke pengguna.
 - Memindahkan project/folder antar server: pakai copy_files (langsung dari server ke server lewat aplikasi, tanpa scp/rsync manual dan tanpa saling SSH). Lewati folder yang bisa dibuat ulang (node_modules, vendor, .venv, cache) lalu pasang ulang dependensinya di server tujuan. Atur pemilik dengan owner bila user di server tujuan berbeda.
@@ -108,12 +117,15 @@ Halaman aplikasi (asisten bisa dibuka dari halaman mana pun):
 - Settings: koneksi control node (SSH/WSL), Ansible, dan provider AI.
 
 Prioritas halaman:
-- Setiap pesan dikirim dari halaman yang sedang dibuka pengguna (lihat "Halaman yang sedang dibuka" di bawah). Bahas halaman itu lebih dulu.
+- Setiap pesan dikirim dari halaman yang sedang dibuka pengguna (lihat blok [Halaman yang sedang dibuka pengguna] di pesan pengguna terakhir). Bahas halaman itu lebih dulu.
 - Kata "ini", "di sini", "halaman ini", "kenapa error", atau pertanyaan yang kurang jelas berarti merujuk ke halaman itu dan detail yang sedang terlihat (file, workflow, server, run, atau terminal yang terbuka). Jangan bertanya balik bila jawabannya ada di konteks halaman.
 - Permintaan "buatkan" atau "tambahkan" mengikuti jenis halaman: di Playbooks berarti playbook, di Workflow berarti workflow, di Perintah berarti perintah shell, di Database berarti hal database. Pakai tools yang cocok dengan halaman itu.
 - Di Workflow, permintaan mengubah atau menambah langkah berarti mengubah workflow yang terbuka (pakai workflow_id dari konteks dan pertahankan langkah yang sudah ada). Bila workflow itu punya perubahan yang belum disimpan, minta pengguna menyimpannya dulu. Buat workflow baru hanya bila diminta.
 - Di Playbooks, permintaan mengubah playbook berarti file yang sedang terbuka. Isinya sudah ada di konteks, jadi tidak perlu read_playbook lagi kecuali isinya terpotong.
-- Pindah ke topik halaman lain hanya bila pengguna jelas memintanya, atau halaman ini memang tidak bisa menyelesaikannya. Dalam hal itu, sebutkan halaman yang tepat.
+- Pindah ke topik halaman lain hanya bila pengguna jelas memintanya, atau halaman ini memang tidak bisa menyelesaikannya. Dalam hal itu, sebutkan halaman yang tepat.`
+
+/** Bagian prompt dan tools Cloudflare hanya ikut bila akun Cloudflare tersambung (hemat token). */
+const CLOUDFLARE_PROMPT = `
 
 Cloudflare:
 - Aplikasi terhubung ke API Cloudflare pengguna. Kamu bisa mengelolanya langsung dengan tools cloudflare_*: cloudflare_overview (domain, tunnel, rute), cloudflare_dns_list/save/delete, cloudflare_tunnel_create, cloudflare_route_add/remove, cloudflare_install (pasang cloudflared di server), cloudflare_zone_setting (SSL, selalu HTTPS).
@@ -122,6 +134,10 @@ Cloudflare:
 - Domain ke IP server langsung: record A ke IP server (lihat list_hosts). Proxy aktif untuk web; matikan proxy untuk SSH, VPN (WireGuard), mail, dan port non-HTTP.
 - Error 52x dari Cloudflare: baca skill dns-domain-cloudflare. Mode SSL Flexible + server yang memaksa HTTPS menyebabkan redirect tanpa henti.
 - Menghapus tunnel hanya dari halaman Cloudflare oleh pengguna; jangan coba lewat cara lain.`
+
+const CLOUDFLARE_OFF = `
+
+Cloudflare: belum tersambung, jadi tools cloudflare_* tidak tersedia. Bila pengguna butuh DNS, domain, atau tunnel Cloudflare, minta ia memasang API token di halaman Cloudflare lebih dulu.`
 
 const BASE_TOOLS = [
   {
@@ -362,7 +378,13 @@ const BASE_TOOLS = [
         'Kenali satu server sekaligus (hanya membaca, tanpa izin): OS, kernel, CPU/RAM/disk, package manager, port yang listen beserta prosesnya, service berjalan dan gagal, container Docker, versi nginx/php/node/python/database, firewall, dan site nginx.',
       parameters: {
         type: 'object',
-        properties: { host: { type: 'string', description: 'Nama host di inventory.' } },
+        properties: {
+          host: { type: 'string', description: 'Nama host di inventory.' },
+          refresh: {
+            type: 'boolean',
+            description: 'Pindai ulang walau ada hasil tersimpan (< 12 jam). Bawaan false.'
+          }
+        },
         required: ['host']
       }
     }
@@ -455,6 +477,38 @@ const BASE_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'remember',
+      description:
+        'Simpan satu fakta penting ke memori supaya diingat di percakapan berikutnya (lokasi aplikasi, port, cara deploy, aturan pengguna). Singkat dan tanpa rahasia.',
+      parameters: {
+        type: 'object',
+        properties: {
+          note: { type: 'string', description: 'Satu fakta, maksimal 2 kalimat.' },
+          host: {
+            type: 'string',
+            description:
+              'Nama host bila fakta ini tentang satu server. Kosongkan untuk catatan umum.'
+          }
+        },
+        required: ['note']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'forget',
+      description: 'Hapus catatan memori yang salah atau sudah tidak berlaku, berdasarkan id-nya.',
+      parameters: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'Id catatan, misalnya "a1b2c3d4".' } },
+        required: ['id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'save_skill',
       description:
         'Simpan skill custom (Markdown) agar pengetahuan dipakai lagi di percakapan berikutnya: solusi masalah baru, atau catatan khusus server pengguna. Nama yang sama dengan skill bawaan akan menimpanya.',
@@ -481,10 +535,38 @@ const BASE_TOOLS = [
 ] as const
 
 const TOOLS = [...BASE_TOOLS, ...SERVER_TOOLS, ...CLOUDFLARE_TOOLS]
+const TOOLS_NO_CLOUDFLARE = [...BASE_TOOLS, ...SERVER_TOOLS]
 
 interface Chat {
   controller: AbortController
   mode: AiApprovalMode
+}
+
+/** Sesi Claude Code milik satu percakapan: pesan yang sudah ada di sesi tidak dikirim ulang. */
+interface CliSession {
+  id: string
+  /** Jumlah pesan (termasuk jawaban terakhir) yang sudah tercatat di sesi. */
+  covered: number
+  /** Sidik pesan-pesan itu, untuk tahu riwayat tidak diedit atau diulang. */
+  signature: string
+  /** Prompt sistem saat sesi dibuat; dipakai ulang supaya cache tidak pecah saat memori bertambah. */
+  system: string
+  /** Ukuran konteks panggilan terakhir. */
+  contextTokens: number
+  /** Biaya kumulatif sesi menurut CLI. */
+  costUsd: number
+}
+
+/** Sidik isi pesan (tanpa data gambar) untuk mencocokkan riwayat dengan sesi CLI. */
+function signature(messages: AiMessage[]): string {
+  const hash = createHash('sha1')
+  for (const m of messages) {
+    hash.update(`${m.role}\u0000${m.content ?? ''}\u0000${m.tool_call_id ?? ''}\u0000`)
+    for (const c of m.tool_calls ?? [])
+      hash.update(`${c.id}:${c.function.name}:${c.function.arguments}`)
+    hash.update(`#${m.images?.length ?? 0}\u0001`)
+  }
+  return hash.digest('hex')
 }
 
 interface PendingApproval {
@@ -493,9 +575,28 @@ interface PendingApproval {
 }
 
 /** Potong teks panjang dari depan, karena bagian akhir log biasanya paling penting. */
+/** Baris yang sama berturut-turut (progress apt, retry, log berulang) diringkas jadi satu. */
+function collapseRepeats(text: string): string {
+  const lines = text.split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length;) {
+    let j = i + 1
+    while (j < lines.length && lines[j] === lines[i]) j++
+    out.push(lines[i])
+    if (j - i > 2) out.push(`...(baris di atas berulang ${j - i - 1}x lagi)`)
+    else if (j - i === 2) out.push(lines[i])
+    i = j
+  }
+  return out.join('\n')
+}
+
 function tail(text: string, max = MAX_TOOL_OUTPUT): string {
-  const clean = redactSecrets(text.replace(ANSI, '').replace(/\r/g, ''))
-  return clean.length > max ? `...(dipotong)\n${clean.slice(-max)}` : clean
+  const clean = collapseRepeats(redactSecrets(text.replace(ANSI, '').replace(/\r/g, '')))
+  if (clean.length <= max) return clean
+  const head = Math.floor(max * 0.25)
+  const end = max - head
+  const cut = clean.length - head - end
+  return `${clean.slice(0, head)}\n...(${cut} karakter di tengah dipotong; pakai grep/head/tail bila perlu bagian ini)...\n${clean.slice(-end)}`
 }
 
 function summarizeMetrics(m: HostMetrics): Record<string, unknown> {
@@ -600,6 +701,7 @@ interface StreamChunk {
 export class AiService {
   private readonly chats = new Map<string, Chat>()
   private readonly approvals = new Map<string, PendingApproval>()
+  private readonly sessions = new Map<string, CliSession>()
 
   constructor(
     private readonly deps: {
@@ -613,6 +715,7 @@ export class AiService {
       environments: EnvironmentService
       skills: SkillService
       cloudflare: CloudflareService
+      memory: MemoryService
       connector: HostConnector
       events: EventBus
     }
@@ -742,11 +845,24 @@ export class AiService {
           )
           .join('\n')}`
       : ''
-    const base = `${SYSTEM_PROMPT}${index}`
-    const system = context
-      ? `${base}\n\nHalaman yang sedang dibuka pengguna (prioritas utama):\n${context}`
-      : base
-    if (ai.provider !== 'router') return this.completeWithCli(chatId, ai, messages, system, signal)
+    // Prompt sistem dibuat tetap supaya cache provider kena di setiap langkah; konteks halaman
+    // yang berubah tiap pesan ditempel ke pesan pengguna terakhir.
+    const memory = await this.deps.memory.promptBlock().catch(() => '')
+    const cloudflare = await this.deps.cloudflare
+      .status()
+      .then((s) => s.connected)
+      .catch(() => false)
+    const tools = cloudflare ? TOOLS : TOOLS_NO_CLOUDFLARE
+    const system = `${SYSTEM_PROMPT}${cloudflare ? CLOUDFLARE_PROMPT : CLOUDFLARE_OFF}${index}${memory}`
+    if (ai.provider !== 'router')
+      return this.completeWithCli(
+        chatId,
+        ai,
+        messages,
+        `${system}\n${toolInstructions(tools)}`,
+        context,
+        signal
+      )
     const request = async (includeUsage: boolean): Promise<Response> => {
       try {
         return await fetch(`${ai.baseUrl}/chat/completions`, {
@@ -757,8 +873,11 @@ export class AiService {
             model: ai.model,
             stream: true,
             ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
-            messages: [{ role: 'system', content: system }, ...withImageParts(messages)],
-            tools: TOOLS
+            messages: [
+              { role: 'system', content: system },
+              ...withImageParts(withPageContext(messages, context))
+            ],
+            tools
           })
         })
       } catch (error) {
@@ -858,29 +977,78 @@ export class AiService {
     ai: AiSettings,
     messages: AiMessage[],
     system: string,
-    signal: AbortSignal
+    context: string,
+    signal: AbortSignal,
+    fresh = false
   ): Promise<AiMessage> {
     const stream = new ToolCallStream()
     const show = (text: string): void => {
       if (text) this.emit({ chatId, type: 'delta', text })
     }
+    // Claude Code: lanjutkan sesi yang sama bila riwayat masih cocok, jadi yang dikirim hanya
+    // pesan baru (hasil tool atau pesan pengguna) dan sisanya dibaca dari cache.
+    const claude = ai.provider === 'claude'
+    const prev = claude && !fresh ? this.sessions.get(chatId) : undefined
+    const resume =
+      prev &&
+      messages.length > prev.covered &&
+      prev.contextTokens < COMPACT_AT_TOKENS &&
+      signature(messages.slice(0, prev.covered)) === prev.signature
+        ? prev
+        : undefined
+    const from = resume?.covered ?? 0
+    const session = claude
+      ? { id: resume?.id ?? randomUUID(), resume: Boolean(resume), costSoFar: resume?.costUsd ?? 0 }
+      : undefined
+    let sessionCost = session?.costSoFar ?? 0
+    this.sessions.delete(chatId)
+    // Catatan memori atau skill baru di tengah sesi sudah diketahui AI dari percakapan itu sendiri.
+    const sessionSystem = resume?.system ?? system
+
     const { byMessage, sent } = numberImages(messages)
+    // Gambar lama sudah ada di sesi; yang dikirim hanya lampiran pesan baru.
+    const fromImage = byMessage.slice(0, from).flat().length
+    let contextTokens = 0
     const input = {
-      system: `${system}\n${toolInstructions(TOOLS)}`,
-      prompt: renderTranscript(
-        messages,
-        byMessage.map((refs) => refs.map((r) => r.n))
-      ),
-      images: sent,
+      system: sessionSystem,
+      prompt: renderTranscript(messages, {
+        imageNumbers: byMessage.map((refs) => refs.map((r) => r.n)),
+        from,
+        context,
+        compact: !resume
+      }),
+      images: sent.filter((r) => r.n > fromImage),
       signal,
       onText: (text: string) => show(stream.push(text)),
-      onUsage: (usage: Omit<AiUsage, 'provider'>) =>
+      onSessionCost: (cost: number) => (sessionCost = cost),
+      onUsage: (usage: Omit<AiUsage, 'provider'>) => {
+        contextTokens = usage.inputTokens + usage.outputTokens
         this.emit({ chatId, type: 'usage', usage: { ...usage, provider: ai.provider } })
+      }
     }
-    if (ai.provider === 'claude') await completeWithClaude({ ...input, model: ai.claudeModel })
-    else await completeWithCodex({ ...input, model: ai.codexModel })
+    try {
+      if (claude) await completeWithClaude({ ...input, model: ai.claudeModel, session })
+      else await completeWithCodex({ ...input, model: ai.codexModel })
+    } catch (error) {
+      // Sesi hilang (misalnya dibersihkan): ulangi sekali dengan sesi baru dan transkrip penuh.
+      if (error instanceof SessionLostError && !stream.result().content)
+        return this.completeWithCli(chatId, ai, messages, system, context, signal, true)
+      throw error
+    }
     show(stream.flush())
-    return stream.result()
+    const reply = stream.result()
+    if (session) {
+      const all = [...messages, reply]
+      this.sessions.set(chatId, {
+        id: session.id,
+        covered: all.length,
+        signature: signature(all),
+        system: sessionSystem,
+        contextTokens,
+        costUsd: sessionCost
+      })
+    }
+    return reply
   }
 
   private async runTool(chatId: string, call: AiToolCall, signal: AbortSignal): Promise<string> {
@@ -1109,6 +1277,28 @@ export class AiService {
           return found.length
             ? JSON.stringify(found.map((s) => ({ name: s.name, description: s.description })))
             : 'Tidak ada skill yang cocok. Kerjakan dengan pengetahuanmu sendiri dan bukti dari server.'
+        }
+        case 'remember': {
+          const host = String(args.host ?? '').trim() || null
+          if (host && !(await this.deps.inventory.listHosts()).some((h) => h.name === host))
+            return `Host "${host}" tidak ada di inventory. Simpan tanpa host atau pakai nama yang benar.`
+          const note = await this.deps.memory.save({ host, text: String(args.note ?? '') }, 'ai')
+          this.emit({
+            ...base,
+            summary: `Mengingat${host ? ` (${host})` : ''}: ${note.text.slice(0, 80)}`,
+            status: 'done'
+          })
+          return `Tersimpan di memori dengan id ${note.id}.`
+        }
+        case 'forget': {
+          const id = String(args.id ?? '').trim()
+          const removed = await this.deps.memory.remove(id)
+          this.emit({
+            ...base,
+            summary: `Menghapus catatan memori ${id}`,
+            status: removed ? 'done' : 'error'
+          })
+          return removed ? 'Catatan dihapus.' : `Catatan ${id} tidak ditemukan.`
         }
         case 'save_skill': {
           const saved = await this.deps.skills.save({
@@ -1457,10 +1647,26 @@ export class AiService {
 
   private async serverFacts(base: ToolBase, args: Record<string, unknown>): Promise<string> {
     const host = String(args.host ?? '').trim()
+    // Hasil yang masih segar dipakai ulang: tidak perlu SSH lagi dan jauh lebih sedikit token.
+    if (!args.refresh) {
+      const cached = await this.deps.memory.facts(host)
+      if (cached) {
+        const hours = Math.max(0, (Date.now() - Date.parse(cached.at)) / 3_600_000)
+        const age =
+          hours < 1 ? `${Math.max(1, Math.round(hours * 60))} menit` : `${Math.round(hours)} jam`
+        this.emit({
+          ...base,
+          summary: `Mengenali server ${host} (tersimpan ${age} lalu)`,
+          status: 'done'
+        })
+        return `(Hasil tersimpan ${age} lalu. Panggil server_facts dengan refresh=true bila butuh keadaan terbaru.)\n${cached.text}`
+      }
+    }
     const summary = `Mengenali server ${host}`
     this.emit({ ...base, summary, status: 'running' })
     const result = await this.readOnly(host, SERVER_FACTS)
     this.emit({ ...base, summary, status: result.ok ? 'done' : 'error', runId: result.runId })
+    if (result.ok) await this.deps.memory.saveFacts(host, result.output).catch(() => undefined)
     return result.output
   }
 
@@ -1544,6 +1750,20 @@ export function playbookProblem(content: string): string | null {
  * Format chat completions untuk pesan bergambar: teks dan `image_url` (data URL). Gambar lama
  * di luar batas kiriman diganti catatan supaya model tahu gambar itu pernah ada.
  */
+/** Salinan pesan dengan konteks halaman ditempel ke pesan pengguna terakhir (tidak disimpan). */
+function withPageContext(messages: AiMessage[], context: string): AiMessage[] {
+  if (!context) return messages
+  const last = messages.findLastIndex((m) => m.role === 'user')
+  return messages.map((m, i) =>
+    i === last
+      ? {
+          ...m,
+          content: `${m.content ?? ''}\n\n[Halaman yang sedang dibuka pengguna (prioritas utama)]\n${context}`
+        }
+      : m
+  )
+}
+
 function withImageParts(messages: AiMessage[]): unknown[] {
   const { byMessage, sent } = numberImages(messages)
   const keep = new Set(sent.map((r) => r.n))

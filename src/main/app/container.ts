@@ -20,6 +20,7 @@ import { SshService } from '../services/ssh.service'
 import { TerminalService } from '../services/terminal.service'
 import { AiService } from '../services/ai.service'
 import { ChatHistoryService } from '../services/chat-history.service'
+import { emptyMemory, MemoryService, type MemoryData } from '../services/memory.service'
 import { SkillService } from '../services/skill.service'
 import { BUILTIN_SKILLS } from '../ai/skills/library'
 import {
@@ -50,6 +51,7 @@ export interface Container {
   ai: AiService
   chats: ChatHistoryService
   skills: SkillService
+  memory: MemoryService
   cloudflare: CloudflareService
   clone: CloneService
   executors: ExecutorFactory
@@ -101,6 +103,9 @@ export async function createContainer(): Promise<Container> {
   const commands = new CommandService(runs)
   const monitoring = new MonitoringService({ connector, verifier, inventory })
   const skills = new SkillService(join(paths.data, 'skills'), BUILTIN_SKILLS)
+  const memory = new MemoryService(
+    new JsonStore<MemoryData>(join(paths.data, 'memory.json'), emptyMemory)
+  )
   const cloudflare = new CloudflareService(
     new JsonStore<CloudflareData>(join(paths.data, 'cloudflare.json'), emptyCloudflare),
     secrets,
@@ -137,10 +142,12 @@ export async function createContainer(): Promise<Container> {
       environments,
       skills,
       cloudflare,
+      memory,
       connector,
       events: windowEventBus
     }),
     skills,
+    memory,
     chats: new ChatHistoryService(join(paths.data, 'chats')),
     cloudflare,
     executors

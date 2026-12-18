@@ -1,14 +1,22 @@
 import { IpcChannels } from '@shared/ipc'
-import type { AiApprovalMode, AiChatRecord, AiMessage, AiSkillInput } from '@shared/types'
+import type {
+  AiApprovalMode,
+  AiChatRecord,
+  AiMemoryNoteInput,
+  AiMessage,
+  AiSkillInput
+} from '@shared/types'
 import type { AiService } from '../services/ai.service'
 import type { ChatHistoryService } from '../services/chat-history.service'
+import type { MemoryService } from '../services/memory.service'
 import type { SkillService } from '../services/skill.service'
 import { handle } from './handle'
 
 export function registerAiIpc(
   ai: AiService,
   chats: ChatHistoryService,
-  skills: SkillService
+  skills: SkillService,
+  memory: MemoryService
 ): void {
   const ch = IpcChannels.ai
   handle(
@@ -48,4 +56,20 @@ export function registerAiIpc(
     return skills.save(skill)
   })
   handle(ch.skillsRemove, (name: string) => skills.remove(String(name)))
+  handle(ch.memoryList, () => memory.list())
+  handle(ch.memorySave, (note: AiMemoryNoteInput) => {
+    if (!note || typeof note !== 'object') throw new Error('Catatan tidak valid.')
+    return memory.save(
+      {
+        id: note.id ? String(note.id) : undefined,
+        host: note.host ? String(note.host) : null,
+        text: String(note.text ?? '')
+      },
+      'user'
+    )
+  })
+  handle(ch.memoryRemove, async (id: string) => {
+    await memory.remove(String(id))
+  })
+  handle(ch.memoryForgetFacts, (host: string) => memory.forgetFacts(String(host)))
 }

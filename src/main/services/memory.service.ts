@@ -1,0 +1,129 @@
+import { randomUUID } from 'node:crypto'
+import type { AiMemoryNote, AiMemoryNoteInput, AiMemoryState } from '@shared/types'
+import { redactSecrets } from '../ai/diagnostics'
+import { JsonStore } from '../storage/json-store'
+
+/**
+ * Memori asisten: catatan yang berlaku lintas percakapan (lokasi aplikasi, port, cara deploy,
+ * aturan pengguna) dan hasil pengenalan server yang disimpan sementara. Tujuannya hemat token:
+ * AI tidak perlu memindai ulang atau bertanya hal yang sama di setiap percakapan.
+ */
+
+export interface MemoryData {
+  notes: AiMemoryNote[]
+  /** Hasil server_facts per nama host. */
+  facts: Record<string, { text: string; at: string }>
+}
+
+export const emptyMemory = (): MemoryData => ({ notes: [], facts: {} })
+
+const MAX_NOTES = 200
+const MAX_NOTE_CHARS = 400
+/** Batas catatan yang ikut di prompt sistem, supaya memori tidak justru memboroskan token. */
+const PROMPT_MAX_CHARS = 6_000
+/** Hasil pengenalan server dianggap masih segar selama ini. */
+export const FACTS_FRESH_MS = 12 * 60 * 60 * 1000
+const MAX_FACTS_CHARS = 12_000
+
+export class MemoryService {
+  constructor(private readonly store: JsonStore<MemoryData>) {}
+
+  async list(): Promise<AiMemoryState> {
+    const data = await this.store.read()
+    return {
+      notes: [...data.notes].sort((a, b) => (a.host ?? '').localeCompare(b.host ?? '')),
+      facts: Object.entries(data.facts).map(([host, f]) => ({
+        host,
+        at: f.at,
+        summary:
+          f.text
+            .split('\n')
+            .find((l) => l.startsWith('os:'))
+            ?.slice(4)
+            .trim() ?? ''
+      }))
+    }
+  }
+
+  async save(
+    input: AiMemoryNoteInput,
+    source: AiMemoryNote['source'] = 'user'
+  ): Promise<AiMemoryNote> {
+    const text = redactSecrets(
+      String(input.text ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    ).slice(0, MAX_NOTE_CHARS)
+    if (!text) throw new Error('Catatan kosong.')
+    const host = input.host ? String(input.host).trim() || null : null
+    const now = new Date().toISOString()
+    let saved: AiMemoryNote | undefined
+    await this.store.update((data) => {
+      const existing = input.id ? data.notes.find((n) => n.id === input.id) : undefined
+      if (existing) {
+        Object.assign(existing, { host, text, updatedAt: now })
+        saved = existing
+        return
+      }
+      // Catatan yang sama persis tidak disimpan dua kali.
+      const twin = data.notes.find(
+        (n) => n.host === host && n.text.toLowerCase() === text.toLowerCase()
+      )
+      if (twin) {
+        saved = twin
+        return
+      }
+      saved = { id: randomUUID().slice(0, 8), host, text, source, createdAt: now, updatedAt: now }
+      data.notes.push(saved)
+      if (data.notes.length > MAX_NOTES) data.notes.splice(0, data.notes.length - MAX_NOTES)
+    })
+    return saved!
+  }
+
+  async remove(id: string): Promise<boolean> {
+    let found = false
+    await this.store.update((data) => {
+      const before = data.notes.length
+      data.notes = data.notes.filter((n) => n.id !== id)
+      found = data.notes.length !== before
+    })
+    return found
+  }
+
+  async facts(host: string): Promise<{ text: string; at: string } | null> {
+    const entry = (await this.store.read()).facts[host]
+    if (!entry || Date.now() - Date.parse(entry.at) > FACTS_FRESH_MS) return null
+    return entry
+  }
+
+  async saveFacts(host: string, text: string): Promise<void> {
+    await this.store.update((data) => {
+      data.facts[host] = { text: text.slice(-MAX_FACTS_CHARS), at: new Date().toISOString() }
+    })
+  }
+
+  async forgetFacts(host: string): Promise<void> {
+    await this.store.update((data) => {
+      delete data.facts[host]
+    })
+  }
+
+  /** Blok memori untuk prompt sistem: ringkas, umum dulu lalu per server. */
+  async promptBlock(): Promise<string> {
+    const { notes } = await this.store.read()
+    if (!notes.length) return ''
+    const sorted = [...notes].sort((a, b) => (a.host ?? '').localeCompare(b.host ?? ''))
+    const lines: string[] = []
+    let size = 0
+    for (const n of sorted) {
+      const line = `- [${n.id}]${n.host ? ` ${n.host}:` : ''} ${n.text}`
+      if (size + line.length > PROMPT_MAX_CHARS) {
+        lines.push(`- ...(${sorted.length - lines.length} catatan lain tidak ditampilkan)`)
+        break
+      }
+      lines.push(line)
+      size += line.length
+    }
+    return `\n\nMemori (catatan tersimpan dari percakapan sebelumnya; anggap benar kecuali bukti baru membantah):\n${lines.join('\n')}`
+  }
+}

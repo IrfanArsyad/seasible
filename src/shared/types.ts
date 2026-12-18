@@ -367,6 +367,37 @@ export interface AiChatRecord extends AiChatSummary {
 }
 
 /** Ringkasan skill (runbook sysadmin/devops) yang dibaca asisten sesuai kebutuhan. */
+/** Satu catatan memori asisten, dipakai lintas percakapan supaya tidak perlu mengecek ulang. */
+export interface AiMemoryNote {
+  id: string
+  /** Nama host di inventory, atau null untuk catatan umum. */
+  host: string | null
+  text: string
+  /** ai: dicatat asisten; user: ditulis pengguna. */
+  source: 'ai' | 'user'
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AiMemoryNoteInput {
+  id?: string
+  host: string | null
+  text: string
+}
+
+/** Hasil pengenalan server (server_facts) yang disimpan sementara. */
+export interface AiServerFactsInfo {
+  host: string
+  at: string
+  /** Baris pertama, misalnya versi OS. */
+  summary: string
+}
+
+export interface AiMemoryState {
+  notes: AiMemoryNote[]
+  facts: AiServerFactsInfo[]
+}
+
 export interface AiSkillSummary {
   name: string
   title: string

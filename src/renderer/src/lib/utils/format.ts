@@ -48,3 +48,13 @@ export function formatUptime(seconds: number | undefined): string {
   if (hours) return `${hours} jam ${minutes} mnt`
   return `${minutes} mnt`
 }
+
+/** Waktu relatif singkat, misalnya "5 menit lalu" atau "3 jam lalu". */
+export function formatRelative(iso: string | null | undefined): string {
+  if (!iso) return '-'
+  const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000)
+  if (seconds < 60) return 'baru saja'
+  if (seconds < 3600) return `${Math.round(seconds / 60)} menit lalu`
+  if (seconds < 86_400) return `${Math.round(seconds / 3600)} jam lalu`
+  return `${Math.round(seconds / 86_400)} hari lalu`
+}

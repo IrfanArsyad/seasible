@@ -1,4 +1,6 @@
-- Chat AI: ketik @ untuk menyebut server, group, domain, workflow, playbook, atau skill. Datanya langsung dipakai AI.
-- Tool AI baru: salin file/folder antar server, dan tulis file config dengan backup otomatis serta diff.
-- Cloudflare: membedakan token yang kurang izin dari token yang ditolak, dengan panduan menambah izin DNS.
-- Update kini minta konfirmasi dulu. Data dan pengaturan dicadangkan otomatis sebelum dipasang.
+- Asisten AI jauh lebih hemat token: percakapan Claude melanjutkan sesi yang sama, jadi riwayat tidak dikirim ulang di setiap langkah. Dalam uji kami cache naik dari 54% ke 92% dan biaya turun sekitar 78%.
+- Memori asisten: AI mengingat fakta penting (lokasi aplikasi, port, cara deploy, aturan Anda) lintas percakapan. Lihat, ubah, atau hapus lewat tombol Memori di halaman Asisten AI.
+- Hasil pengenalan server disimpan 12 jam, jadi AI tidak memindai ulang server yang sama.
+- Output perintah yang panjang diringkas (baris berulang digabung, awal dan akhir dipertahankan).
+- Tools Cloudflare hanya ikut bila akun Cloudflare tersambung.
+- Meter token memberi peringatan saat percakapan sudah panjang.

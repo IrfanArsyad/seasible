@@ -27,6 +27,10 @@
     usage?.contextWindow ? Math.min(100, (usage.contextTokens / usage.contextWindow) * 100) : null
   )
   const total = $derived(usage ? usage.inputTokens + usage.outputTokens : 0)
+  /** Di atas ini setiap langkah tool membaca ulang konteks besar; percakapan baru jauh lebih hemat. */
+  const LONG_CONTEXT = 80_000
+  const long = $derived(Boolean(usage && usage.contextTokens >= LONG_CONTEXT))
+  const warn = $derived(long || (percent !== null && percent > 80))
   const R = 6
   const CIRCLE = 2 * Math.PI * R
 
@@ -37,7 +41,11 @@
       ['Token masuk', formatTokens(usage.inputTokens)],
       ['Token keluar', formatTokens(usage.outputTokens)]
     ]
-    if (usage.cachedTokens) list.push(['Dari cache', formatTokens(usage.cachedTokens)])
+    if (usage.cachedTokens)
+      list.push([
+        'Dari cache',
+        `${formatTokens(usage.cachedTokens)} (${Math.round((usage.cachedTokens / Math.max(1, usage.inputTokens)) * 100)}%)`
+      ])
     list.push([
       'Konteks terakhir',
       usage.contextWindow
@@ -74,13 +82,15 @@
           fill="none"
           stroke-width="2.5"
           stroke-linecap="round"
-          class={percent !== null && percent > 80 ? 'stroke-amber-400' : 'stroke-primary-400'}
+          class={warn ? 'stroke-amber-400' : 'stroke-primary-400'}
           stroke-dasharray={CIRCLE}
           stroke-dashoffset={CIRCLE * (1 - Math.max(0.04, (percent ?? 100) / 100))}
         />
       {/if}
     </svg>
-    {usage ? `${formatTokens(total)} token` : answered ? '– token' : '0 token'}
+    <span class={warn ? 'text-amber-400' : undefined}>
+      {usage ? `${formatTokens(total)} token` : answered ? '– token' : '0 token'}
+    </span>
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content
@@ -106,6 +116,14 @@
         </div>
         <p class="mt-1 text-[11px] text-zinc-500">
           {percent.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% jendela konteks terpakai
+        </p>
+      {/if}
+      {#if long && usage}
+        <p
+          class="mt-2.5 rounded-md bg-amber-400/10 px-2 py-1.5 text-[11px] leading-relaxed text-amber-300"
+        >
+          Percakapan sudah panjang: tiap langkah membawa ±{formatTokens(usage.contextTokens)} token. Untuk
+          topik baru, mulai percakapan baru supaya lebih hemat; fakta penting tetap diingat lewat Memori.
         </p>
       {/if}
       {#if usage?.costUsd}

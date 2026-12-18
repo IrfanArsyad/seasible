@@ -2,15 +2,18 @@
   import { onMount } from 'svelte'
   import AiChatSafe from '../lib/components/features/ai/AiChatSafe.svelte'
   import AiHistory from '../lib/components/features/ai/AiHistory.svelte'
+  import AiMemoryModal from '../lib/components/features/ai/AiMemoryModal.svelte'
   import AiSkillsModal from '../lib/components/features/ai/AiSkillsModal.svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import { Button, Card } from '../lib/components/ui'
   import { ai } from '../lib/stores/ai.svelte'
   import { settings } from '../lib/stores/settings.svelte'
+  import { memory } from '../lib/stores/memory.svelte'
   import { skills } from '../lib/stores/skills.svelte'
   import { attempt } from '../lib/utils/action'
 
   let showSkills = $state(false)
+  let showMemory = $state(false)
 
   onMount(() => {
     // Percakapan yang sama sudah tampil penuh di sini, panel samping tidak perlu.
@@ -18,6 +21,7 @@
     void attempt(() => settings.load())
     void attempt(() => ai.loadHistory())
     void attempt(() => skills.load())
+    void attempt(() => memory.load())
   })
 </script>
 
@@ -27,6 +31,11 @@
   layout="fill"
 >
   {#snippet actions()}
+    <Button icon="brain" onclick={() => (showMemory = true)}>
+      Memori{#if memory.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
+          {memory.notes.length}
+        </span>{/if}
+    </Button>
     <Button icon="book" onclick={() => (showSkills = true)}>
       Skill{#if skills.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
           {skills.list.length}
@@ -46,3 +55,4 @@
 </Page>
 
 <AiSkillsModal bind:open={showSkills} />
+<AiMemoryModal bind:open={showMemory} />

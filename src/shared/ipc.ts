@@ -1,4 +1,7 @@
 import type {
+  AiMemoryNote,
+  AiMemoryNoteInput,
+  AiMemoryState,
   CloudflareZoneSettings,
   CloudflareZoneSettingKey,
   CloudflareDnsRecord,
@@ -166,6 +169,10 @@ export const IpcChannels = {
     skillsGet: 'ai:skills-get',
     skillsSave: 'ai:skills-save',
     skillsRemove: 'ai:skills-remove',
+    memoryList: 'ai:memory-list',
+    memorySave: 'ai:memory-save',
+    memoryRemove: 'ai:memory-remove',
+    memoryForgetFacts: 'ai:memory-forget-facts',
     /** Event main -> renderer. */
     event: 'ai:event'
   },
@@ -380,6 +387,12 @@ export interface SeasibleApi {
     skillsGet(name: string): Promise<AiSkill | null>
     skillsSave(skill: AiSkillInput): Promise<AiSkillSummary>
     skillsRemove(name: string): Promise<void>
+    /** Memori asisten: catatan lintas percakapan dan hasil pengenalan server tersimpan. */
+    memoryList(): Promise<AiMemoryState>
+    memorySave(note: AiMemoryNoteInput): Promise<AiMemoryNote>
+    memoryRemove(id: string): Promise<void>
+    /** Buang hasil pengenalan server tersimpan, supaya AI memindai ulang. */
+    memoryForgetFacts(host: string): Promise<void>
     onEvent(listener: (event: AiEvent) => void): Unsubscribe
   }
   terminal: {

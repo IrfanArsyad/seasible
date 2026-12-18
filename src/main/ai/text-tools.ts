@@ -46,24 +46,51 @@ function safeJson(text: string): unknown {
   }
 }
 
+/** Hasil tool terakhir yang tetap utuh saat transkrip dipadatkan; yang lebih lama dipotong. */
+const KEEP_FULL_TOOL_RESULTS = 6
+const COMPACT_TOOL_CHARS = 500
+
+export interface TranscriptOptions {
+  /** Nomor gambar lampiran tiap pesan (gambarnya dikirim terpisah oleh pemanggil). */
+  imageNumbers?: number[][]
+  /**
+   * Mulai dari pesan ke-`from`: hanya bagian baru untuk sesi CLI yang dilanjutkan. Pesan
+   * sebelumnya sudah ada di sesi, jadi tidak dikirim ulang.
+   */
+  from?: number
+  /** Konteks halaman untuk pesan pengguna terakhir (tidak disimpan di riwayat). */
+  context?: string
+  /** Potong hasil tool lama supaya sesi baru tidak membawa log panjang yang sudah tidak dipakai. */
+  compact?: boolean
+}
+
 /**
  * Ubah percakapan menjadi teks untuk CLI yang hanya menerima satu prompt per panggilan.
- * `imageNumbers` berisi nomor gambar lampiran tiap pesan, supaya model tahu gambar mana milik
- * pesan mana (gambarnya sendiri dikirim terpisah oleh pemanggil).
+ * Dengan `from`, hanya pesan baru yang dirender (lanjutan sesi yang sama).
  */
-export function renderTranscript(messages: AiMessage[], imageNumbers: number[][] = []): string {
+export function renderTranscript(messages: AiMessage[], options: TranscriptOptions = {}): string {
+  const from = options.from ?? 0
   const names = new Map<string, string>()
+  for (const message of messages)
+    for (const call of message.tool_calls ?? []) names.set(call.id, call.function.name)
+  const lastUser = messages.findLastIndex((m) => m.role === 'user')
+  const toolIndexes = messages.flatMap((m, i) => (m.role === 'tool' ? [i] : []))
+  const keepFrom = toolIndexes.at(-KEEP_FULL_TOOL_RESULTS) ?? 0
   const parts: string[] = []
   for (const [index, message] of messages.entries()) {
+    if (index < from) continue
     if (message.role === 'user') {
-      const numbers = imageNumbers[index] ?? []
+      const numbers = options.imageNumbers?.[index] ?? []
       const attached = numbers.length
         ? `\n[Melampirkan ${numbers.map((n) => `gambar #${n}`).join(', ')}]`
         : ''
-      parts.push(`[Pengguna]\n${message.content ?? ''}${attached}`)
+      const page =
+        index === lastUser && options.context
+          ? `\n\n[Halaman yang sedang dibuka pengguna (prioritas utama)]\n${options.context}`
+          : ''
+      parts.push(`[Pengguna]\n${message.content ?? ''}${attached}${page}`)
     } else if (message.role === 'assistant') {
       const calls = (message.tool_calls ?? []).map((call) => {
-        names.set(call.id, call.function.name)
         const args = safeJson(call.function.arguments)
         return `${OPEN}${JSON.stringify({ name: call.function.name, arguments: args })}${CLOSE}`
       })
@@ -71,7 +98,10 @@ export function renderTranscript(messages: AiMessage[], imageNumbers: number[][]
       if (text) parts.push(`[Asisten]\n${text}`)
     } else if (message.role === 'tool') {
       const name = names.get(message.tool_call_id ?? '') ?? 'tool'
-      parts.push(`[Hasil tool ${name}]\n${message.content ?? ''}`)
+      let content = message.content ?? ''
+      if (options.compact && index < keepFrom && content.length > COMPACT_TOOL_CHARS)
+        content = `${content.slice(0, COMPACT_TOOL_CHARS)}\n...(hasil lama dipotong untuk hemat token; panggil tool lagi bila perlu detailnya)`
+      parts.push(`[Hasil tool ${name}]\n${content}`)
     }
   }
   const last = messages.at(-1)
@@ -79,7 +109,9 @@ export function renderTranscript(messages: AiMessage[], imageNumbers: number[][]
     last?.role === 'tool'
       ? 'Lanjutkan sebagai Asisten berdasarkan hasil tool di atas.'
       : 'Jawab pesan Pengguna terakhir sebagai Asisten.'
-  return `Percakapan sejauh ini:\n\n${parts.join('\n\n')}\n\n${next}`
+  return from > 0
+    ? `${parts.join('\n\n')}\n\n${next}`
+    : `Percakapan sejauh ini:\n\n${parts.join('\n\n')}\n\n${next}`
 }
 
 /**

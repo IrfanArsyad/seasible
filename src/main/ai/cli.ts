@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { AiUsage } from '@shared/types'
@@ -159,6 +159,45 @@ async function workDir(): Promise<string> {
   return mkdtemp(join(base, 'run-'))
 }
 
+/**
+ * Folder kerja tetap untuk sesi Claude Code: sesi disimpan per folder, jadi `--resume` harus
+ * dijalankan dari folder yang sama. Folder ini tetap kosong (prompt sistem ditulis di luar).
+ */
+async function sessionDir(): Promise<string> {
+  const dir = join(tmpdir(), 'seasible-ai', 'sessions')
+  await mkdir(dir, { recursive: true })
+  if (!sessionsPruned) {
+    sessionsPruned = true
+    void pruneSessions()
+  }
+  return dir
+}
+
+let sessionsPruned = false
+const SESSION_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000
+
+/** Hapus catatan sesi Claude Code milik Seasible yang sudah lama tidak dipakai. */
+async function pruneSessions(): Promise<void> {
+  try {
+    const projects = join(homedir(), '.claude', 'projects')
+    for (const name of await readdir(projects)) {
+      if (!/seasible-ai-sessions$/i.test(name)) continue
+      const dir = join(projects, name)
+      for (const file of await readdir(dir)) {
+        if (!file.endsWith('.jsonl')) continue
+        const info = await stat(join(dir, file))
+        if (Date.now() - info.mtimeMs > SESSION_MAX_AGE_MS)
+          await rm(join(dir, file), { force: true })
+      }
+    }
+  } catch {
+    // Folder belum ada atau tidak terbaca: tidak apa-apa.
+  }
+}
+
+/** Sesi CLI yang diminta dilanjutkan sudah tidak ada (dihapus atau kedaluwarsa). */
+export class SessionLostError extends Error {}
+
 function explainFailure(kind: CliKind, text: string): string {
   const lower = text.toLowerCase()
   if (/not logged in|login|log in|authenticat|unauthorized|401|credential/.test(lower)) {
@@ -181,6 +220,13 @@ export interface CliCompletion {
   onText: (text: string) => void
   /** Pemakaian token yang dilaporkan CLI di akhir jawaban. */
   onUsage?: (usage: Omit<AiUsage, 'provider'>) => void
+  /**
+   * Sesi Claude Code: `resume` melanjutkan sesi `id` (prompt hanya berisi bagian baru), selain
+   * itu sesi baru dibuat dengan id ini. Tanpa sesi, tidak ada yang disimpan.
+   */
+  session?: { id: string; resume: boolean; costSoFar?: number }
+  /** Biaya kumulatif sesi menurut CLI (untuk dikurangkan pada panggilan berikutnya). */
+  onSessionCost?: (costUsd: number) => void
 }
 
 const count = (value: unknown): number =>
@@ -215,9 +261,12 @@ export async function completeWithClaude(input: CliCompletion): Promise<string> 
       `Claude Code belum terpasang. Pasang dengan "${INSTALL_HINT.claude}", lalu jalankan "${LOGIN_HINT.claude}".`
     )
   }
-  const cwd = await workDir()
+  const session = input.session
+  // Prompt sistem ditulis di folder sementara; folder sesi tetap kosong.
+  const scratch = await workDir()
+  const cwd = session ? await sessionDir() : scratch
   try {
-    const systemFile = join(cwd, 'system.md')
+    const systemFile = join(scratch, 'system.md')
     await writeFile(systemFile, input.system, 'utf8')
     const args = [
       '-p',
@@ -228,7 +277,11 @@ export async function completeWithClaude(input: CliCompletion): Promise<string> 
       '--tools',
       '',
       '--strict-mcp-config',
-      '--no-session-persistence',
+      ...(session
+        ? session.resume
+          ? ['--resume', session.id]
+          : ['--session-id', session.id]
+        : ['--no-session-persistence']),
       '--system-prompt-file',
       systemFile,
       ...(input.model ? ['--model', input.model] : [])
@@ -278,6 +331,7 @@ export async function completeWithClaude(input: CliCompletion): Promise<string> 
         } else if (data.type === 'system' && data.subtype === 'init' && data.model) {
           model = data.model
         } else if (data.type === 'result') {
+          if (session) input.onSessionCost?.(count(data.total_cost_usd))
           if (data.is_error) failure = data.result || data.error || data.subtype || 'error'
           else final = data.result ?? ''
           if (data.usage) {
@@ -288,7 +342,12 @@ export async function completeWithClaude(input: CliCompletion): Promise<string> 
               inputTokens: count(u.input_tokens) + count(u.cache_creation_input_tokens) + cached,
               outputTokens: count(u.output_tokens),
               cachedTokens: cached,
-              costUsd: count(data.total_cost_usd) || undefined,
+              // Saat sesi dilanjutkan, CLI melaporkan biaya kumulatif sesi: ambil selisihnya.
+              costUsd:
+                Math.max(
+                  0,
+                  count(data.total_cost_usd) - (session?.resume ? (session.costSoFar ?? 0) : 0)
+                ) || undefined,
               contextWindow: count(data.modelUsage?.[model]?.contextWindow) || undefined
             })
           }
@@ -296,15 +355,17 @@ export async function completeWithClaude(input: CliCompletion): Promise<string> 
       }
     })
     if (input.signal.aborted) throw new Error('Dibatalkan.')
+    const problem =
+      failure || (result.code !== 0 && !streamed && !final ? result.stderr || result.stdout : '')
+    if (problem && session?.resume && /no conversation found|session.*not found/i.test(problem))
+      throw new SessionLostError(problem)
     if (failure) throw new Error(explainFailure('claude', failure))
-    if (result.code !== 0 && !streamed && !final) {
-      throw new Error(explainFailure('claude', result.stderr || result.stdout))
-    }
+    if (problem) throw new Error(explainFailure('claude', problem))
     // Bila stream parsial tidak tersedia, pakai hasil akhir dan alirkan sekaligus.
     if (!streamed && final) input.onText(final)
     return streamed || final
   } finally {
-    await rm(cwd, { recursive: true, force: true }).catch(() => undefined)
+    await rm(scratch, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
