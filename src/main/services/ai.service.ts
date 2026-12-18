@@ -25,6 +25,8 @@ import { cleanMessages, dataUrl, numberImages } from '../ai/images'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
 import { checkUrl, forbiddenPath, redactSecrets } from '../ai/diagnostics'
 import { CLOUDFLARE_TOOLS, runCloudflareTool } from '../ai/cloudflare-tools'
+import { runServerTool, SERVER_TOOLS } from '../ai/server-tools'
+import type { HostConnector } from '../ssh/host-connector'
 import { isReadOnlyCommand } from '../ai/readonly'
 import { recipeCatalog } from '../provisioning/composer'
 import type { EventBus } from '../app/event-bus'
@@ -59,6 +61,9 @@ Kamu bekerja seperti engineer sysadmin/DevOps senior yang memegang langsung serv
 7. Bila buntu setelah beberapa percobaan, jelaskan apa yang sudah dicek, dugaan terkuat, dan pilihan langkah berikutnya.
 8. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, atau pelajaran khusus server pengguna (port, lokasi aplikasi, kebiasaan deploy), tawarkan menyimpannya sebagai skill dengan save_skill. Simpan langsung bila pengguna meminta.
 Aturan:
+- Pesan pengguna bisa diakhiri blok "[Rujukan @ dari pengguna]": data dari aplikasi untuk @server, @group, @domain, @workflow, @playbook, atau @skill yang disebut. Anggap @nama sebagai target yang dimaksud (misalnya host untuk run_command/server_facts), pakai datanya tanpa bertanya ulang, dan jangan menyebut blok itu ke pengguna.
+- Memindahkan project/folder antar server: pakai copy_files (langsung dari server ke server lewat aplikasi, tanpa scp/rsync manual dan tanpa saling SSH). Lewati folder yang bisa dibuat ulang (node_modules, vendor, .venv, cache) lalu pasang ulang dependensinya di server tujuan. Atur pemilik dengan owner bila user di server tujuan berbeda.
+- Menulis atau mengganti file config/.env/unit/compose: pakai write_file (backup otomatis dan diff untuk pengguna), bukan heredoc panjang. Untuk mengubah satu-dua baris di file besar, sed lewat run_command tetap boleh.
 - Server dengan active=false sedang dinonaktifkan pengguna: jangan dicek atau dijalankan; sarankan mengaktifkannya di Inventory bila dibutuhkan.
 - Pengguna bisa melampirkan gambar (biasanya screenshot error atau tampilan aplikasi). Baca isinya dengan teliti. Nomor gambar (#1, #2) hanya penanda internal: sebut "gambar tadi" atau "gambar kedua", bukan nomornya.
 - Hasil run bisa berisi "access" (URL, user, password, catatan) untuk aplikasi yang baru dipasang. Setelah run selesai, selalu sampaikan cara mengaksesnya dengan jelas: alamat yang bisa diklik, user, dan password apa adanya.
@@ -475,7 +480,7 @@ const BASE_TOOLS = [
   }
 ] as const
 
-const TOOLS = [...BASE_TOOLS, ...CLOUDFLARE_TOOLS]
+const TOOLS = [...BASE_TOOLS, ...SERVER_TOOLS, ...CLOUDFLARE_TOOLS]
 
 interface Chat {
   controller: AbortController
@@ -608,6 +613,7 @@ export class AiService {
       environments: EnvironmentService
       skills: SkillService
       cloudflare: CloudflareService
+      connector: HostConnector
       events: EventBus
     }
   ) {}
@@ -888,6 +894,15 @@ export class AiService {
     const base = { chatId, type: 'tool' as const, callId: call.id, name }
 
     try {
+      if (name === 'copy_files' || name === 'write_file') {
+        return await runServerTool(name, args, {
+          inventory: this.deps.inventory,
+          connector: this.deps.connector,
+          signal,
+          approve: (request) => this.askApproval(chatId, signal, request),
+          progress: (summary, status) => this.emit({ ...base, summary, status })
+        })
+      }
       if (name.startsWith('cloudflare_')) {
         let summary = name
         return await runCloudflareTool(name, args, {

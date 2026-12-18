@@ -46,6 +46,7 @@
     activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
     workflow: 'M3 3h7v7H3zM14 14h7v7h-7zM10 6.5h3.5a2 2 0 0 1 2 2V14',
     search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3',
+    at: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9',
     chevronDown: 'M6 9l6 6 6-6',
     sparkle: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z',
     target:

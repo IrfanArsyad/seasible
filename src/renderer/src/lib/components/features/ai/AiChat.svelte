@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import type { AiImage, RunAccess } from '@shared/types'
   import { ai, type AiEntry } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
@@ -12,6 +12,14 @@
   import { workflows } from '../../../stores/workflows.svelte'
   import { attempt } from '../../../utils/action'
   import { formatDuration } from '../../../utils/format'
+  import { mentions } from '../../../stores/mentions.svelte'
+  import {
+    activeMention,
+    filterMentions,
+    splitMentions,
+    type MentionOption
+  } from '../../../utils/mentions'
+  import AiMentionMenu from './AiMentionMenu.svelte'
   import { Alert, Badge, Button, Icon, Spinner, Tooltip } from '../../ui'
   import { aiConfigured } from '../../../utils/ai-providers'
   import { imageFiles, imageUrl, MAX_ATTACHMENTS, readImage } from '../../../utils/images'
@@ -32,6 +40,17 @@
   /** Tetap menempel ke bawah selama pengguna tidak menggulir ke atas untuk membaca. */
   let pinned = $state(true)
   let now = $state(Date.now())
+  /** "@kata" yang sedang diketik: menu rujukan terbuka selama ini tidak null. */
+  let mention = $state<{ query: string; start: number } | null>(null)
+  let mentionIndex = $state(0)
+  let mirror = $state<HTMLDivElement | null>(null)
+
+  const mentionItems = $derived(mention ? filterMentions(mentions.options, mention.query) : [])
+  /** Isi kotak tulis dengan rujukan yang dikenal disorot (lapisan di belakang textarea). */
+  const draftParts = $derived(splitMentions(ai.draft, mentions.isKnown))
+  const draftHasMention = $derived(draftParts.some((p) => p.mention))
+
+  onMount(() => mentions.ensureLoaded())
 
   const configured = $derived(aiConfigured(settings.current?.ai))
   const canSend = $derived(configured && Boolean(ai.draft.trim() || ai.attachments.length))
@@ -152,7 +171,81 @@
     dragging = true
   }
 
+  /** Baca "@kata" di posisi kursor untuk membuka, menyaring, atau menutup menu rujukan. */
+  function updateMention(): void {
+    const el = textarea
+    if (!el || el.selectionStart !== el.selectionEnd) {
+      mention = null
+      return
+    }
+    const next = activeMention(ai.draft, el.selectionStart)
+    if (next?.query !== mention?.query || next?.start !== mention?.start) mentionIndex = 0
+    mention = next
+    if (next) mentions.ensureLoaded()
+  }
+
+  /** Ganti "@kata" yang sedang diketik dengan rujukan terpilih. */
+  function pickMention(item: MentionOption): void {
+    const el = textarea
+    if (!el || !mention) return
+    const caret = el.selectionStart
+    const insert = `@${item.token} `
+    const after = ai.draft
+      .slice(caret)
+      .replace(/^[\w.\-\]]*/, '')
+      .replace(/^ /, '')
+    ai.draft = ai.draft.slice(0, mention.start) + insert + after
+    const pos = mention.start + insert.length
+    mention = null
+    void tick().then(() => {
+      el.focus()
+      el.setSelectionRange(pos, pos)
+    })
+  }
+
+  /** Tombol @: sisipkan "@" di posisi kursor lalu buka menunya. */
+  function startMention(): void {
+    const el = textarea
+    if (!el) return
+    const at = el.selectionStart ?? ai.draft.length
+    const before = ai.draft.slice(0, at)
+    const insert = before && !/\s$/.test(before) ? ' @' : '@'
+    ai.draft = before + insert + ai.draft.slice(el.selectionEnd ?? at)
+    void tick().then(() => {
+      el.focus()
+      el.setSelectionRange(at + insert.length, at + insert.length)
+      updateMention()
+    })
+  }
+
+  function syncMirror(): void {
+    if (mirror && textarea) mirror.scrollTop = textarea.scrollTop
+  }
+
   function onKeydown(event: KeyboardEvent): void {
+    if (mention && !event.isComposing) {
+      const count = mentionItems.length
+      if (event.key === 'ArrowDown' && count) {
+        event.preventDefault()
+        mentionIndex = (mentionIndex + 1) % count
+        return
+      }
+      if (event.key === 'ArrowUp' && count) {
+        event.preventDefault()
+        mentionIndex = (mentionIndex - 1 + count) % count
+        return
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && count) {
+        event.preventDefault()
+        pickMention(mentionItems[mentionIndex] ?? mentionItems[0])
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        mention = null
+        return
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
       void send()
@@ -278,7 +371,11 @@
                 <div
                   class="rounded-2xl rounded-br-md bg-white/[0.07] px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap text-zinc-100"
                 >
-                  {entry.text}
+                  {#each splitMentions(entry.text, mentions.isKnown) as part, i (i)}{#if part.mention}<span
+                        class="font-medium text-primary-300"
+                      >
+                        {part.text}
+                      </span>{:else}{part.text}{/if}{/each}
                 </div>
               {/if}
               <div
@@ -666,21 +763,55 @@
           {/each}
         </div>
       {/if}
-      <textarea
-        aria-label="Pesan"
-        placeholder={configured
-          ? compact
-            ? 'Tanya apa saja, atau paste screenshot…'
-            : 'Contoh: nginx di server saya tidak mau jalan, cek kenapa. Screenshot bisa di-paste.'
-          : 'Atur asisten dulu di Settings'}
-        rows="1"
-        bind:this={textarea}
-        bind:value={ai.draft}
-        onkeydown={onKeydown}
-        onpaste={onPaste}
-        disabled={!configured}
-        class="block max-h-52 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed text-zinc-100 outline-none [field-sizing:content] placeholder:text-zinc-500 disabled:cursor-not-allowed"
-      ></textarea>
+      {#if mention}
+        <AiMentionMenu
+          items={mentionItems}
+          active={mentionIndex}
+          query={mention.query}
+          onpick={pickMention}
+          onhover={(i) => (mentionIndex = i)}
+        />
+      {/if}
+      <div class="relative">
+        {#if draftHasMention}
+          <!-- Lapisan sorot rujukan "@": teks sama persis dengan textarea di atasnya. -->
+          <div
+            bind:this={mirror}
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 overflow-hidden px-3.5 pt-3 pb-1 text-sm leading-relaxed break-words whitespace-pre-wrap text-zinc-100 [scrollbar-gutter:stable]"
+          >
+            {#each draftParts as part, i (i)}{#if part.mention}<span
+                  class="rounded-[3px] bg-primary-500/20 text-primary-300"
+                >
+                  {part.text}
+                </span>{:else}{part.text}{/if}{/each}&#8203;
+          </div>
+        {/if}
+        <textarea
+          aria-label="Pesan"
+          placeholder={configured
+            ? compact
+              ? 'Tanya apa saja, @ untuk sebut server, atau paste screenshot…'
+              : 'Contoh: nginx di @server tidak mau jalan, cek kenapa. Ketik @ untuk memilih server.'
+            : 'Atur asisten dulu di Settings'}
+          rows="1"
+          bind:this={textarea}
+          bind:value={ai.draft}
+          onkeydown={onKeydown}
+          oninput={updateMention}
+          onclick={updateMention}
+          onkeyup={(e) => {
+            if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) updateMention()
+          }}
+          onblur={() => (mention = null)}
+          onscroll={syncMirror}
+          onpaste={onPaste}
+          disabled={!configured}
+          class={[
+            'relative block max-h-52 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed caret-zinc-100 outline-none [field-sizing:content] [scrollbar-gutter:stable] selection:bg-primary-500/30 placeholder:text-zinc-500 disabled:cursor-not-allowed',
+            draftHasMention ? 'text-transparent' : 'text-zinc-100'
+          ]}></textarea>
+      </div>
       <div class="flex items-center gap-0.5 px-1.5 pb-1.5">
         <input
           bind:this={fileInput}
@@ -705,6 +836,21 @@
               onclick={() => fileInput?.click()}
             >
               <Icon name="plus" size={16} />
+            </button>
+          {/snippet}
+        </Tooltip>
+        <Tooltip content="Sebut server, group, domain, workflow, playbook, atau skill (@)">
+          {#snippet trigger(props)}
+            <button
+              {...props}
+              type="button"
+              class="flex size-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-50"
+              aria-label="Sebut server"
+              disabled={!configured}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={startMention}
+            >
+              <Icon name="at" size={15} />
             </button>
           {/snippet}
         </Tooltip>
@@ -741,8 +887,8 @@
     </div>
     {#if !compact}
       <p class="mx-auto mt-1.5 max-w-3xl text-center text-[11px] text-zinc-500">
-        Enter kirim · Shift+Enter baris baru · ↑ panggil pesan terakhir · Esc berhenti · Paste atau
-        seret screenshot ke kotak ini
+        Enter kirim · Shift+Enter baris baru · @ sebut server · ↑ panggil pesan terakhir · Esc
+        berhenti · Paste atau seret screenshot ke kotak ini
       </p>
     {/if}
   </div>

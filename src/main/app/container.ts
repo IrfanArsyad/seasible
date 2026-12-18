@@ -137,6 +137,7 @@ export async function createContainer(): Promise<Container> {
       environments,
       skills,
       cloudflare,
+      connector,
       events: windowEventBus
     }),
     skills,

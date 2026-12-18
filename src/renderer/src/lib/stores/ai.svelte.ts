@@ -12,6 +12,8 @@ import { toMessage } from '@shared/errors'
 import { api } from '../api/client'
 import { screenContext } from './page-context.svelte'
 import { cloudflare } from './cloudflare.svelte'
+import { mentions } from './mentions.svelte'
+import { mentionContext } from '../utils/mentions'
 import { playbooks } from './playbooks.svelte'
 import { router } from './router.svelte'
 import { workflows } from './workflows.svelte'
@@ -132,7 +134,9 @@ class AiStore {
   async send(text: string, images: AiImage[] = []): Promise<void> {
     const typed = text.trim()
     if ((!typed && !images.length) || this.busy) return
-    const content = typed || 'Lihat gambar terlampir.'
+    // Rujukan "@server" dan lainnya: data dari aplikasi ditempel untuk AI, tidak tampil di chat.
+    const refs = typed ? mentionContext(typed, mentions.options) : ''
+    const content = (typed || 'Lihat gambar terlampir.') + (refs ? `\n\n${refs}` : '')
     // Salinan biasa (bukan proxy $state) supaya bisa dikirim lewat IPC.
     images = images.map(({ mediaType, data }) => ({ mediaType, data }))
     this.entries.push({
