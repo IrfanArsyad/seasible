@@ -65,6 +65,60 @@ interface TunnelConfig {
   config?: { ingress?: IngressRule[]; [key: string]: unknown } | null
 }
 
+type Account = { id: string; name: string }
+
+/** Kesalahan izin (403) diperlakukan sebagai daftar kosong supaya bisa dicoba jalur lain. */
+async function listOrEmpty<T>(api: CloudflareApi, path: string, what: string): Promise<T[]> {
+  try {
+    return await api.list<T>(path, what)
+  } catch (error) {
+    if (error instanceof CloudflareError && error.status === 403) return []
+    throw error
+  }
+}
+
+/**
+ * Akun yang bisa dipakai token. `/accounts` sering kosong untuk token yang izinnya dibatasi
+ * per resource, jadi akun juga diambil dari zona (domain) yang bisa dibaca token.
+ */
+async function findAccounts(api: CloudflareApi): Promise<Account[]> {
+  const byId = new Map<string, Account>()
+  for (const a of await listOrEmpty<Account>(api, '/accounts', 'membaca akun'))
+    byId.set(a.id, { id: a.id, name: a.name })
+  const zones = await listOrEmpty<{ name: string; account?: Partial<Account> }>(
+    api,
+    '/zones',
+    'membaca zona'
+  )
+  for (const zone of zones) {
+    const id = zone.account?.id
+    if (id && !byId.has(id)) byId.set(id, { id, name: zone.account?.name || id })
+  }
+  if (byId.size) return [...byId.values()]
+  throw new Error(
+    'Token valid, tetapi tidak bisa melihat akun maupun domain (zona) mana pun. Biasanya izinnya sudah benar tapi resource-nya belum dipilih. ' +
+      'Edit token di dashboard Cloudflare: bagian Account Resources pilih "Include" lalu akun Anda, dan bagian Zone Resources pilih "Include › All zones" (atau domain tertentu). ' +
+      `Izin yang dibutuhkan: ${REQUIRED_PERMISSIONS}.`
+  )
+}
+
+/** Pastikan token boleh mengelola tunnel di minimal satu akun, dengan pesan yang jelas bila belum. */
+async function checkTunnelAccess(api: CloudflareApi, accounts: Account[]): Promise<Account> {
+  for (const account of accounts) {
+    try {
+      await api.request('GET', `/accounts/${account.id}/cfd_tunnel?per_page=1`, undefined, 'tunnel')
+      return account
+    } catch (error) {
+      if (!(error instanceof CloudflareError) || error.status !== 403) throw error
+    }
+  }
+  const names = accounts.map((a) => a.name).join(', ')
+  throw new Error(
+    `Token bisa membaca akun ${names}, tetapi belum punya izin Cloudflare Tunnel. ` +
+      'Edit token: tambahkan izin Account › Cloudflare Tunnel › Edit, dan pastikan Account Resources memilih akun tersebut.'
+  )
+}
+
 /**
  * Kelola Cloudflare Tunnel lewat API: buat tunnel, atur rute domain ke layanan di server
  * (beserta DNS-nya), lalu pasang cloudflared di server lewat Ansible.
@@ -95,17 +149,11 @@ export class CloudflareService {
     if (/\s/.test(token)) throw new Error('Token tidak boleh berisi spasi. Salin ulang tokennya.')
 
     const api = new CloudflareApi(token, this.fetcher, this.base)
-    const accounts = (
-      await api.list<{ id: string; name: string }>('/accounts', 'membaca akun')
-    ).map((a) => ({ id: a.id, name: a.name }))
-    if (!accounts.length) {
-      throw new Error(
-        `Token valid, tetapi tidak punya akses ke akun mana pun. Buat token dengan izin ${REQUIRED_PERMISSIONS}.`
-      )
-    }
+    const accounts = await findAccounts(api)
+    const usable = await checkTunnelAccess(api, accounts)
     await this.secrets.set(TOKEN_KEY, token)
     const previous = (await this.store.read()).account
-    const account = accounts.find((a) => a.id === previous?.id) ?? accounts[0]
+    const account = accounts.find((a) => a.id === previous?.id) ?? usable
     await this.store.update(() => ({ account, accounts }))
     return this.status()
   }
