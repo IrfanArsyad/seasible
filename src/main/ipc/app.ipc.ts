@@ -17,5 +17,6 @@ export function registerAppIpc(): void {
   })
   handle(IpcChannels.app.updateStatus, () => updater.get())
   handle(IpcChannels.app.checkUpdate, () => updater.check())
+  handle(IpcChannels.app.downloadUpdate, () => updater.download())
   handle(IpcChannels.app.installUpdate, () => updater.install())
 }

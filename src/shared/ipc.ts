@@ -233,6 +233,7 @@ export const IpcChannels = {
     setTheme: 'app:setTheme',
     updateStatus: 'app:update-status',
     checkUpdate: 'app:check-update',
+    downloadUpdate: 'app:download-update',
     installUpdate: 'app:install-update',
     /** Event main -> renderer: status update berubah. */
     updateChanged: 'app:update-changed'
@@ -465,7 +466,9 @@ export interface SeasibleApi {
     updateStatus(): Promise<UpdateStatus>
     /** Cek versi baru di GitHub Releases sekarang. */
     checkUpdate(): Promise<UpdateStatus>
-    /** Tutup aplikasi lalu pasang update yang sudah diunduh. */
+    /** Pengguna setuju memperbarui: unduh versi baru. */
+    downloadUpdate(): Promise<UpdateStatus>
+    /** Cadangkan data, tutup aplikasi, lalu pasang update yang sudah diunduh. */
     installUpdate(): Promise<void>
     onUpdate(listener: (status: UpdateStatus) => void): Unsubscribe
   }

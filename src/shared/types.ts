@@ -1162,6 +1162,10 @@ export interface UpdateStatus {
   /** Persen unduhan, 0–100. */
   percent?: number
   error?: string
+  /** Catatan rilis versi baru, teks biasa. */
+  notes?: string
+  /** Tanggal rilis versi baru (ISO). */
+  date?: string
   /** Versi portable tidak bisa memasang sendiri: unduh manual dari halaman rilis. */
   manual?: boolean
   releaseUrl: string

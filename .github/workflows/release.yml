@@ -1,7 +1,9 @@
 name: Release
 
 # Push tag versi (misalnya v0.2.0) untuk membangun installer Windows dan menerbitkannya
-# di GitHub Releases. Aplikasi yang terpasang mengambil update dari rilis ini.
+# di repo publik IrfanArsyad/seasible-releases. Repo kode ini private, jadi aplikasi yang
+# terpasang mengambil update dari repo rilis itu. Butuh secret RELEASES_TOKEN: fine-grained
+# token dengan izin Contents: Read and write ke repo seasible-releases.
 on:
   push:
     tags: ['v*']
@@ -32,4 +34,4 @@ jobs:
       - name: Build dan terbitkan installer
         run: npx electron-vite build && npx electron-builder --win --publish always
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}

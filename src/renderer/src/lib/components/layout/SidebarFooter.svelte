@@ -1,6 +1,5 @@
 <script lang="ts">
   import { updates } from '../../stores/update.svelte'
-  import { attempt } from '../../utils/action'
   import Icon from '../ui/Icon.svelte'
   import Tooltip from '../ui/Tooltip.svelte'
 
@@ -22,7 +21,7 @@
         <button
           {...props}
           type="button"
-          onclick={() => attempt(() => updates.install())}
+          onclick={() => updates.open()}
           class={[
             'flex h-8 items-center gap-2 rounded-md bg-primary-500 text-[12px] font-semibold text-on-primary transition-colors outline-none hover:bg-primary-400 focus-visible:ring-[3px] focus-visible:ring-ring',
             collapsed ? 'justify-center px-0' : 'px-2.5'
@@ -34,7 +33,11 @@
       {/snippet}
     </Tooltip>
   {:else if status?.state === 'downloading' && !collapsed}
-    <div class="flex flex-col gap-1 text-[11px] text-zinc-400">
+    <button
+      type="button"
+      onclick={() => updates.open()}
+      class="flex flex-col gap-1 rounded text-left text-[11px] text-zinc-400 outline-none hover:text-zinc-200 focus-visible:ring-[3px] focus-visible:ring-ring"
+    >
       <span class="flex items-center justify-between">
         <span>Mengunduh update {status.version}</span>
         <span class="tabular-nums">{status.percent ?? 0}%</span>
@@ -45,17 +48,16 @@
           style:width="{status.percent ?? 0}%"
         ></span>
       </span>
-    </div>
-  {:else if status?.state === 'available' && status.manual && !collapsed}
-    <a
-      href={status.releaseUrl}
-      target="_blank"
-      rel="noreferrer"
-      class="flex h-8 items-center gap-2 rounded-md border border-primary-500/40 bg-primary-500/10 px-2.5 text-[12px] font-medium text-primary-300 hover:bg-primary-500/15"
+    </button>
+  {:else if status?.state === 'available' && !collapsed}
+    <button
+      type="button"
+      onclick={() => updates.open()}
+      class="flex h-8 items-center gap-2 rounded-md border border-primary-500/40 bg-primary-500/10 px-2.5 text-[12px] font-medium text-primary-300 outline-none hover:bg-primary-500/15 focus-visible:ring-[3px] focus-visible:ring-ring"
     >
       <Icon name="download" size={14} />
-      <span class="truncate">Versi {status.version} tersedia, unduh</span>
-    </a>
+      <span class="truncate">Versi {status.version} tersedia, update</span>
+    </button>
   {/if}
 
   {#if !collapsed}

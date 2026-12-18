@@ -7,20 +7,43 @@ import { toast } from './toast.svelte'
 class UpdateStore {
   status = $state.raw<UpdateStatus | null>(null)
   checking = $state(false)
+  /** Dialog konfirmasi update terbuka. */
+  dialogOpen = $state(false)
+  /** Versi yang ditunda pengguna ("Nanti"): tidak ditawarkan otomatis lagi sampai aplikasi dibuka ulang. */
+  private postponed = ''
 
   /** Dengarkan status dari main process. Panggil sekali di root aplikasi. */
   connect(): Unsubscribe {
-    void api.app.updateStatus().then((status) => (this.status = status))
-    return api.app.onUpdate((status) => {
-      const before = this.status?.state
-      this.status = status
-      if (status.state === 'ready' && before !== 'ready') {
-        toast.success(
-          `Update Seasible ${status.version} siap`,
-          'Klik "Restart & update" di sidebar.'
-        )
-      }
-    })
+    void api.app.updateStatus().then((status) => this.apply(status))
+    return api.app.onUpdate((status) => this.apply(status))
+  }
+
+  /** Tawarkan dialog saat versi baru ditemukan atau selesai diunduh. */
+  private apply(status: UpdateStatus): void {
+    const before = this.status?.state
+    this.status = status
+    // Versi baru ditawarkan sekali per sesi (kecuali ditunda); unduhan selesai selalu diberitahu.
+    if (status.state === 'available' && before !== 'available' && status.version !== this.postponed)
+      this.dialogOpen = true
+    if (status.state === 'ready' && before !== 'ready') this.dialogOpen = true
+    if (status.state === 'error' && before === 'downloading')
+      toast.error('Gagal mengunduh update', status.error)
+  }
+
+  /** Buka dialog lagi, misalnya dari tombol di sidebar. */
+  open(): void {
+    this.dialogOpen = true
+  }
+
+  /** Tunda: tutup dialog; tombol di sidebar tetap ada. */
+  postpone(): void {
+    this.postponed = this.status?.version ?? ''
+    this.dialogOpen = false
+  }
+
+  /** Setuju update: unduh versi baru. */
+  async download(): Promise<void> {
+    this.status = await api.app.downloadUpdate()
   }
 
   /** Cek manual; hasil "sudah terbaru" atau error diberi tahu lewat toast. */
@@ -31,6 +54,7 @@ class UpdateStore {
       this.status = status
       if (status.state === 'unsupported') toast.info('Update otomatis hanya untuk versi terpasang.')
       else if (status.state === 'latest') toast.success(`Seasible ${status.current} sudah terbaru.`)
+      else if (status.state === 'available' || status.state === 'ready') this.dialogOpen = true
       else if (status.state === 'error') toast.error('Gagal mengecek update', status.error)
     } finally {
       this.checking = false

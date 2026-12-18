@@ -1,0 +1,4 @@
+- Chat AI: ketik @ untuk menyebut server, group, domain, workflow, playbook, atau skill. Datanya langsung dipakai AI.
+- Tool AI baru: salin file/folder antar server, dan tulis file config dengan backup otomatis serta diff.
+- Cloudflare: membedakan token yang kurang izin dari token yang ditolak, dengan panduan menambah izin DNS.
+- Update kini minta konfirmasi dulu. Data dan pengaturan dicadangkan otomatis sebelum dipasang.

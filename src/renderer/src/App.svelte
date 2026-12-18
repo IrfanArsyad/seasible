@@ -26,6 +26,7 @@
   import { ai } from './lib/stores/ai.svelte'
   import { terminals } from './lib/stores/terminal.svelte'
   import { updates } from './lib/stores/update.svelte'
+  import UpdateDialog from './lib/components/layout/UpdateDialog.svelte'
   import WorkflowPage from './pages/WorkflowPage.svelte'
 
   const pages: Record<PageId, Component> = {
@@ -84,6 +85,7 @@
   {#if dialogs.importSsh}
     <ImportSshConfigModal onclose={() => (dialogs.importSsh = false)} />
   {/if}
+  <UpdateDialog />
 </AppShell>
 
 <Toaster />

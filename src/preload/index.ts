@@ -193,6 +193,7 @@ const api: SeasibleApi = {
     setTheme: (theme) => invoke(app.setTheme, theme),
     updateStatus: () => invoke(app.updateStatus),
     checkUpdate: () => invoke(app.checkUpdate),
+    downloadUpdate: () => invoke(app.downloadUpdate),
     installUpdate: () => invoke(app.installUpdate),
     onUpdate: (listener) => subscribe(app.updateChanged, listener)
   }
