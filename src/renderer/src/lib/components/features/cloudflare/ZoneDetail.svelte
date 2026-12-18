@@ -7,6 +7,7 @@
   import { attempt } from '../../../utils/action'
   import { Alert, Badge, Button, Card, Icon, Input, Select, Skeleton, Switch } from '../../ui'
   import DnsRecordModal from './DnsRecordModal.svelte'
+  import { TUNNEL_STATUS } from './status'
 
   let { zone }: { zone: CloudflareZone } = $props()
 
@@ -33,6 +34,20 @@
   let purging = $state(false)
 
   const suffix = $derived(`.${zone.name}`)
+  /** Semua tunnel beserta rute yang memakai domain ini. */
+  const zoneTunnels = $derived(
+    cloudflare.tunnels.map((t) => ({
+      tunnel: t,
+      routes: (cloudflare.allRoutes[t.id] ?? []).filter(
+        (r) => r.hostname === zone.name || r.hostname.endsWith(`.${zone.name}`)
+      )
+    }))
+  )
+
+  function manageTunnel(id: string): void {
+    cloudflare.tab = 'tunnels'
+    void attempt(() => cloudflare.select(id))
+  }
   const typeOptions = $derived([
     { value: 'all', label: `Semua jenis (${cloudflare.records.length})` },
     ...[...new Set(cloudflare.records.map((r) => r.type))].map((t) => ({
@@ -236,6 +251,54 @@
       {/if}
       <Button icon="refresh" loading={purging} onclick={purge}>Kosongkan cache</Button>
     </div>
+  </Card>
+
+  <Card padded={false}>
+    <div class="flex items-center gap-2 border-b border-border px-4 py-3">
+      <p class="mr-auto text-sm font-semibold text-zinc-50">Tunnel</p>
+      <span class="text-xs text-zinc-500">Rute yang memakai {zone.name}</span>
+    </div>
+    {#if !zoneTunnels.length}
+      <p class="px-4 py-5 text-[13px] text-zinc-500">
+        Belum ada tunnel. Buat di tab Tunnel, atau minta Asisten AI: "online-kan aplikasi di port
+        3000 ke app.{zone.name}".
+      </p>
+    {:else}
+      <div class="divide-y divide-border/60">
+        {#each zoneTunnels as { tunnel, routes } (tunnel.id)}
+          {@const status = TUNNEL_STATUS[tunnel.status] ?? TUNNEL_STATUS.inactive}
+          <div class="flex flex-wrap items-start gap-3 px-4 py-3">
+            <div class="flex w-48 min-w-0 items-center gap-2">
+              <span class={['size-2 shrink-0 rounded-full', status.dot]}></span>
+              <span class="min-w-0">
+                <span class="block truncate text-[13px] font-medium text-zinc-100">
+                  {tunnel.name}
+                </span>
+                <span class="block truncate text-[11px] text-zinc-500">
+                  {status.label}{tunnel.connectors.length
+                    ? ` · ${[...new Set(tunnel.connectors.map((c) => c.originIp))].join(', ')}`
+                    : ''}
+                </span>
+              </span>
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              {#each routes as route (route.hostname)}
+                <span class="flex min-w-0 items-center gap-2 font-mono text-xs">
+                  <span class="truncate text-zinc-200">{route.hostname}</span>
+                  <Icon name="arrowRight" size={12} class="shrink-0 text-zinc-600" />
+                  <span class="truncate text-zinc-400">{route.service}</span>
+                </span>
+              {:else}
+                <span class="text-xs text-zinc-500">Belum ada rute di domain ini.</span>
+              {/each}
+            </div>
+            <Button size="sm" variant="ghost" onclick={() => manageTunnel(tunnel.id)}>
+              Kelola
+            </Button>
+          </div>
+        {/each}
+      </div>
+    {/if}
   </Card>
 
   <Card padded={false}>

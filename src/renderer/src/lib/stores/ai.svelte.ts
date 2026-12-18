@@ -11,6 +11,7 @@ import type {
 import { toMessage } from '@shared/errors'
 import { api } from '../api/client'
 import { screenContext } from './page-context.svelte'
+import { cloudflare } from './cloudflare.svelte'
 import { playbooks } from './playbooks.svelte'
 import { router } from './router.svelte'
 import { workflows } from './workflows.svelte'
@@ -419,6 +420,14 @@ class AiStore {
           void workflowSaved(event.workflowId)
         if (event.name === 'save_playbook' && event.status === 'done' && event.playbook)
           void playbooks.changedOutside(event.playbook)
+        // AI mengubah Cloudflare: segarkan halaman Cloudflare supaya langsung terlihat.
+        if (
+          event.name.startsWith('cloudflare_') &&
+          !['cloudflare_overview', 'cloudflare_dns_list'].includes(event.name) &&
+          event.status === 'done' &&
+          cloudflare.status?.connected
+        )
+          void cloudflare.refresh().catch(() => undefined)
         break
       }
       case 'approval':

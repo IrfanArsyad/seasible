@@ -101,6 +101,13 @@ export async function createContainer(): Promise<Container> {
   const commands = new CommandService(runs)
   const monitoring = new MonitoringService({ connector, verifier, inventory })
   const skills = new SkillService(join(paths.data, 'skills'), BUILTIN_SKILLS)
+  const cloudflare = new CloudflareService(
+    new JsonStore<CloudflareData>(join(paths.data, 'cloudflare.json'), emptyCloudflare),
+    secrets,
+    runs,
+    fetch,
+    process.env.SEASIBLE_CLOUDFLARE_API || undefined
+  )
 
   await playbooks.ensureWorkspace()
   await runs.recoverInterrupted()
@@ -129,17 +136,12 @@ export async function createContainer(): Promise<Container> {
       playbooks,
       environments,
       skills,
+      cloudflare,
       events: windowEventBus
     }),
     skills,
     chats: new ChatHistoryService(join(paths.data, 'chats')),
-    cloudflare: new CloudflareService(
-      new JsonStore<CloudflareData>(join(paths.data, 'cloudflare.json'), emptyCloudflare),
-      secrets,
-      runs,
-      fetch,
-      process.env.SEASIBLE_CLOUDFLARE_API || undefined
-    ),
+    cloudflare,
     executors
   }
 }

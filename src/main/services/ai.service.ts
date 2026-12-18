@@ -24,9 +24,11 @@ import { checkCli, completeWithClaude, completeWithCodex } from '../ai/cli'
 import { cleanMessages, dataUrl, numberImages } from '../ai/images'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
 import { checkUrl, forbiddenPath, redactSecrets } from '../ai/diagnostics'
+import { CLOUDFLARE_TOOLS, runCloudflareTool } from '../ai/cloudflare-tools'
 import { isReadOnlyCommand } from '../ai/readonly'
 import { recipeCatalog } from '../provisioning/composer'
 import type { EventBus } from '../app/event-bus'
+import type { CloudflareService } from './cloudflare.service'
 import type { CommandService } from './command.service'
 import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
@@ -91,7 +93,7 @@ Halaman aplikasi (asisten bisa dibuka dari halaman mana pun):
 - Database: user, database, port, dan akses PostgreSQL/MySQL di server. Pengguna mengelolanya lewat tombol di halaman itu; run_command untuk diagnosa.
 - Database: juga mengenali PostgreSQL/MySQL yang berjalan di container Docker; operasinya lewat docker exec ke container itu.
 - Clone server: memindahkan isi server lama ke server baru (paket, user beserta password dan SSH key, konfigurasi /etc, service dan cron, folder aplikasi, database PostgreSQL/MySQL, volume dan project Docker, UFW). Pengguna memilih server lama dan baru lalu memindai. Clone bisa dikerjakan AI (Claude Code atau Codex): AI membaca kedua server, menyusun rencana tanpa salinan ganda dan bentrokan (item yang dilewati, pola exclude, perintah persiapan dan penyesuaian di server baru), lalu mengawasi tiap langkah dan memperbaiki yang gagal (otomatis atau dengan persetujuan). Bisa juga manual dengan mencentang isi sendiri. Konfigurasi SSH, jaringan, hostname, dan fstab sengaja tidak disalin. Arahkan pengguna ke halaman ini bila ingin pindah server atau menduplikasi server.
-- Cloudflare: tunnel dan rute domain.
+- Cloudflare: domain, record DNS, SSL, tunnel dan rute domain. Tools: cloudflare_*.
 - Workflow: canvas urutan paket per server. Tools: get_workflow, list_packages, save_workflow, run_workflow.
 - Paket & Firewall: centang paket dari katalog lalu pasang ke server terpilih. Tools: list_packages; untuk menyimpan susunan yang bisa diulang pakai save_workflow.
 - Playbooks: file YAML Ansible. Tools: list_playbooks, read_playbook, save_playbook, run_playbook.
@@ -109,9 +111,14 @@ Prioritas halaman:
 - Pindah ke topik halaman lain hanya bila pengguna jelas memintanya, atau halaman ini memang tidak bisa menyelesaikannya. Dalam hal itu, sebutkan halaman yang tepat.
 
 Cloudflare:
-- Halaman Cloudflare di aplikasi terhubung ke API Cloudflare: membuat tunnel, menambah rute domain ke layanan di server (DNS dibuat otomatis), dan memasang cloudflared di server. Arahkan pengguna ke halaman itu bila ingin online-kan aplikasi tanpa membuka port atau tanpa IP publik.`
+- Aplikasi terhubung ke API Cloudflare pengguna. Kamu bisa mengelolanya langsung dengan tools cloudflare_*: cloudflare_overview (domain, tunnel, rute), cloudflare_dns_list/save/delete, cloudflare_tunnel_create, cloudflare_route_add/remove, cloudflare_install (pasang cloudflared di server), cloudflare_zone_setting (SSL, selalu HTTPS).
+- Mulai dengan cloudflare_overview untuk melihat keadaan sebenarnya sebelum mengubah apa pun.
+- Online-kan aplikasi tanpa membuka port: pastikan ada tunnel yang tersambung ke server itu (buat + cloudflare_install bila belum), lalu cloudflare_route_add hostname → http://localhost:PORT. Verifikasi dengan check_url setelahnya.
+- Domain ke IP server langsung: record A ke IP server (lihat list_hosts). Proxy aktif untuk web; matikan proxy untuk SSH, VPN (WireGuard), mail, dan port non-HTTP.
+- Error 52x dari Cloudflare: baca skill dns-domain-cloudflare. Mode SSL Flexible + server yang memaksa HTTPS menyebabkan redirect tanpa henti.
+- Menghapus tunnel hanya dari halaman Cloudflare oleh pengguna; jangan coba lewat cara lain.`
 
-const TOOLS = [
+const BASE_TOOLS = [
   {
     type: 'function',
     function: {
@@ -468,6 +475,8 @@ const TOOLS = [
   }
 ] as const
 
+const TOOLS = [...BASE_TOOLS, ...CLOUDFLARE_TOOLS]
+
 interface Chat {
   controller: AbortController
   mode: AiApprovalMode
@@ -598,6 +607,7 @@ export class AiService {
       playbooks: PlaybookService
       environments: EnvironmentService
       skills: SkillService
+      cloudflare: CloudflareService
       events: EventBus
     }
   ) {}
@@ -878,6 +888,31 @@ export class AiService {
     const base = { chatId, type: 'tool' as const, callId: call.id, name }
 
     try {
+      if (name.startsWith('cloudflare_')) {
+        let summary = name
+        return await runCloudflareTool(name, args, {
+          cf: this.deps.cloudflare,
+          approve: (request) => this.askApproval(chatId, signal, { ...request, asRoot: false }),
+          progress: (text, status, runId) => {
+            summary = text
+            this.emit({ ...base, summary: text, status, ...(runId ? { runId } : {}) })
+          },
+          waitRun: async (run) => {
+            const done = await this.deps.runs.waitFor(run.id)
+            this.emit({
+              ...base,
+              summary,
+              status: done.status === 'success' ? 'done' : 'error',
+              runId: run.id
+            })
+            return JSON.stringify({
+              status: done.status,
+              hosts: done.hosts?.map((h) => ({ host: h.host, problem: h.problem?.message })),
+              output: tail(await this.deps.runs.log(run.id))
+            })
+          }
+        })
+      }
       switch (name) {
         case 'list_hosts': {
           this.emit({ ...base, summary: 'Melihat daftar server', status: 'running' })

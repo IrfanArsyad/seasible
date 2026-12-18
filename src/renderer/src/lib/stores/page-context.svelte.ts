@@ -81,9 +81,10 @@ const SUGGESTIONS: Partial<Record<PageId, string[]>> = {
     'Checklist setelah pindah ke server baru'
   ],
   cloudflare: [
-    'Cara online-kan aplikasi di port 3000 lewat tunnel',
+    'Online-kan aplikasi di port 3000 lewat tunnel',
+    'Cek DNS domain ini, ada yang salah?',
     'Kenapa tunnel saya down?',
-    'Jelaskan rute yang ada'
+    'Arahkan subdomain baru ke server saya'
   ],
   workflow: [
     'Jelaskan workflow ini langkah demi langkah',
@@ -262,8 +263,21 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
     if (!status?.connected) return ['Belum terhubung ke akun Cloudflare.']
     const lines = [
       `Akun: ${status.account?.name ?? '-'}`,
+      `Tab: ${cloudflare.tab === 'domains' ? 'Domain & DNS' : 'Tunnel'}`,
+      `Domain: ${cloudflare.zones.map((z) => `${z.name} (${z.status})`).join(', ') || 'belum ada'}`,
       `Tunnel: ${cloudflare.tunnels.map((t) => `${t.name} (${t.status})`).join(', ') || 'belum ada'}`
     ]
+    if (cloudflare.tab === 'domains' && cloudflare.selectedZone) {
+      const records = cloudflare.records
+      lines.push(
+        `Domain terpilih: ${cloudflare.selectedZone.name}, ${records.length} record DNS`,
+        ...records
+          .slice(0, 25)
+          .map((r) => `- ${r.type} ${r.name} -> ${r.content}${r.proxied ? ' (proxy)' : ''}`),
+        cloudflare.settings?.ssl ? `Mode SSL: ${cloudflare.settings.ssl}` : ''
+      )
+      return lines.filter(Boolean)
+    }
     if (cloudflare.selected) {
       lines.push(
         `Tunnel terpilih: ${cloudflare.selected.name} (${cloudflare.selected.status})`,

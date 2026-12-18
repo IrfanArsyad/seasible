@@ -22,6 +22,11 @@ class CloudflareStore {
   loading = $state(false)
   routesLoading = $state(false)
 
+  /** Tab halaman, juga dibaca konteks Asisten AI. */
+  tab = $state<'domains' | 'tunnels'>('domains')
+  /** Rute semua tunnel, untuk ditampilkan per domain. */
+  allRoutes = $state<Record<string, CloudflareRoute[]>>({})
+
   /* Domain dan DNS */
   selectedZoneId = $state<string | null>(null)
   records = $state<CloudflareDnsRecord[]>([])
@@ -71,7 +76,16 @@ class CloudflareStore {
     } finally {
       this.loading = false
     }
-    await Promise.all([this.loadRoutes(), this.loadZone()])
+    await Promise.all([this.loadRoutes(), this.loadZone(), this.loadAllRoutes()])
+  }
+
+  async loadAllRoutes(): Promise<void> {
+    const entries = await Promise.all(
+      this.tunnels.map(
+        async (t) => [t.id, await api.cloudflare.routes(t.id).catch(() => [])] as const
+      )
+    )
+    this.allRoutes = Object.fromEntries(entries)
   }
 
   async selectZone(id: string): Promise<void> {
@@ -160,6 +174,9 @@ class CloudflareStore {
   async deleteTunnel(id: string): Promise<void> {
     await api.cloudflare.deleteTunnel(id)
     this.tunnels = this.tunnels.filter((t) => t.id !== id)
+    const { [id]: _removed, ...rest } = this.allRoutes
+    void _removed
+    this.allRoutes = rest
     if (this.selectedId === id) {
       this.selectedId = this.tunnels[0]?.id ?? null
       await this.loadRoutes()
@@ -169,12 +186,16 @@ class CloudflareStore {
   async addRoute(input: CloudflareRouteInput): Promise<CloudflareRouteResult> {
     const result = await api.cloudflare.addRoute(input)
     if (this.selectedId === input.tunnelId) this.routes = result.routes
+    this.allRoutes = { ...this.allRoutes, [input.tunnelId]: result.routes }
+    // Rute baru juga membuat CNAME: segarkan DNS domain terpilih.
+    if (input.zoneId === this.selectedZoneId) await this.loadZone()
     return result
   }
 
   async removeRoute(hostname: string): Promise<void> {
     if (!this.selectedId) return
     this.routes = await api.cloudflare.removeRoute(this.selectedId, hostname)
+    this.allRoutes = { ...this.allRoutes, [this.selectedId]: this.routes }
   }
 }
 

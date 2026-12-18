@@ -23,7 +23,6 @@
   let creating = $state(false)
   let newName = $state('')
   let busy = $state(false)
-  let tab = $state<'domains' | 'tunnels'>('domains')
   let zoneQuery = $state('')
 
   const tabs = $derived([
@@ -94,8 +93,8 @@
   {:else if !connected}
     <CloudflareConnect />
   {:else}
-    <Tabs {tabs} bind:active={tab} class="mb-5" />
-    {#if tab === 'domains'}
+    <Tabs {tabs} bind:active={cloudflare.tab} class="mb-5" />
+    {#if cloudflare.tab === 'domains'}
       <div class="grid min-w-0 items-start gap-6 lg:grid-cols-[280px_1fr]">
         <Card padded={false}>
           <div class="border-b border-border px-4 py-3">
