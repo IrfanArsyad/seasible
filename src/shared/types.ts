@@ -366,6 +366,37 @@ export interface AiChatRecord extends AiChatSummary {
   usage: unknown
 }
 
+/** Ringkasan skill (runbook sysadmin/devops) yang dibaca asisten sesuai kebutuhan. */
+export interface AiSkillSummary {
+  name: string
+  title: string
+  description: string
+  tags: string[]
+  /** builtin: bawaan aplikasi; custom: buatan pengguna atau AI (menimpa bawaan bernama sama). */
+  source: 'builtin' | 'custom'
+  /** Skill custom yang menimpa skill bawaan dengan nama sama. */
+  overrides?: boolean
+}
+
+export interface AiSkill extends AiSkillSummary {
+  /** Isi Markdown tanpa frontmatter. */
+  content: string
+}
+
+export interface AiSkillInput {
+  name: string
+  title: string
+  description: string
+  tags: string[]
+  content: string
+}
+
+/** Satu langkah rencana kerja asisten. */
+export interface AiPlanItem {
+  step: string
+  status: 'pending' | 'in_progress' | 'done' | 'skipped'
+}
+
 export type AiToolStatus = 'running' | 'done' | 'error' | 'denied'
 
 /**
@@ -421,6 +452,8 @@ export type AiEvent =
       auto?: boolean
     }
   | { chatId: string; type: 'usage'; usage: AiUsage }
+  /** Rencana kerja terbaru dari asisten; menggantikan rencana sebelumnya di giliran yang sama. */
+  | { chatId: string; type: 'plan'; items: AiPlanItem[] }
 
 export interface AiTestResult {
   ok: boolean

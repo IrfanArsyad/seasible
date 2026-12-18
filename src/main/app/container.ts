@@ -20,6 +20,8 @@ import { SshService } from '../services/ssh.service'
 import { TerminalService } from '../services/terminal.service'
 import { AiService } from '../services/ai.service'
 import { ChatHistoryService } from '../services/chat-history.service'
+import { SkillService } from '../services/skill.service'
+import { BUILTIN_SKILLS } from '../ai/skills/library'
 import {
   CloudflareService,
   emptyCloudflare,
@@ -47,6 +49,7 @@ export interface Container {
   terminal: TerminalService
   ai: AiService
   chats: ChatHistoryService
+  skills: SkillService
   cloudflare: CloudflareService
   clone: CloneService
   executors: ExecutorFactory
@@ -97,6 +100,7 @@ export async function createContainer(): Promise<Container> {
 
   const commands = new CommandService(runs)
   const monitoring = new MonitoringService({ connector, verifier, inventory })
+  const skills = new SkillService(join(paths.data, 'skills'), BUILTIN_SKILLS)
 
   await playbooks.ensureWorkspace()
   await runs.recoverInterrupted()
@@ -124,8 +128,10 @@ export async function createContainer(): Promise<Container> {
       commands,
       playbooks,
       environments,
+      skills,
       events: windowEventBus
     }),
+    skills,
     chats: new ChatHistoryService(join(paths.data, 'chats')),
     cloudflare: new CloudflareService(
       new JsonStore<CloudflareData>(join(paths.data, 'cloudflare.json'), emptyCloudflare),

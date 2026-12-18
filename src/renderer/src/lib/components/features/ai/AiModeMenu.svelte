@@ -12,7 +12,8 @@
     {
       id: 'manual',
       label: 'Manual',
-      description: 'Setiap perintah dan workflow ke server menunggu izin Anda.',
+      description:
+        'Perintah yang mengubah server dan workflow menunggu izin Anda. Pengecekan yang hanya membaca (status, log, port) langsung jalan.',
       icon: 'hand',
       tone: 'text-sky-400'
     },

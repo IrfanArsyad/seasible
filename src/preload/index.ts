@@ -158,6 +158,10 @@ const api: SeasibleApi = {
     historyGet: (id) => invoke(ai.historyGet, id),
     historySave: (record) => invoke(ai.historySave, record),
     historyRemove: (id) => invoke(ai.historyRemove, id),
+    skillsList: () => invoke(ai.skillsList),
+    skillsGet: (name) => invoke(ai.skillsGet, name),
+    skillsSave: (skill) => invoke(ai.skillsSave, skill),
+    skillsRemove: (name) => invoke(ai.skillsRemove, name),
     onEvent: (listener) => subscribe(ai.event, listener)
   },
   terminal: {

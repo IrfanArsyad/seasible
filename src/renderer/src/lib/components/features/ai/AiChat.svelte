@@ -51,7 +51,18 @@
     if (!last) return true
     if (last.kind === 'approval') return last.state !== 'pending'
     if (last.kind === 'tool') return last.status !== 'running'
-    return last.kind === 'user'
+    // Teks berhenti mengalir tapi giliran belum selesai: model sedang menyusun langkah berikutnya.
+    if (last.kind === 'assistant') return now - ai.lastActivity > 3000
+    return last.kind === 'user' || last.kind === 'plan'
+  })
+  const preparing = $derived(ai.entries.at(-1)?.kind === 'assistant')
+  /** Langkah rencana yang sedang dikerjakan, untuk indikator berpikir. */
+  const currentStep = $derived.by(() => {
+    if (!ai.busy) return ''
+    const plan = ai.entries.findLast((e) => e.kind === 'plan')
+    return plan?.kind === 'plan'
+      ? (plan.items.find((i) => i.status === 'in_progress')?.step ?? '')
+      : ''
   })
 
   const SUGGESTIONS = $derived(pageSuggestions(router.current))
@@ -328,6 +339,47 @@
               {/if}
               <span class="h-px flex-1 bg-border"></span>
             </div>
+          {:else if entry.kind === 'plan'}
+            {@const finished = entry.items.filter(
+              (i) => i.status === 'done' || i.status === 'skipped'
+            ).length}
+            <div class="rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
+              <div class="mb-1.5 flex items-center gap-2 text-xs font-medium text-zinc-300">
+                <Icon name="listChecks" size={14} class="text-primary-400" />
+                Rencana kerja
+                <span class="ml-auto tabular-nums text-zinc-500">
+                  {finished}/{entry.items.length}
+                </span>
+              </div>
+              <ol class="flex flex-col gap-1">
+                {#each entry.items as item, i (i)}
+                  <li class="flex items-start gap-2 text-[12.5px] leading-5">
+                    <span class="flex h-5 w-4 shrink-0 items-center justify-center">
+                      {#if item.status === 'done'}
+                        <Icon name="check" size={13} class="text-emerald-400" />
+                      {:else if item.status === 'in_progress'}
+                        {#if ai.busy}<Spinner size={11} />{:else}<span
+                            class="size-2 rounded-full bg-amber-400"
+                          ></span>{/if}
+                      {:else if item.status === 'skipped'}
+                        <span class="h-px w-2.5 bg-zinc-500"></span>
+                      {:else}
+                        <span class="size-2 rounded-full border border-zinc-500"></span>
+                      {/if}
+                    </span>
+                    <span
+                      class={item.status === 'done' || item.status === 'skipped'
+                        ? 'text-zinc-500 line-through decoration-zinc-600'
+                        : item.status === 'in_progress'
+                          ? 'text-zinc-100'
+                          : 'text-zinc-400'}
+                    >
+                      {item.step}
+                    </span>
+                  </li>
+                {/each}
+              </ol>
+            </div>
           {:else if entry.kind === 'tool'}
             {@const access = entry.status === 'done' ? runAccess(entry.runId) : []}
             <div class="-my-2 flex flex-col gap-2">
@@ -508,7 +560,14 @@
         {#if thinking}
           <div class="-mt-1 flex items-center gap-2 text-xs text-zinc-500">
             <span class="flex size-4 items-center justify-center"><Spinner size={12} /></span>
-            Berpikir…{#if elapsed >= 3}<span class="tabular-nums">{elapsed} dtk</span>{/if}
+            {preparing ? 'Menyiapkan langkah berikutnya…' : 'Berpikir…'}{#if elapsed >= 3}<span
+                class="tabular-nums"
+              >
+                {elapsed} dtk
+              </span>{/if}
+            {#if currentStep}<span class="min-w-0 truncate text-zinc-400">
+                · {currentStep}
+              </span>{/if}
             <span class="text-zinc-600">· Esc untuk berhenti</span>
           </div>
         {/if}

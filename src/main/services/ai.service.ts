@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { posix } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { dangerReason } from '@shared/dangerous-command'
 import { findHardcodedSecrets, redactHardcodedSecrets } from '@shared/env-vars'
@@ -9,6 +10,7 @@ import type {
   AiApprovalMode,
   AiEvent,
   AiMessage,
+  AiPlanItem,
   AiSettings,
   AiTestResult,
   AiToolCall,
@@ -21,6 +23,8 @@ import { describeWorkflow, layoutWorkflow, type WorkflowPlan } from '@shared/wor
 import { checkCli, completeWithClaude, completeWithCodex } from '../ai/cli'
 import { cleanMessages, dataUrl, numberImages } from '../ai/images'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
+import { checkUrl, forbiddenPath, redactSecrets } from '../ai/diagnostics'
+import { isReadOnlyCommand } from '../ai/readonly'
 import { recipeCatalog } from '../provisioning/composer'
 import type { EventBus } from '../app/event-bus'
 import type { CommandService } from './command.service'
@@ -28,11 +32,13 @@ import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
 import type { MonitoringService } from './monitoring.service'
 import type { PlaybookService } from './playbook.service'
+import type { SkillService } from './skill.service'
 import type { RunService } from './run.service'
 import type { SettingsService } from './settings.service'
 import type { WorkflowService } from './workflow.service'
 
-const MAX_STEPS = 10
+/** Batas langkah tool dalam satu giliran; tugas sysadmin sering butuh puluhan perintah. */
+const MAX_STEPS = 40
 const MAX_TOOL_OUTPUT = 6_000
 const MAX_PLAYBOOK_READ = 20_000
 // eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
@@ -40,17 +46,25 @@ const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g
 
 const SYSTEM_PROMPT = `Kamu adalah asisten Seasible, aplikasi desktop untuk mengelola server Linux lewat SSH dan Ansible.
 Jawab dalam bahasa Indonesia yang santai, singkat, dan jelas.
-Cara kerja:
-- Gunakan tools untuk melihat fakta sebelum menyimpulkan: daftar server, status server, riwayat run, dan log run.
+Cara kerja sebagai agen sysadmin dan DevOps:
+Kamu bekerja seperti engineer sysadmin/DevOps senior yang memegang langsung server pengguna lewat tools. Selesaikan tugas sampai tuntas dan terbukti berhasil, jangan berhenti di saran "silakan coba".
+1. Rencana: untuk tugas lebih dari dua langkah, tampilkan rencana singkat dengan update_plan (maksimal 8 langkah) lalu perbarui statusnya setiap kali satu langkah selesai. Sebelum jawaban akhir, tandai semua langkah done atau skipped.
+2. Kenali server: di awal pekerjaan pada sebuah server, panggil server_facts sekali (OS, package manager, service, port, Docker, versi runtime). Jangan menebak distro, versi, atau apa yang terpasang.
+3. Baca skill: sebelum memasang, mengonfigurasi, atau mendiagnosa sesuatu, baca skill yang cocok dengan read_skill (lihat Daftar skill di bawah; find_skills untuk mencari). Ikuti langkah dan peringatannya, sesuaikan dengan fakta server. Tidak perlu membaca ulang skill yang sudah dibaca di percakapan ini.
+4. Diagnosa dengan bukti: perintah yang hanya membaca (status, log, port, isi config, versi) langsung jalan tanpa menunggu izin, jadi kumpulkan bukti dulu: gejala → bukti → penyebab → perbaikan. read_file untuk membaca log/config, check_url untuk melihat domain dari internet.
+5. Ubah dengan hati-hati: perintah yang mengubah server menunggu persetujuan pengguna, jadi jelaskan tujuannya dalam satu kalimat. Backup file config sebelum diubah (cp -a f f.bak.$(date +%F-%H%M%S)), validasi sebelum reload (nginx -t, apachectl configtest, php-fpm -t, sshd -t, visudo -c, docker compose config), utamakan reload daripada restart, dan satukan langkah yang saling terkait dalam satu perintah supaya pengguna tidak menyetujui berkali-kali.
+6. Verifikasi: setelah mengubah, buktikan hasilnya (systemctl is-active, curl ke port lokal, check_url ke domain, log tanpa error baru). Bila belum berhasil, analisis lagi dari bukti baru.
+7. Bila buntu setelah beberapa percobaan, jelaskan apa yang sudah dicek, dugaan terkuat, dan pilihan langkah berikutnya.
+8. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, atau pelajaran khusus server pengguna (port, lokasi aplikasi, kebiasaan deploy), tawarkan menyimpannya sebagai skill dengan save_skill. Simpan langsung bila pengguna meminta.
+Aturan:
 - Server dengan active=false sedang dinonaktifkan pengguna: jangan dicek atau dijalankan; sarankan mengaktifkannya di Inventory bila dibutuhkan.
 - Pengguna bisa melampirkan gambar (biasanya screenshot error atau tampilan aplikasi). Baca isinya dengan teliti. Nomor gambar (#1, #2) hanya penanda internal: sebut "gambar tadi" atau "gambar kedua", bukan nomornya.
 - Hasil run bisa berisi "access" (URL, user, password, catatan) untuk aplikasi yang baru dipasang. Setelah run selesai, selalu sampaikan cara mengaksesnya dengan jelas: alamat yang bisa diklik, user, dan password apa adanya.
-- Untuk diagnosa, utamakan perintah yang hanya membaca (systemctl status, journalctl, ss -ltnp, df -h, free -m, nginx -t, tail log).
-- Perintah yang mengubah server boleh diusulkan lewat run_command; pengguna akan diminta menyetujui setiap perintah. Jelaskan dulu tujuannya dalam satu kalimat.
-- Jangan menjalankan perintah yang menghapus data, mematikan SSH, atau me-reboot tanpa permintaan jelas dari pengguna.
-- Perintah dijalankan non-interaktif: pakai flag -y, jangan editor interaktif (vim/nano), jangan perintah yang menunggu input.
+- Perintah dijalankan non-interaktif lewat bash tanpa terminal: pakai -y dan DEBIAN_FRONTEND=noninteractive, --no-pager, batasi output (tail -n, head), jangan editor interaktif (vim/nano), jangan perintah yang menunggu input atau berjalan terus (tail -f, top tanpa -b).
+- Output perintah dipotong sekitar 6000 karakter dari belakang; nilai rahasia (password, token, private key) disensor menjadi *** sebelum sampai ke kamu. Jangan minta pengguna menempelkan rahasia ke chat.
+- Jangan menjalankan perintah yang menghapus data, mematikan SSH, mengubah jaringan, atau me-reboot tanpa permintaan jelas dari pengguna.
 - Bila perintah ditolak pengguna, jangan ulangi perintah yang sama; tawarkan alternatif.
-- Akhiri dengan ringkasan: apa penyebabnya dan apa langkah berikutnya.
+- Akhiri dengan ringkasan: penyebab, apa yang diubah, bukti bahwa sudah beres, dan langkah berikutnya bila ada.
 Workflow:
 - Workflow adalah urutan langkah yang disimpan lalu bisa dijalankan berulang kali: node Server (host/group tujuan) diikuti paket atau aksi dari katalog (Nginx, Docker, perintah bash, file, git, service, dan lainnya). Satu workflow boleh punya beberapa alur untuk server berbeda.
 - Untuk membuat atau mengubah workflow: panggil list_packages untuk melihat id paket dan opsinya, lalu save_workflow. Pakai nama host/group dari list_hosts sebagai target.
@@ -313,7 +327,7 @@ const TOOLS = [
     function: {
       name: 'run_command',
       description:
-        'Jalankan perintah bash di server lewat Ansible. Pengguna harus menyetujui dulu. Mengembalikan output per host.',
+        'Jalankan perintah bash di server lewat Ansible. Perintah yang hanya membaca langsung jalan; perintah yang mengubah server menunggu persetujuan pengguna. Mengembalikan output per host.',
       parameters: {
         type: 'object',
         properties: {
@@ -325,6 +339,130 @@ const TOOLS = [
           as_root: { type: 'boolean', description: 'Jalankan sebagai root (sudo/su).' }
         },
         required: ['command', 'target', 'as_root']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'server_facts',
+      description:
+        'Kenali satu server sekaligus (hanya membaca, tanpa izin): OS, kernel, CPU/RAM/disk, package manager, port yang listen beserta prosesnya, service berjalan dan gagal, container Docker, versi nginx/php/node/python/database, firewall, dan site nginx.',
+      parameters: {
+        type: 'object',
+        properties: { host: { type: 'string', description: 'Nama host di inventory.' } },
+        required: ['host']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_file',
+      description:
+        'Baca file atau folder di server sebagai root (hanya membaca, tanpa izin): log, config, .env (rahasia disensor). Default 150 baris terakhir; pakai grep untuk menyaring.',
+      parameters: {
+        type: 'object',
+        properties: {
+          host: { type: 'string', description: 'Nama host di inventory.' },
+          path: { type: 'string', description: 'Path absolut file atau folder.' },
+          lines: { type: 'number', description: 'Jumlah baris, maksimal 400. Default 150.' },
+          from_start: { type: 'boolean', description: 'Baca dari awal file, bukan dari akhir.' },
+          grep: {
+            type: 'string',
+            description: 'Regex (grep -E, tanpa beda huruf besar/kecil) untuk menyaring baris.'
+          }
+        },
+        required: ['host', 'path']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'check_url',
+      description:
+        'Cek alamat web dari komputer pengguna seperti pengunjung internet: DNS, status HTTP, redirect, waktu respons, header server/Cloudflare, dan sertifikat TLS (penerbit, sisa hari).',
+      parameters: {
+        type: 'object',
+        properties: { url: { type: 'string', description: 'URL atau domain.' } },
+        required: ['url']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'update_plan',
+      description:
+        'Tampilkan atau perbarui rencana kerja di layar pengguna. Kirim seluruh daftar setiap kali; tepat satu langkah in_progress saat bekerja.',
+      parameters: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                step: { type: 'string', description: 'Langkah singkat, maksimal 80 karakter.' },
+                status: { type: 'string', enum: ['pending', 'in_progress', 'done', 'skipped'] }
+              },
+              required: ['step', 'status']
+            }
+          }
+        },
+        required: ['items']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_skill',
+      description:
+        'Baca isi skill (runbook sysadmin/DevOps: cek cepat, instalasi, masalah umum, verifikasi) sebelum bekerja di bidangnya.',
+      parameters: {
+        type: 'object',
+        properties: { name: { type: 'string', description: 'Nama skill dari Daftar skill.' } },
+        required: ['name']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'find_skills',
+      description: 'Cari skill yang cocok dengan kata kunci, gejala, atau pesan error.',
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string', description: 'Kata kunci atau pesan error.' } },
+        required: ['query']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_skill',
+      description:
+        'Simpan skill custom (Markdown) agar pengetahuan dipakai lagi di percakapan berikutnya: solusi masalah baru, atau catatan khusus server pengguna. Nama yang sama dengan skill bawaan akan menimpanya.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'huruf-kecil-dan-minus, misalnya "app-playrent".' },
+          title: { type: 'string' },
+          description: {
+            type: 'string',
+            description: 'Satu kalimat: kapan skill ini dipakai, berisi kata kunci gejalanya.'
+          },
+          tags: { type: 'array', items: { type: 'string' } },
+          content: {
+            type: 'string',
+            description:
+              'Isi Markdown: Kapan dipakai, Cek cepat, langkah, Masalah umum, Verifikasi. Tanpa rahasia.'
+          }
+        },
+        required: ['name', 'title', 'description', 'tags', 'content']
       }
     }
   }
@@ -342,7 +480,7 @@ interface PendingApproval {
 
 /** Potong teks panjang dari depan, karena bagian akhir log biasanya paling penting. */
 function tail(text: string, max = MAX_TOOL_OUTPUT): string {
-  const clean = text.replace(ANSI, '').replace(/\r/g, '')
+  const clean = redactSecrets(text.replace(ANSI, '').replace(/\r/g, ''))
   return clean.length > max ? `...(dipotong)\n${clean.slice(-max)}` : clean
 }
 
@@ -367,6 +505,58 @@ function summarizeMetrics(m: HostMetrics): Record<string, unknown> {
     top_processes: m.processes?.slice(0, 5)
   }
 }
+
+type ToolBase = { chatId: string; type: 'tool'; callId: string; name: string }
+
+const PLAN_STATUS = new Set<AiPlanItem['status']>(['pending', 'in_progress', 'done', 'skipped'])
+
+/** Rencana dari model, dibersihkan: maksimal 12 langkah, teks pendek, status yang dikenal. */
+function planItems(value: unknown): AiPlanItem[] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 12).flatMap((item) => {
+    const raw = (item ?? {}) as { step?: unknown; status?: unknown }
+    const step = String(raw.step ?? '')
+      .trim()
+      .slice(0, 120)
+    const status = PLAN_STATUS.has(raw.status as AiPlanItem['status'])
+      ? (raw.status as AiPlanItem['status'])
+      : 'pending'
+    return step ? [{ step, status }] : []
+  })
+}
+
+/** Skrip pengenalan server: hanya membaca, output ringkas. */
+const SERVER_FACTS = String.raw`. /etc/os-release 2>/dev/null
+echo "os: $PRETTY_NAME (id=$ID like=$ID_LIKE)"
+echo "kernel: $(uname -r) $(uname -m) | virt: $(systemd-detect-virt 2>/dev/null || echo '?')"
+echo "hostname: $(hostname -f 2>/dev/null || hostname) | user: $(id -un) | uptime: $(uptime -p 2>/dev/null)"
+echo "cpu: $(nproc) core | load: $(cut -d' ' -f1-3 /proc/loadavg)"
+free -h | awk 'NR==2{print "ram: "$3" dipakai dari "$2", tersedia "$7} NR==3{print "swap: "$3" dari "$2}'
+echo "--- disk"
+df -hT -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | head -n 12
+for m in apt-get dnf yum zypper apk pacman; do command -v $m >/dev/null 2>&1 && { echo "package manager: $m"; break; }; done
+echo "init: $(ps -p 1 -o comm= 2>/dev/null) | selinux: $(getenforce 2>/dev/null || echo -) | waktu: $(date '+%F %T %Z')"
+echo "--- port listen (proto alamat proses)"
+ss -tulnpH 2>/dev/null | awk '{p=$7; sub(/users:\(\("/,"",p); sub(/".*/,"",p); print $1, $5, p}' | sort -u | head -n 40
+echo "--- service berjalan"
+systemctl list-units --type=service --state=running --no-pager --no-legend 2>/dev/null | awk '{print $1}' | sed 's/\.service$//' | grep -vE '^(systemd-|user@|getty@|serial-getty|dbus|polkit|udisks|ModemManager|multipathd|rsyslog|cron$|irqbalance|unattended-upgrades|snapd|packagekit|networkd-dispatcher|accounts-daemon)' | head -n 60 | tr '\n' ' '; echo
+echo "--- service gagal"
+systemctl --failed --no-pager --no-legend 2>/dev/null | head -n 10
+echo "--- versi"
+v() { command -v "$1" >/dev/null 2>&1 && printf '%s: %s\n' "$1" "$("$@" 2>&1 | head -n 1)"; }
+v nginx -v; v apache2 -v; v httpd -v; v caddy version; v php -v; v node -v; v python3 --version; v java -version; v go version
+v docker --version; v psql --version; v mysql --version; v redis-server --version; v mongod --version; v certbot --version; v kubectl version --client; v k3s --version; v pm2 -v
+if command -v docker >/dev/null 2>&1; then
+  echo "--- container ($(docker ps -q 2>/dev/null | wc -l) jalan dari $(docker ps -aq 2>/dev/null | wc -l))"
+  docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}' 2>/dev/null | head -n 30
+  docker compose ls 2>/dev/null | head -n 15
+fi
+echo "--- firewall"
+(ufw status 2>/dev/null | head -n 1) || true
+command -v firewall-cmd >/dev/null 2>&1 && echo "firewalld: $(firewall-cmd --state 2>&1)"
+[ -d /etc/nginx/sites-enabled ] && echo "nginx sites: $(ls /etc/nginx/sites-enabled 2>/dev/null | tr '\n' ' ')"
+[ -d /etc/nginx/conf.d ] && echo "nginx conf.d: $(ls /etc/nginx/conf.d 2>/dev/null | tr '\n' ' ')"
+true`
 
 /** Satu potongan stream chat completions (Server-Sent Events). */
 interface StreamChunk {
@@ -407,6 +597,7 @@ export class AiService {
       commands: CommandService
       playbooks: PlaybookService
       environments: EnvironmentService
+      skills: SkillService
       events: EventBus
     }
   ) {}
@@ -526,9 +717,19 @@ export class AiService {
     context: string,
     signal: AbortSignal
   ): Promise<AiMessage> {
+    const skills = await this.deps.skills.list().catch(() => [])
+    const index = skills.length
+      ? `\n\nDaftar skill (baca dengan read_skill sebelum bekerja di bidangnya):\n${skills
+          .map(
+            (s) =>
+              `- ${s.name}: ${s.description || s.title}${s.source === 'custom' ? ' (custom)' : ''}`
+          )
+          .join('\n')}`
+      : ''
+    const base = `${SYSTEM_PROMPT}${index}`
     const system = context
-      ? `${SYSTEM_PROMPT}\n\nHalaman yang sedang dibuka pengguna (prioritas utama):\n${context}`
-      : SYSTEM_PROMPT
+      ? `${base}\n\nHalaman yang sedang dibuka pengguna (prioritas utama):\n${context}`
+      : base
     if (ai.provider !== 'router') return this.completeWithCli(chatId, ai, messages, system, signal)
     const request = async (includeUsage: boolean): Promise<Response> => {
       try {
@@ -824,6 +1025,52 @@ export class AiService {
           return await this.runWorkflow(chatId, call, args, signal)
         case 'run_command':
           return await this.runCommand(chatId, call, args, signal)
+        case 'server_facts':
+          return await this.serverFacts(base, args)
+        case 'read_file':
+          return await this.readFile(base, args)
+        case 'check_url': {
+          const url = String(args.url ?? '').trim()
+          const summary = `Mengecek ${url}`
+          this.emit({ ...base, summary, status: 'running' })
+          const result = await checkUrl(url)
+          this.emit({ ...base, summary, status: 'error' in result ? 'error' : 'done' })
+          return JSON.stringify(result)
+        }
+        case 'update_plan': {
+          const items = planItems(args.items)
+          if (!items.length) return 'Rencana kosong.'
+          this.emit({ chatId, type: 'plan', items })
+          return 'Rencana ditampilkan.'
+        }
+        case 'read_skill': {
+          const skill = await this.deps.skills.get(String(args.name ?? ''))
+          if (!skill) {
+            const names = (await this.deps.skills.list()).map((s) => s.name).join(', ')
+            return `Skill "${String(args.name ?? '')}" tidak ada. Yang tersedia: ${names}`
+          }
+          this.emit({ ...base, summary: `Membaca skill ${skill.title}`, status: 'done' })
+          return `# Skill: ${skill.title}\n\n${skill.content}`
+        }
+        case 'find_skills': {
+          const query = String(args.query ?? '')
+          this.emit({ ...base, summary: `Mencari skill: ${query}`, status: 'done' })
+          const found = await this.deps.skills.search(query)
+          return found.length
+            ? JSON.stringify(found.map((s) => ({ name: s.name, description: s.description })))
+            : 'Tidak ada skill yang cocok. Kerjakan dengan pengetahuanmu sendiri dan bukti dari server.'
+        }
+        case 'save_skill': {
+          const saved = await this.deps.skills.save({
+            name: String(args.name ?? ''),
+            title: String(args.title ?? ''),
+            description: String(args.description ?? ''),
+            tags: Array.isArray(args.tags) ? args.tags.map(String) : [],
+            content: redactSecrets(String(args.content ?? ''))
+          })
+          this.emit({ ...base, summary: `Menyimpan skill ${saved.title}`, status: 'done' })
+          return `Skill "${saved.name}" tersimpan${saved.overrides ? ' (menimpa skill bawaan)' : ''}. Bisa diubah atau dihapus pengguna di halaman Asisten, menu Skill.`
+        }
         default:
           return `Tool "${name}" tidak dikenal.`
       }
@@ -846,13 +1093,16 @@ export class AiService {
     const summary = `${command.split('\n')[0]} · ${target || 'semua server'}${asRoot ? ' · root' : ''}`
     if (!command) return 'Perintah kosong.'
 
-    const allowed = await this.askApproval(chatId, signal, {
-      title: 'AI ingin menjalankan perintah di',
-      command,
-      target: target || 'semua server',
-      asRoot,
-      reason: dangerReason(command) ?? ''
-    })
+    // Perintah yang hanya membaca langsung jalan; sisanya menunggu persetujuan.
+    const allowed =
+      isReadOnlyCommand(command) ||
+      (await this.askApproval(chatId, signal, {
+        title: 'AI ingin menjalankan perintah di',
+        command,
+        target: target || 'semua server',
+        asRoot,
+        reason: dangerReason(command) ?? ''
+      }))
     if (!allowed) {
       this.emit({ ...base, summary, status: 'denied' })
       return 'Pengguna MENOLAK perintah ini. Jangan jalankan ulang; tanyakan atau tawarkan alternatif.'
@@ -1135,6 +1385,62 @@ export class AiService {
       access: done.access,
       output: tail(await this.deps.runs.log(run.id))
     })
+  }
+
+  /** Jalankan perintah hanya-baca di satu host dan kembalikan output-nya (tanpa kartu izin). */
+  private async readOnly(
+    hostName: string,
+    command: string,
+    asRoot = true
+  ): Promise<{ ok: boolean; output: string; runId: string }> {
+    const host = (await this.deps.inventory.listHosts()).find((h) => h.name === hostName)
+    if (!host) throw new Error(`Host "${hostName}" tidak ada di inventory.`)
+    if (host.disabled) throw new Error(`Host "${hostName}" sedang dinonaktifkan di Inventory.`)
+    const run = await this.deps.commands.run({ command, limit: host.name, become: asRoot })
+    const done = await this.deps.runs.waitFor(run.id)
+    const log = (await this.deps.runs.log(run.id)) ?? ''
+    // Akses root gagal (misalnya sudo butuh password): ulangi sebagai user biasa.
+    if (done.status !== 'success' && asRoot && /sudo|become|password is required/i.test(log))
+      return this.readOnly(hostName, command, false)
+    return { ok: done.status === 'success', output: tail(log, MAX_TOOL_OUTPUT * 2), runId: run.id }
+  }
+
+  private async serverFacts(base: ToolBase, args: Record<string, unknown>): Promise<string> {
+    const host = String(args.host ?? '').trim()
+    const summary = `Mengenali server ${host}`
+    this.emit({ ...base, summary, status: 'running' })
+    const result = await this.readOnly(host, SERVER_FACTS)
+    this.emit({ ...base, summary, status: result.ok ? 'done' : 'error', runId: result.runId })
+    return result.output
+  }
+
+  private async readFile(base: ToolBase, args: Record<string, unknown>): Promise<string> {
+    const host = String(args.host ?? '').trim()
+    const path = posix.normalize(String(args.path ?? '').trim())
+    const summary = `Membaca ${path} · ${host}`
+    if (!path.startsWith('/') || /[\0\n]/.test(path))
+      return 'Path harus absolut, misalnya /var/log/nginx/error.log.'
+    const forbidden = forbiddenPath(path)
+    if (forbidden) return `File ini tidak dibaca karena ${forbidden}.`
+    const lines = Math.min(400, Math.max(1, Number(args.lines) || 150))
+    const grep = String(args.grep ?? '').trim()
+    const quote = (v: string): string => `'${v.replace(/'/g, `'\\''`)}'`
+    const pick = args.from_start ? `head -n ${lines}` : `tail -n ${lines}`
+    const read = grep ? `grep -n -i -E -- ${quote(grep)} "$f" | ${pick}` : `${pick} "$f"`
+    const command = [
+      `f=${quote(path)}`,
+      // Symlink ke file rahasia juga ditolak.
+      'case "$(readlink -f -- "$f")" in /etc/shadow*|/etc/gshadow*|*/id_rsa|*/id_dsa|*/id_ecdsa|*/id_ed25519|*/ssh_host_*_key|*/private/*|*privkey*.pem|*.key) echo "Tidak dibaca: file berisi rahasia."; exit 0;; esac',
+      'if [ -d "$f" ]; then ls -la "$f" | head -n 200; exit 0; fi',
+      'if [ ! -e "$f" ]; then echo "Tidak ada: $f"; exit 0; fi',
+      'echo "# $(stat -c \'%s byte, diubah %y, milik %U:%G, mode %a\' "$f")"',
+      'if ! grep -Iq . "$f" 2>/dev/null && [ -s "$f" ]; then echo "File biner, tidak ditampilkan."; exit 0; fi',
+      read
+    ].join('\n')
+    this.emit({ ...base, summary, status: 'running' })
+    const result = await this.readOnly(host, command)
+    this.emit({ ...base, summary, status: result.ok ? 'done' : 'error', runId: result.runId })
+    return result.output
   }
 
   /** Tampilkan kartu izin dan tunggu jawaban pengguna. Dibatalkan berarti ditolak. */

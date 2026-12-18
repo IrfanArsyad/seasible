@@ -8,8 +8,10 @@
   import { Button, Icon, Kbd } from '../../ui'
   import AiChatSafe from './AiChatSafe.svelte'
   import AiHistory from './AiHistory.svelte'
+  import AiSkillsModal from './AiSkillsModal.svelte'
 
   let showHistory = $state(false)
+  let showSkills = $state(false)
 </script>
 
 <!-- Panel asisten di sisi kanan: halaman tetap terlihat dan bisa dipakai di sebelahnya. -->
@@ -37,6 +39,13 @@
       icon="clock"
       tooltip="Riwayat percakapan"
       onclick={() => (showHistory = !showHistory)}
+    />
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      icon="book"
+      tooltip="Skill asisten"
+      onclick={() => (showSkills = true)}
     />
     <Button
       size="icon-sm"
@@ -74,3 +83,5 @@
     <Kbd>J</Kbd> buka/tutup panel
   </p>
 </aside>
+
+<AiSkillsModal bind:open={showSkills} />

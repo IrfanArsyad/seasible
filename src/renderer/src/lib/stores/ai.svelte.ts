@@ -4,6 +4,7 @@ import type {
   AiEvent,
   AiImage,
   AiMessage,
+  AiPlanItem,
   AiToolStatus,
   AiUsage
 } from '@shared/types'
@@ -21,6 +22,8 @@ export type AiEntry =
   | { id: string; kind: 'error'; text: string }
   /** Catatan kecil di alur percakapan, misalnya "Dihentikan". */
   | { id: string; kind: 'notice'; text: string }
+  /** Rencana kerja asisten; diperbarui di tempat selama satu giliran. */
+  | { id: string; kind: 'plan'; items: AiPlanItem[] }
   | {
       id: string
       kind: 'tool'
@@ -94,6 +97,8 @@ class AiStore {
   history = $state<AiChatSummary[]>([])
   /** Kapan giliran yang sedang berjalan dimulai (untuk penghitung "Berpikir… N dtk"). */
   turnStartedAt = $state<number | null>(null)
+  /** Waktu event terakhir dari asisten, untuk tahu kapan layar diam (misalnya menyusun tool). */
+  lastActivity = $state(0)
   /** Id percakapan yang sedang tampil. */
   currentId = $state(newId())
 
@@ -140,6 +145,7 @@ class AiStore {
     const chatId = this.chatId
     const started = performance.now()
     this.turnStartedAt = Date.now()
+    this.lastActivity = Date.now()
     this.turn = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
     const entriesAtStart = this.entries.length
     void this.persist()
@@ -377,6 +383,7 @@ class AiStore {
 
   private handle(event: AiEvent): void {
     if (event.chatId !== this.chatId) return
+    this.lastActivity = Date.now()
     switch (event.type) {
       case 'delta': {
         const last = this.entries.at(-1)
@@ -428,6 +435,16 @@ class AiStore {
           ...(event.auto ? { auto: true } : {})
         })
         break
+      case 'plan': {
+        // Satu kartu rencana per giliran: perbarui yang sudah ada sejak pesan pengguna terakhir.
+        const lastUser = this.entries.findLastIndex((e) => e.kind === 'user')
+        const existing = this.entries.findLast(
+          (e, i): e is Extract<AiEntry, { kind: 'plan' }> => i > lastUser && e.kind === 'plan'
+        )
+        if (existing) existing.items = event.items
+        else this.entries.push({ id: newId(), kind: 'plan', items: event.items })
+        break
+      }
       case 'usage':
         this.addUsage(event.usage)
         break

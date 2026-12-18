@@ -27,7 +27,7 @@ export function registerIpc(container: Container): void {
   registerMonitoringIpc(container.monitoring)
   registerCommandIpc(container.commands)
   registerTerminalIpc(container.terminal)
-  registerAiIpc(container.ai, container.chats)
+  registerAiIpc(container.ai, container.chats, container.skills)
   registerCloudflareIpc(container.cloudflare)
   registerCloneIpc(container.clone)
   registerAppIpc()

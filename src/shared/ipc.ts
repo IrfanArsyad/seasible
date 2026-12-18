@@ -1,6 +1,9 @@
 import type {
   AiApprovalMode,
   AiChatRecord,
+  AiSkill,
+  AiSkillInput,
+  AiSkillSummary,
   AiChatSummary,
   AiEvent,
   AiMessage,
@@ -154,6 +157,10 @@ export const IpcChannels = {
     historyGet: 'ai:history-get',
     historySave: 'ai:history-save',
     historyRemove: 'ai:history-remove',
+    skillsList: 'ai:skills-list',
+    skillsGet: 'ai:skills-get',
+    skillsSave: 'ai:skills-save',
+    skillsRemove: 'ai:skills-remove',
     /** Event main -> renderer. */
     event: 'ai:event'
   },
@@ -354,6 +361,11 @@ export interface SeasibleApi {
     historyGet(id: string): Promise<AiChatRecord | null>
     historySave(record: AiChatRecord): Promise<void>
     historyRemove(id: string): Promise<void>
+    /** Pustaka skill asisten (runbook sysadmin/devops), bawaan dan custom. */
+    skillsList(): Promise<AiSkillSummary[]>
+    skillsGet(name: string): Promise<AiSkill | null>
+    skillsSave(skill: AiSkillInput): Promise<AiSkillSummary>
+    skillsRemove(name: string): Promise<void>
     onEvent(listener: (event: AiEvent) => void): Unsubscribe
   }
   terminal: {

@@ -1,10 +1,15 @@
 import { IpcChannels } from '@shared/ipc'
-import type { AiApprovalMode, AiChatRecord, AiMessage } from '@shared/types'
+import type { AiApprovalMode, AiChatRecord, AiMessage, AiSkillInput } from '@shared/types'
 import type { AiService } from '../services/ai.service'
 import type { ChatHistoryService } from '../services/chat-history.service'
+import type { SkillService } from '../services/skill.service'
 import { handle } from './handle'
 
-export function registerAiIpc(ai: AiService, chats: ChatHistoryService): void {
+export function registerAiIpc(
+  ai: AiService,
+  chats: ChatHistoryService,
+  skills: SkillService
+): void {
   const ch = IpcChannels.ai
   handle(
     ch.chat,
@@ -36,4 +41,11 @@ export function registerAiIpc(ai: AiService, chats: ChatHistoryService): void {
     })
   })
   handle(ch.historyRemove, (id: string) => chats.remove(String(id)))
+  handle(ch.skillsList, () => skills.list())
+  handle(ch.skillsGet, (name: string) => skills.get(String(name)))
+  handle(ch.skillsSave, (skill: AiSkillInput) => {
+    if (!skill || typeof skill !== 'object') throw new Error('Data skill tidak valid.')
+    return skills.save(skill)
+  })
+  handle(ch.skillsRemove, (name: string) => skills.remove(String(name)))
 }
