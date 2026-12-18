@@ -1,4 +1,8 @@
 import type {
+  CloudflareDnsInput,
+  CloudflareDnsRecord,
+  CloudflareZoneSettingKey,
+  CloudflareZoneSettings,
   CloudflareRoute,
   CloudflareRouteInput,
   CloudflareRouteResult,
@@ -18,6 +22,13 @@ class CloudflareStore {
   loading = $state(false)
   routesLoading = $state(false)
 
+  /* Domain dan DNS */
+  selectedZoneId = $state<string | null>(null)
+  records = $state<CloudflareDnsRecord[]>([])
+  recordsLoading = $state(false)
+  settings = $state<CloudflareZoneSettings | null>(null)
+  selectedZone = $derived(this.zones.find((z) => z.id === this.selectedZoneId) ?? null)
+
   selected = $derived(this.tunnels.find((t) => t.id === this.selectedId) ?? null)
 
   async loadStatus(): Promise<void> {
@@ -36,6 +47,9 @@ class CloudflareStore {
     this.tunnels = []
     this.routes = []
     this.selectedId = null
+    this.selectedZoneId = null
+    this.records = []
+    this.settings = null
   }
 
   async selectAccount(id: string): Promise<void> {
@@ -52,10 +66,68 @@ class CloudflareStore {
       this.zones = zones
       this.tunnels = tunnels
       if (!tunnels.some((t) => t.id === this.selectedId)) this.selectedId = tunnels[0]?.id ?? null
+      if (!zones.some((z) => z.id === this.selectedZoneId))
+        this.selectedZoneId = zones[0]?.id ?? null
     } finally {
       this.loading = false
     }
-    await this.loadRoutes()
+    await Promise.all([this.loadRoutes(), this.loadZone()])
+  }
+
+  async selectZone(id: string): Promise<void> {
+    this.selectedZoneId = id
+    await this.loadZone()
+  }
+
+  /** Muat record DNS dan pengaturan domain terpilih. */
+  async loadZone(): Promise<void> {
+    const id = this.selectedZoneId
+    if (!id) {
+      this.records = []
+      this.settings = null
+      return
+    }
+    this.recordsLoading = true
+    try {
+      const [records, settings] = await Promise.all([
+        api.cloudflare.listDns(id),
+        api.cloudflare.zoneSettings(id).catch(() => null)
+      ])
+      if (this.selectedZoneId !== id) return
+      this.records = records
+      this.settings = settings
+    } finally {
+      this.recordsLoading = false
+    }
+  }
+
+  async saveDns(input: Omit<CloudflareDnsInput, 'zoneId'>): Promise<CloudflareDnsRecord> {
+    const zoneId = this.selectedZoneId
+    if (!zoneId) throw new Error('Pilih domain dulu.')
+    const record = await api.cloudflare.saveDns({ ...input, zoneId })
+    if (this.selectedZoneId === zoneId) {
+      const rest = this.records.filter((r) => r.id !== record.id)
+      this.records = input.id
+        ? this.records.map((r) => (r.id === record.id ? record : r))
+        : [...rest, record]
+    }
+    return record
+  }
+
+  async deleteDns(recordId: string): Promise<void> {
+    const zoneId = this.selectedZoneId
+    if (!zoneId) return
+    await api.cloudflare.deleteDns(zoneId, recordId)
+    this.records = this.records.filter((r) => r.id !== recordId)
+  }
+
+  async setSetting(key: CloudflareZoneSettingKey, value: string | boolean): Promise<void> {
+    if (!this.selectedZoneId) return
+    this.settings = await api.cloudflare.setZoneSetting(this.selectedZoneId, key, value)
+  }
+
+  async purgeCache(): Promise<void> {
+    if (this.selectedZoneId) await api.cloudflare.purgeCache(this.selectedZoneId)
   }
 
   async select(id: string): Promise<void> {

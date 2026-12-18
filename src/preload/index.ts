@@ -70,7 +70,14 @@ const api: SeasibleApi = {
     routes: (id) => invoke(cloudflare.routes, id),
     addRoute: (input) => invoke(cloudflare.addRoute, input),
     removeRoute: (id, hostname) => invoke(cloudflare.removeRoute, id, hostname),
-    install: (request) => invoke(cloudflare.install, request)
+    install: (request) => invoke(cloudflare.install, request),
+    zone: (id) => invoke(cloudflare.zone, id),
+    listDns: (id) => invoke(cloudflare.listDns, id),
+    saveDns: (input) => invoke(cloudflare.saveDns, input),
+    deleteDns: (zoneId, recordId) => invoke(cloudflare.deleteDns, zoneId, recordId),
+    zoneSettings: (id) => invoke(cloudflare.zoneSettings, id),
+    setZoneSetting: (id, key, value) => invoke(cloudflare.setZoneSetting, id, key, value),
+    purgeCache: (id) => invoke(cloudflare.purgeCache, id)
   },
   inventory: {
     listHosts: () => invoke(inventory.listHosts),

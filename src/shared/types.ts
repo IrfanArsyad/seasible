@@ -1031,8 +1031,57 @@ export interface CloudflareStatus {
 export interface CloudflareZone {
   id: string
   name: string
+  /** `active`, `pending` (name server belum diarahkan), `initializing`, `moved`. */
   status: string
+  /** Nama paket, misalnya "Free Website". */
+  plan?: string
+  /** Name server Cloudflare yang harus dipasang di registrar domain. */
+  nameServers?: string[]
+  /** Name server domain saat ini menurut Cloudflare (sebelum dipindah). */
+  originalNameServers?: string[]
+  paused?: boolean
 }
+
+/** Jenis record DNS yang bisa dibuat dan diubah dari aplikasi. */
+export type CloudflareDnsType = 'A' | 'AAAA' | 'CNAME' | 'TXT' | 'MX' | 'NS'
+
+export interface CloudflareDnsRecord {
+  id: string
+  type: string
+  /** Nama lengkap, misalnya `app.domain.com`. */
+  name: string
+  content: string
+  proxied: boolean
+  proxiable: boolean
+  /** 1 berarti otomatis. */
+  ttl: number
+  priority?: number
+  comment?: string
+}
+
+export interface CloudflareDnsInput {
+  zoneId: string
+  /** Kosong berarti record baru. */
+  id?: string
+  type: CloudflareDnsType
+  /** `@` atau kosong untuk domain utama, `app` atau nama lengkap untuk subdomain. */
+  name: string
+  content: string
+  proxied: boolean
+  ttl: number
+  priority?: number
+  comment?: string
+}
+
+/** Pengaturan zona yang bisa diubah dari aplikasi; null bila token tidak punya izin membacanya. */
+export interface CloudflareZoneSettings {
+  ssl: 'off' | 'flexible' | 'full' | 'strict' | null
+  alwaysUseHttps: boolean | null
+  /** Pesan bila izin Zone Settings belum ada di token. */
+  permissionHint?: string
+}
+
+export type CloudflareZoneSettingKey = 'ssl' | 'always_use_https'
 
 export interface CloudflareConnector {
   colo: string

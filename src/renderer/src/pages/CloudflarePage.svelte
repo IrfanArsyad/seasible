@@ -2,9 +2,19 @@
   import { onMount } from 'svelte'
   import CloudflareConnect from '../lib/components/features/cloudflare/CloudflareConnect.svelte'
   import TunnelDetail from '../lib/components/features/cloudflare/TunnelDetail.svelte'
+  import ZoneDetail from '../lib/components/features/cloudflare/ZoneDetail.svelte'
   import { TUNNEL_STATUS } from '../lib/components/features/cloudflare/status'
   import Page from '../lib/components/layout/Page.svelte'
-  import { Button, Card, EmptyState, Input, Select, Skeleton } from '../lib/components/ui'
+  import {
+    Badge,
+    Button,
+    Card,
+    EmptyState,
+    Input,
+    Select,
+    Skeleton,
+    Tabs
+  } from '../lib/components/ui'
   import { cloudflare } from '../lib/stores/cloudflare.svelte'
   import { confirmDialog } from '../lib/stores/confirm.svelte'
   import { inventory } from '../lib/stores/inventory.svelte'
@@ -13,6 +23,16 @@
   let creating = $state(false)
   let newName = $state('')
   let busy = $state(false)
+  let tab = $state<'domains' | 'tunnels'>('domains')
+  let zoneQuery = $state('')
+
+  const tabs = $derived([
+    { id: 'domains' as const, label: 'Domain & DNS', count: cloudflare.zones.length },
+    { id: 'tunnels' as const, label: 'Tunnel', count: cloudflare.tunnels.length }
+  ])
+  const zoneList = $derived(
+    cloudflare.zones.filter((z) => z.name.includes(zoneQuery.trim().toLowerCase()))
+  )
 
   const connected = $derived(cloudflare.status?.connected ?? false)
   const accountOptions = $derived(
@@ -45,7 +65,7 @@
 
 <Page
   title="Cloudflare"
-  description="Online-kan aplikasi di server lewat Cloudflare Tunnel: domain, HTTPS, dan DNS otomatis tanpa membuka port."
+  description="Kelola domain dan DNS di Cloudflare, atur SSL, dan online-kan aplikasi di server lewat Cloudflare Tunnel tanpa membuka port."
 >
   {#snippet actions()}
     {#if connected}
@@ -74,98 +94,173 @@
   {:else if !connected}
     <CloudflareConnect />
   {:else}
-    <div class="grid min-w-0 items-start gap-6 lg:grid-cols-[280px_1fr]">
-      <Card padded={false}>
-        <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <div class="min-w-0">
-            <p class="text-sm font-semibold text-zinc-50">Tunnel</p>
+    <Tabs {tabs} bind:active={tab} class="mb-5" />
+    {#if tab === 'domains'}
+      <div class="grid min-w-0 items-start gap-6 lg:grid-cols-[280px_1fr]">
+        <Card padded={false}>
+          <div class="border-b border-border px-4 py-3">
+            <p class="text-sm font-semibold text-zinc-50">Domain</p>
             <p class="truncate text-[11px] text-zinc-500">{cloudflare.status.account?.name}</p>
           </div>
-          <Button size="sm" icon="plus" onclick={() => (creating = !creating)}>Baru</Button>
-        </div>
-
-        {#if creating}
-          <form
-            class="flex flex-col gap-2 border-b border-border p-3"
-            onsubmit={(event) => {
-              event.preventDefault()
-              void createTunnel()
-            }}
-          >
-            <Input
-              placeholder="nama-tunnel, misalnya server-produksi"
-              bind:value={newName}
-              hint="Biasanya satu tunnel per server."
-              autofocus
-            />
-            <div class="flex justify-end gap-2">
-              <Button size="sm" variant="ghost" onclick={() => (creating = false)}>Batal</Button>
-              <Button
-                size="sm"
-                type="submit"
-                variant="primary"
-                loading={busy}
-                disabled={!newName.trim()}
-              >
-                Buat tunnel
-              </Button>
+          {#if cloudflare.zones.length > 6}
+            <div class="border-b border-border p-2">
+              <Input bind:value={zoneQuery} icon="search" placeholder="Cari domain…" />
             </div>
-          </form>
-        {/if}
-
-        {#if cloudflare.loading && !cloudflare.tunnels.length}
-          <div class="flex flex-col gap-2 p-3">
-            <Skeleton class="h-10" />
-            <Skeleton class="h-10" />
-          </div>
-        {:else if !cloudflare.tunnels.length}
-          <p class="px-4 py-6 text-center text-[13px] text-zinc-500">
-            Belum ada tunnel. Klik <b class="text-zinc-300">Baru</b> untuk membuat.
-          </p>
-        {:else}
-          <div class="flex flex-col p-1.5">
-            {#each cloudflare.tunnels as tunnel (tunnel.id)}
-              {@const status = TUNNEL_STATUS[tunnel.status] ?? TUNNEL_STATUS.inactive}
-              {@const selected = tunnel.id === cloudflare.selectedId}
-              <button
-                type="button"
-                class={[
-                  'flex items-center gap-3 rounded-md px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  selected ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
-                ]}
-                aria-current={selected ? 'true' : undefined}
-                onclick={() => void attempt(() => cloudflare.select(tunnel.id))}
-              >
-                <span class={['size-2 shrink-0 rounded-full', status.dot]}></span>
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-[13px] font-medium text-zinc-100">
-                    {tunnel.name}
+          {/if}
+          {#if cloudflare.loading && !cloudflare.zones.length}
+            <div class="flex flex-col gap-2 p-3">
+              <Skeleton class="h-10" />
+              <Skeleton class="h-10" />
+            </div>
+          {:else if !cloudflare.zones.length}
+            <p class="px-4 py-6 text-center text-[13px] text-zinc-500">
+              Belum ada domain yang bisa dibaca token ini. Tambahkan domain di dashboard Cloudflare,
+              atau pastikan Zone Resources token mencakup domain Anda.
+            </p>
+          {:else}
+            <div class="flex flex-col p-1.5">
+              {#each zoneList as zone (zone.id)}
+                {@const selected = zone.id === cloudflare.selectedZoneId}
+                <button
+                  type="button"
+                  class={[
+                    'flex items-center gap-3 rounded-md px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selected ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                  ]}
+                  aria-current={selected ? 'true' : undefined}
+                  onclick={() => void attempt(() => cloudflare.selectZone(zone.id))}
+                >
+                  <span
+                    class={[
+                      'size-2 shrink-0 rounded-full',
+                      zone.status === 'active' ? 'bg-emerald-400' : 'bg-amber-400'
+                    ]}
+                  ></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-medium text-zinc-100">
+                      {zone.name}
+                    </span>
+                    <span class="block truncate text-[11px] text-zinc-500">
+                      {zone.status === 'active' ? 'Aktif' : 'Menunggu name server'}{zone.plan
+                        ? ` · ${zone.plan}`
+                        : ''}
+                    </span>
                   </span>
-                  <span class="block truncate text-[11px] text-zinc-500">
-                    {status.label}{tunnel.connectors.length
-                      ? ` · ${tunnel.connectors.length} koneksi`
-                      : ''}
-                  </span>
-                </span>
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </Card>
-
-      {#if cloudflare.selected}
-        {#key cloudflare.selected.id}
-          <TunnelDetail tunnel={cloudflare.selected} />
-        {/key}
-      {:else}
-        <Card>
-          <EmptyState
-            icon="cloud"
-            title="Pilih atau buat tunnel"
-            description="Tunnel menghubungkan server ke Cloudflare. Setelah itu tambahkan domain dan pasang cloudflared di server."
-          />
+                  {#if zone.paused}<Badge tone="warning">Dijeda</Badge>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
         </Card>
-      {/if}
-    </div>
+
+        {#if cloudflare.selectedZone}
+          {#key cloudflare.selectedZone.id}
+            <ZoneDetail zone={cloudflare.selectedZone} />
+          {/key}
+        {:else}
+          <Card>
+            <EmptyState
+              icon="globe"
+              title="Pilih domain"
+              description="Lihat dan atur record DNS, mode SSL, dan cache domain Anda di Cloudflare."
+            />
+          </Card>
+        {/if}
+      </div>
+    {:else}
+      <div class="grid min-w-0 items-start gap-6 lg:grid-cols-[280px_1fr]">
+        <Card padded={false}>
+          <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-zinc-50">Tunnel</p>
+              <p class="truncate text-[11px] text-zinc-500">{cloudflare.status.account?.name}</p>
+            </div>
+            <Button size="sm" icon="plus" onclick={() => (creating = !creating)}>Baru</Button>
+          </div>
+
+          {#if creating}
+            <form
+              class="flex flex-col gap-2 border-b border-border p-3"
+              onsubmit={(event) => {
+                event.preventDefault()
+                void createTunnel()
+              }}
+            >
+              <Input
+                placeholder="nama-tunnel, misalnya server-produksi"
+                bind:value={newName}
+                hint="Biasanya satu tunnel per server."
+                autofocus
+              />
+              <div class="flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onclick={() => (creating = false)}>Batal</Button>
+                <Button
+                  size="sm"
+                  type="submit"
+                  variant="primary"
+                  loading={busy}
+                  disabled={!newName.trim()}
+                >
+                  Buat tunnel
+                </Button>
+              </div>
+            </form>
+          {/if}
+
+          {#if cloudflare.loading && !cloudflare.tunnels.length}
+            <div class="flex flex-col gap-2 p-3">
+              <Skeleton class="h-10" />
+              <Skeleton class="h-10" />
+            </div>
+          {:else if !cloudflare.tunnels.length}
+            <p class="px-4 py-6 text-center text-[13px] text-zinc-500">
+              Belum ada tunnel. Klik <b class="text-zinc-300">Baru</b> untuk membuat.
+            </p>
+          {:else}
+            <div class="flex flex-col p-1.5">
+              {#each cloudflare.tunnels as tunnel (tunnel.id)}
+                {@const status = TUNNEL_STATUS[tunnel.status] ?? TUNNEL_STATUS.inactive}
+                {@const selected = tunnel.id === cloudflare.selectedId}
+                <button
+                  type="button"
+                  class={[
+                    'flex items-center gap-3 rounded-md px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selected ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                  ]}
+                  aria-current={selected ? 'true' : undefined}
+                  onclick={() => void attempt(() => cloudflare.select(tunnel.id))}
+                >
+                  <span class={['size-2 shrink-0 rounded-full', status.dot]}></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-medium text-zinc-100">
+                      {tunnel.name}
+                    </span>
+                    <span class="block truncate text-[11px] text-zinc-500">
+                      {status.label}{tunnel.connectors.length
+                        ? ` · ${tunnel.connectors.length} koneksi`
+                        : ''}
+                    </span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </Card>
+
+        {#if cloudflare.selected}
+          {#key cloudflare.selected.id}
+            <TunnelDetail tunnel={cloudflare.selected} />
+          {/key}
+        {:else}
+          <Card>
+            <EmptyState
+              icon="cloud"
+              title="Pilih atau buat tunnel"
+              description="Tunnel menghubungkan server ke Cloudflare. Setelah itu tambahkan domain dan pasang cloudflared di server."
+            />
+          </Card>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </Page>

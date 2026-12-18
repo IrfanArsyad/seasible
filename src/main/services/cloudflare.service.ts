@@ -1,4 +1,10 @@
+import { isIPv4, isIPv6 } from 'node:net'
 import type {
+  CloudflareZoneSettings,
+  CloudflareZoneSettingKey,
+  CloudflareDnsType,
+  CloudflareDnsRecord,
+  CloudflareDnsInput,
   CloudflareAccount,
   CloudflareInstallRequest,
   CloudflareRoute,
@@ -59,6 +65,89 @@ interface ApiDnsRecord {
   type: string
   name: string
   content: string
+  proxied?: boolean
+  proxiable?: boolean
+  ttl?: number
+  priority?: number
+  comment?: string | null
+}
+
+interface ApiZone {
+  id: string
+  name: string
+  status: string
+  paused?: boolean
+  plan?: { name?: string }
+  name_servers?: string[]
+  original_name_servers?: string[] | null
+}
+
+const DNS_TYPES: readonly CloudflareDnsType[] = ['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'NS']
+const DNS_ORDER = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA', 'SRV']
+const HOST =
+  /^(?=.{1,253}$)([a-z0-9_*]([a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z0-9_]([a-z0-9-]{0,61}[a-z0-9])?\.?$/i
+const SSL_MODES = ['off', 'flexible', 'full', 'strict'] as const
+const SETTINGS_HINT =
+  'Token belum punya izin Zone › Zone Settings › Edit, jadi SSL dan HTTPS tidak bisa dibaca atau diubah. Tambahkan izin itu di token bila ingin mengaturnya dari sini.'
+
+function toRecord(r: ApiDnsRecord): CloudflareDnsRecord {
+  return {
+    id: r.id,
+    type: r.type,
+    name: r.name,
+    content: r.content,
+    proxied: Boolean(r.proxied),
+    proxiable: Boolean(r.proxiable),
+    ttl: r.ttl ?? 1,
+    ...(r.priority !== undefined ? { priority: r.priority } : {}),
+    ...(r.comment ? { comment: r.comment } : {})
+  }
+}
+
+/** Nama record lengkap dari isian pengguna: `@`/kosong, subdomain, atau nama lengkap. */
+function recordName(raw: string, zone: string): string {
+  const name = raw.trim().toLowerCase().replace(/\.$/, '')
+  if (!name || name === '@') return zone
+  if (name === zone || name.endsWith(`.${zone}`)) return name
+  return `${name}.${zone}`
+}
+
+/** Periksa dan rapikan isian record DNS sebelum dikirim ke Cloudflare. */
+export function dnsPayload(input: CloudflareDnsInput, zone: string): Record<string, unknown> {
+  const type = String(input.type ?? '').toUpperCase() as CloudflareDnsType
+  if (!DNS_TYPES.includes(type))
+    throw new Error(`Jenis record ${type} belum didukung dari aplikasi.`)
+  const name = recordName(String(input.name ?? ''), zone)
+  if (!HOST.test(name)) throw new Error(`Nama record "${name}" tidak valid.`)
+  let content = String(input.content ?? '').trim()
+  if (!content) throw new Error('Isi record wajib diisi.')
+  if (type === 'A' && !isIPv4(content))
+    throw new Error('Record A harus berisi alamat IPv4, misalnya 192.0.2.10.')
+  if (type === 'AAAA' && !isIPv6(content)) throw new Error('Record AAAA harus berisi alamat IPv6.')
+  if (['CNAME', 'MX', 'NS'].includes(type)) {
+    content = content.toLowerCase().replace(/\.$/, '')
+    if (isIPv4(content) || isIPv6(content))
+      throw new Error(`Record ${type} harus berisi nama host, bukan IP. Untuk IP pakai record A.`)
+    if (!HOST.test(content)) throw new Error(`Nama host "${content}" tidak valid.`)
+  }
+  if (type === 'TXT' && content.length > 4096) throw new Error('Isi TXT terlalu panjang.')
+  const proxied = ['A', 'AAAA', 'CNAME'].includes(type) && Boolean(input.proxied)
+  let ttl = Math.round(Number(input.ttl) || 1)
+  if (proxied || ttl < 60) ttl = 1
+  if (ttl > 86_400) ttl = 86_400
+  const payload: Record<string, unknown> = { type, name, content, proxied, ttl }
+  if (type === 'MX') {
+    const priority = Math.round(Number(input.priority ?? 10))
+    if (!(priority >= 0 && priority <= 65_535)) throw new Error('Prioritas MX antara 0 dan 65535.')
+    payload.priority = priority
+  }
+  const comment = String(input.comment ?? '').trim()
+  if (comment) payload.comment = comment.slice(0, 100)
+  return payload
+}
+
+function forbidden(error: unknown): boolean {
+  return error instanceof CloudflareError && error.status === 403
 }
 
 interface TunnelConfig {
@@ -174,11 +263,135 @@ export class CloudflareService {
 
   async zones(): Promise<CloudflareZone[]> {
     const { api, account } = await this.client()
-    const zones = await api.list<{ id: string; name: string; status: string }>(
+    const zones = await api.list<ApiZone>(
       `/zones?account.id=${account.id}`,
       'membaca domain (Zone › Zone › Read)'
     )
-    return zones.map((z) => ({ id: z.id, name: z.name, status: z.status }))
+    return zones.map(toZone).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /* ---------- Domain dan DNS ---------- */
+
+  async zone(zoneId: string): Promise<CloudflareZone> {
+    const { api } = await this.client()
+    const z = await api.request<ApiZone>(
+      'GET',
+      `/zones/${cleanId(zoneId)}`,
+      undefined,
+      'membaca domain'
+    )
+    return toZone(z)
+  }
+
+  async listDns(zoneId: string): Promise<CloudflareDnsRecord[]> {
+    const { api } = await this.client()
+    const records = await api.list<ApiDnsRecord>(
+      `/zones/${cleanId(zoneId)}/dns_records`,
+      'membaca DNS (Zone › DNS › Read)'
+    )
+    const rank = (t: string): number => {
+      const i = DNS_ORDER.indexOf(t)
+      return i < 0 ? DNS_ORDER.length : i
+    }
+    return records
+      .map(toRecord)
+      .sort((a, b) => rank(a.type) - rank(b.type) || a.name.localeCompare(b.name))
+  }
+
+  async saveDns(input: CloudflareDnsInput): Promise<CloudflareDnsRecord> {
+    const zoneId = cleanId(input.zoneId)
+    const { api } = await this.client()
+    const zone = await api.request<ApiZone>('GET', `/zones/${zoneId}`, undefined, 'membaca domain')
+    const payload = dnsPayload(input, zone.name)
+    const record = input.id
+      ? await api.request<ApiDnsRecord>(
+          'PATCH',
+          `/zones/${zoneId}/dns_records/${cleanId(input.id)}`,
+          payload,
+          'mengubah DNS (Zone › DNS › Edit)'
+        )
+      : await api.request<ApiDnsRecord>(
+          'POST',
+          `/zones/${zoneId}/dns_records`,
+          payload,
+          'membuat DNS (Zone › DNS › Edit)'
+        )
+    return toRecord(record)
+  }
+
+  async deleteDns(zoneId: string, recordId: string): Promise<void> {
+    const { api } = await this.client()
+    await api.request(
+      'DELETE',
+      `/zones/${cleanId(zoneId)}/dns_records/${cleanId(recordId)}`,
+      undefined,
+      'menghapus DNS (Zone › DNS › Edit)'
+    )
+  }
+
+  async zoneSettings(zoneId: string): Promise<CloudflareZoneSettings> {
+    const { api } = await this.client()
+    const id = cleanId(zoneId)
+    const read = <T>(key: string): Promise<T | null> =>
+      api
+        .request<{ value: T }>(
+          'GET',
+          `/zones/${id}/settings/${key}`,
+          undefined,
+          'membaca pengaturan'
+        )
+        .then((r) => r.value)
+        .catch((error: unknown) => {
+          if (forbidden(error)) return null
+          throw error
+        })
+    const [ssl, https] = await Promise.all([read<string>('ssl'), read<string>('always_use_https')])
+    return {
+      ssl: SSL_MODES.includes(ssl as (typeof SSL_MODES)[number])
+        ? (ssl as CloudflareZoneSettings['ssl'])
+        : null,
+      alwaysUseHttps: https === null ? null : https === 'on',
+      ...(ssl === null && https === null ? { permissionHint: SETTINGS_HINT } : {})
+    }
+  }
+
+  async setZoneSetting(
+    zoneId: string,
+    key: CloudflareZoneSettingKey,
+    value: string | boolean
+  ): Promise<CloudflareZoneSettings> {
+    const { api } = await this.client()
+    let body: string
+    if (key === 'ssl') {
+      if (!SSL_MODES.includes(value as (typeof SSL_MODES)[number]))
+        throw new Error('Mode SSL tidak dikenal.')
+      body = String(value)
+    } else if (key === 'always_use_https') {
+      body = value ? 'on' : 'off'
+    } else {
+      throw new Error('Pengaturan tidak dikenal.')
+    }
+    try {
+      await api.request('PATCH', `/zones/${cleanId(zoneId)}/settings/${key}`, { value: body })
+    } catch (error) {
+      if (forbidden(error)) throw new Error(SETTINGS_HINT, { cause: error })
+      throw error
+    }
+    return this.zoneSettings(zoneId)
+  }
+
+  async purgeCache(zoneId: string): Promise<void> {
+    const { api } = await this.client()
+    try {
+      await api.request('POST', `/zones/${cleanId(zoneId)}/purge_cache`, { purge_everything: true })
+    } catch (error) {
+      if (forbidden(error))
+        throw new Error(
+          'Token belum punya izin Zone › Cache Purge › Purge. Tambahkan izin itu di token untuk mengosongkan cache dari sini.',
+          { cause: error }
+        )
+      throw error
+    }
   }
 
   async tunnels(): Promise<CloudflareTunnel[]> {
@@ -432,6 +645,18 @@ export class CloudflareService {
         )
       }
     }
+  }
+}
+
+function toZone(z: ApiZone): CloudflareZone {
+  return {
+    id: z.id,
+    name: z.name,
+    status: z.status,
+    plan: z.plan?.name,
+    nameServers: z.name_servers ?? [],
+    originalNameServers: z.original_name_servers ?? [],
+    paused: Boolean(z.paused)
   }
 }
 

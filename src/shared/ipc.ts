@@ -1,4 +1,8 @@
 import type {
+  CloudflareZoneSettings,
+  CloudflareZoneSettingKey,
+  CloudflareDnsRecord,
+  CloudflareDnsInput,
   AiApprovalMode,
   AiChatRecord,
   AiSkill,
@@ -212,7 +216,14 @@ export const IpcChannels = {
     routes: 'cloudflare:routes',
     addRoute: 'cloudflare:add-route',
     removeRoute: 'cloudflare:remove-route',
-    install: 'cloudflare:install'
+    install: 'cloudflare:install',
+    zone: 'cloudflare:zone',
+    listDns: 'cloudflare:list-dns',
+    saveDns: 'cloudflare:save-dns',
+    deleteDns: 'cloudflare:delete-dns',
+    zoneSettings: 'cloudflare:zone-settings',
+    setZoneSetting: 'cloudflare:set-zone-setting',
+    purgeCache: 'cloudflare:purge-cache'
   },
   app: {
     /** Event main -> renderer: error tak terduga di main process. */
@@ -428,6 +439,20 @@ export interface SeasibleApi {
     removeRoute(tunnelId: string, hostname: string): Promise<CloudflareRoute[]>
     /** Pasang cloudflared di server dan sambungkan ke tunnel. Hasilnya run biasa. */
     install(request: CloudflareInstallRequest): Promise<RunSummary>
+    zone(zoneId: string): Promise<CloudflareZone>
+    listDns(zoneId: string): Promise<CloudflareDnsRecord[]>
+    /** Buat record baru (tanpa id) atau ubah record yang ada. */
+    saveDns(input: CloudflareDnsInput): Promise<CloudflareDnsRecord>
+    deleteDns(zoneId: string, recordId: string): Promise<void>
+    /** SSL dan Always Use HTTPS; null bila token tidak punya izin Zone Settings. */
+    zoneSettings(zoneId: string): Promise<CloudflareZoneSettings>
+    setZoneSetting(
+      zoneId: string,
+      key: CloudflareZoneSettingKey,
+      value: string | boolean
+    ): Promise<CloudflareZoneSettings>
+    /** Kosongkan seluruh cache Cloudflare untuk domain ini. */
+    purgeCache(zoneId: string): Promise<void>
   }
   app: {
     /** Error tak terduga di main process. Aplikasi tetap berjalan; detailnya ada di logs/main.log. */
