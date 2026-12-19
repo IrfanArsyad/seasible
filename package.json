@@ -14,8 +14,9 @@
     "format": "prettier --plugin prettier-plugin-svelte --write .",
     "lint": "eslint --cache .",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json",
     "svelte-check": "svelte-check --tsconfig ./tsconfig.web.json",
-    "typecheck": "npm run typecheck:node && npm run svelte-check",
+    "typecheck": "npm run typecheck:node && npm run typecheck:e2e && npm run svelte-check",
     "test": "node scripts/test.mjs",
     "start": "electron-vite preview",
     "dev": "electron-vite dev --watch",
@@ -25,7 +26,8 @@
     "build:win": "npm run build && npm run clean:dist && electron-builder --win",
     "build:mac": "npm run build && npm run clean:dist && electron-builder --mac",
     "build:linux": "npm run build && npm run clean:dist && electron-builder --linux",
-    "clean:dist": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean:dist": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "test:e2e": "electron-vite build && playwright test"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
@@ -43,6 +45,7 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@internationalized/date": "^3.12.4",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.2",

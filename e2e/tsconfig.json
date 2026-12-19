@@ -1,0 +1,11 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
+  "include": ["./**/*", "../playwright.config.ts"],
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ESNext", "DOM"],
+    "paths": {
+      "@shared/*": ["../src/shared/*"]
+    }
+  }
+}

@@ -25,12 +25,15 @@ jobs:
 
       - name: Pasang dependensi
         run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
       - name: Cek kode
         run: |
           npm run typecheck
-          npx eslint src
+          npx eslint src scripts e2e playwright.config.ts
           npm test
+          npm run test:e2e
 
       - name: Build dan terbitkan installer
         run: npx electron-vite build && npx electron-builder --win --publish always

@@ -1,6 +1,7 @@
 name: CI
 
-# Cek setiap push dan pull request ke main: typecheck, lint, dan tes. Tidak membangun installer.
+# Cek setiap push dan pull request ke main: typecheck, lint, tes unit, dan tes end-to-end
+# (aplikasi dijalankan sungguhan). Tidak membangun installer.
 on:
   push:
     branches: [main]
@@ -20,12 +21,26 @@ jobs:
 
       - name: Pasang dependensi
         run: npm ci
+        env:
+          # Tes end-to-end memakai Electron sendiri, bukan browser Playwright.
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
       - name: Typecheck
         run: npm run typecheck
 
       - name: Lint
-        run: npx eslint src
+        run: npx eslint src scripts e2e playwright.config.ts
 
       - name: Tes
         run: npm test
+
+      - name: Tes end-to-end
+        run: npm run test:e2e
+
+      - name: Simpan jejak tes yang gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: test-results
+          retention-days: 7
