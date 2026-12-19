@@ -4,7 +4,8 @@ import { is } from '@electron-toolkit/utils'
 import { WINDOW_BACKGROUND } from '../ipc/app.ipc'
 import icon from '../../../resources/icon.png?asset'
 
-export function createMainWindow(): BrowserWindow {
+/** `hidden`: dijalankan otomatis saat login, jendela tetap di tray sampai dibuka pengguna. */
+export function createMainWindow({ hidden = false } = {}): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -25,7 +26,9 @@ export function createMainWindow(): BrowserWindow {
     }
   })
 
-  window.on('ready-to-show', () => window.show())
+  window.on('ready-to-show', () => {
+    if (!hidden) window.show()
+  })
 
   // Link eksternal dibuka di browser, bukan di jendela aplikasi.
   window.webContents.setWindowOpenHandler(({ url }) => {

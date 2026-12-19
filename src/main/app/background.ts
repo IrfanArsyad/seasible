@@ -1,0 +1,119 @@
+import { app, Menu, nativeImage, Notification, Tray, type BrowserWindow } from 'electron'
+import type { BackgroundSettings, ServerAlert } from '@shared/types'
+import type { AlertService } from '../services/alert.service'
+import type { SettingsService } from '../services/settings.service'
+import icon from '../../../resources/icon.png?asset'
+
+/**
+ * Seasible di latar: menutup jendela menyembunyikannya ke tray supaya pemantauan server tetap
+ * berjalan, dan opsi berjalan otomatis saat masuk Windows (langsung tersembunyi di tray).
+ */
+
+/** Argumen yang dipakai saat dijalankan otomatis oleh Windows. */
+const HIDDEN_ARG = '--hidden'
+
+export interface BackgroundDeps {
+  settings: SettingsService
+  alerts: AlertService
+  /** Munculkan jendela utama. */
+  focus: () => void
+}
+
+let current: BackgroundSettings = { runInBackground: true, startAtLogin: false }
+let quitting = false
+let tray: Tray | null = null
+let hintShown = false
+let alerts: ServerAlert[] = []
+let deps: BackgroundDeps | null = null
+
+/** Dijalankan otomatis saat login: jendela tidak perlu muncul. */
+export function launchedHidden(): boolean {
+  return process.argv.includes(HIDDEN_ARG)
+}
+
+/** Apakah jendela boleh tetap tersembunyi saat start (dibaca setelah setelan dimuat). */
+export function shouldStartHidden(): boolean {
+  return launchedHidden() && current.runInBackground
+}
+
+export async function installBackground(options: BackgroundDeps): Promise<void> {
+  deps = options
+  app.on('before-quit', () => {
+    quitting = true
+  })
+  options.alerts.onChange((list) => {
+    alerts = list
+    refreshTray()
+  })
+  options.settings.onChange((s) => apply(s.background))
+  apply((await options.settings.getSettings()).background)
+}
+
+/** Tutup jendela berarti sembunyikan ke tray, kecuali aplikasi memang sedang keluar. */
+export function keepAliveOnClose(window: BrowserWindow): void {
+  window.on('close', (event) => {
+    if (quitting || !current.runInBackground) return
+    event.preventDefault()
+    window.hide()
+    if (!hintShown && Notification.isSupported()) {
+      hintShown = true
+      new Notification({
+        title: 'Seasible tetap berjalan',
+        body: 'Pemantauan server tetap aktif di tray. Klik kanan ikon Seasible lalu pilih Keluar untuk menutup sepenuhnya.'
+      }).show()
+    }
+  })
+}
+
+function apply(next: BackgroundSettings): void {
+  current = next
+  applyLoginItem(next)
+  if (next.runInBackground) ensureTray()
+  else {
+    tray?.destroy()
+    tray = null
+  }
+}
+
+function applyLoginItem(settings: BackgroundSettings): void {
+  // Saat pengembangan, yang terdaftar justru electron.exe: jangan sentuh startup Windows.
+  if (!app.isPackaged || process.platform === 'linux') return
+  // Versi portable berjalan dari folder sementara; daftarkan file .exe aslinya.
+  const path = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
+  const want = settings.startAtLogin && settings.runInBackground
+  try {
+    app.setLoginItemSettings({ openAtLogin: want, path, args: want ? [HIDDEN_ARG] : [] })
+  } catch {
+    // Kebijakan sistem bisa menolak; aplikasi tetap berjalan normal.
+  }
+}
+
+function ensureTray(): void {
+  if (tray) return
+  const image = nativeImage.createFromPath(icon).resize({ width: 16, height: 16 })
+  tray = new Tray(image)
+  tray.on('click', () => deps?.focus())
+  tray.on('double-click', () => deps?.focus())
+  refreshTray()
+}
+
+function refreshTray(): void {
+  if (!tray || !deps) return
+  const status = alerts.length ? `${alerts.length} masalah server` : 'Semua server normal'
+  tray.setToolTip(`Seasible · ${status}`)
+  const issues = alerts.slice(0, 5).map((a) => ({ label: a.title, enabled: false }))
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Buka Seasible', click: () => deps?.focus() },
+      { type: 'separator' },
+      { label: status, enabled: false },
+      ...issues,
+      {
+        label: 'Cek server sekarang',
+        click: () => void deps?.alerts.check().catch(() => undefined)
+      },
+      { type: 'separator' },
+      { label: 'Keluar', click: () => app.quit() }
+    ])
+  )
+}

@@ -2,6 +2,7 @@ import type {
   ConfigImportPreview,
   ConfigSummary,
   ServerAlert,
+  TelegramChat,
   AiActionRecord,
   AiMemoryNote,
   AiMemoryNoteInput,
@@ -260,7 +261,9 @@ export const IpcChannels = {
     alertOpen: 'app:alert-open',
     configExport: 'app:config-export',
     configPreview: 'app:config-preview',
-    configImport: 'app:config-import'
+    configImport: 'app:config-import',
+    telegramTest: 'app:telegram-test',
+    telegramChats: 'app:telegram-chats'
   }
 } as const
 
@@ -517,5 +520,12 @@ export interface SeasibleApi {
     previewConfig(): Promise<ConfigImportPreview | null>
     /** Cadangkan data sekarang, terapkan file ekspor, lalu buka ulang aplikasi. */
     importConfig(path: string): Promise<void>
+    /**
+     * Kirim pesan uji ke Telegram. Token kosong berarti memakai token yang tersimpan,
+     * supaya pengguna bisa menguji sebelum atau sesudah menyimpan setelan.
+     */
+    testTelegram(chatId: string, token?: string): Promise<void>
+    /** Chat yang baru mengirim pesan ke bot, untuk mengisi chat ID otomatis. */
+    telegramChats(token?: string): Promise<TelegramChat[]>
   }
 }

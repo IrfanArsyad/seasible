@@ -1,8 +1,9 @@
 import { BrowserWindow, Notification } from 'electron'
 import { IpcChannels } from '@shared/ipc'
-import type { ServerAlert } from '@shared/types'
+import type { ServerAlert, TelegramSettings } from '@shared/types'
 import type { EventBus } from '../app/event-bus'
 import { evaluateHost } from '../monitoring/alerts'
+import { notifyTelegram } from '../monitoring/telegram'
 import type { InventoryService } from './inventory.service'
 import type { MonitoringService } from './monitoring.service'
 import type { SettingsService } from './settings.service'
@@ -28,6 +29,7 @@ export class AlertService {
   private timer: NodeJS.Timeout | null = null
   private active = new Map<string, ServerAlert>()
   private checking: Promise<ServerAlert[]> | null = null
+  private readonly listeners = new Set<(alerts: ServerAlert[]) => void>()
 
   constructor(private readonly deps: AlertDeps) {}
 
@@ -38,6 +40,12 @@ export class AlertService {
   stop(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+  }
+
+  /** Dipanggil setiap kali daftar masalah aktif berubah (misalnya untuk ikon tray). */
+  onChange(listener: (alerts: ServerAlert[]) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
   }
 
   list(): ServerAlert[] {
@@ -88,14 +96,33 @@ export class AlertService {
       }
     }
     const fresh = [...found.values()].filter((a) => !this.active.has(a.key))
+    const recovered = [...this.active.values()].filter((a) => !found.has(a.key))
     this.active = found
     if (fresh.length) this.notify(fresh)
+    void this.sendTelegram(config.telegram, fresh, recovered)
     this.changed()
     return this.list()
   }
 
   private changed(): void {
-    this.deps.events.emit(IpcChannels.app.alertsChanged, this.list())
+    const list = this.list()
+    this.deps.events.emit(IpcChannels.app.alertsChanged, list)
+    for (const listener of this.listeners) listener(list)
+  }
+
+  private async sendTelegram(
+    config: TelegramSettings,
+    fresh: ServerAlert[],
+    recovered: ServerAlert[]
+  ): Promise<void> {
+    try {
+      const token = config.enabled ? await this.deps.settings.getTelegramToken() : null
+      await notifyTelegram(config, token, fresh, recovered)
+    } catch (error) {
+      // Kegagalan Telegram tidak boleh mengganggu pemantauan; cukup diberitahukan di aplikasi.
+      const reason = error instanceof Error ? error.message : String(error)
+      this.deps.events.emit(IpcChannels.app.error, `Notifikasi Telegram gagal: ${reason}`)
+    }
   }
 
   private notify(fresh: ServerAlert[]): void {

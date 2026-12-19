@@ -209,7 +209,9 @@ const api: SeasibleApi = {
     onAlertOpen: (listener) => subscribe(app.alertOpen, listener),
     exportConfig: () => invoke(app.configExport),
     previewConfig: () => invoke(app.configPreview),
-    importConfig: (path) => invoke(app.configImport, path)
+    importConfig: (path) => invoke(app.configImport, path),
+    testTelegram: (chatId, token) => invoke(app.telegramTest, chatId, token),
+    telegramChats: (token) => invoke(app.telegramChats, token)
   }
 }
 

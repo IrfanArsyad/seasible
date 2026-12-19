@@ -17,6 +17,7 @@
   import { HUE_TILE } from '../../../utils/hues'
   import { Button, Card, Icon, Input, SecretInput, Select, Switch, Tabs } from '../../ui'
   import SshKeyPicker from '../ssh/SshKeyPicker.svelte'
+  import TelegramAlerts from './TelegramAlerts.svelte'
 
   let { initial }: { initial: SettingsView } = $props()
 
@@ -32,7 +33,8 @@
       wsl: { ...initial.wsl },
       ansible: { ...initial.ansible },
       ai: { ...initial.ai },
-      alerts: { ...initial.alerts }
+      alerts: { ...initial.alerts, telegram: { ...initial.alerts.telegram } },
+      background: { ...initial.background }
     }))
   )
 
@@ -45,6 +47,17 @@
   /** API key AI baru. Nilai tersimpan tidak pernah dikirim ke renderer. */
   let aiKey = $state('')
   let hasAiKey = $state(untrack(() => initial.hasAiKey))
+  /** Token bot Telegram baru. Token tersimpan tidak pernah dikirim ke renderer. */
+  let telegramToken = $state('')
+  let hasTelegramToken = $state(untrack(() => initial.hasTelegramToken))
+
+  async function clearTelegramToken(): Promise<void> {
+    const saved = await attempt(
+      () => settings.save({ ...form, telegramToken: null }),
+      'Token bot dihapus.'
+    )
+    if (saved) hasTelegramToken = saved.hasTelegramToken
+  }
   let aiModels = $state<string[]>([])
   let aiTesting = $state(false)
   let aiStatus = $state<{ ok: boolean; message: string; fix?: string } | null>(null)
@@ -165,7 +178,8 @@
           ...form,
           secret,
           secretFromHostId: copyPassphraseFrom,
-          aiKey: aiKey || undefined
+          aiKey: aiKey || undefined,
+          telegramToken: telegramToken || undefined
         }),
       'Pengaturan disimpan.'
     )
@@ -173,7 +187,9 @@
     if (saved) {
       hasSecret = saved.hasSecret
       hasAiKey = saved.hasAiKey
+      hasTelegramToken = saved.hasTelegramToken
       aiKey = ''
+      telegramToken = ''
       secret = ''
       copyPassphraseFrom = undefined
     }
@@ -442,7 +458,32 @@
           <Select label="Disk" options={DISK_LEVELS} bind:value={form.alerts.diskPercent} />
           <Select label="RAM" options={MEMORY_LEVELS} bind:value={form.alerts.memoryPercent} />
         </div>
+        <TelegramAlerts
+          bind:telegram={form.alerts.telegram}
+          bind:token={telegramToken}
+          hasToken={hasTelegramToken}
+          onclearToken={clearTelegramToken}
+        />
       {/if}
+    </div>
+  </Card>
+
+  <Card
+    title="Berjalan di latar"
+    description="Supaya pemantauan server tetap jalan walau jendela Seasible ditutup."
+  >
+    <div class="flex flex-col gap-4">
+      <Switch
+        label="Tetap berjalan di tray saat jendela ditutup"
+        description="Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, klik kanan ikon Seasible di tray lalu pilih Keluar."
+        bind:checked={form.background.runInBackground}
+      />
+      <Switch
+        label="Jalankan saat Windows menyala"
+        description="Seasible langsung aktif di tray setelah login, tanpa membuka jendela."
+        disabled={!form.background.runInBackground}
+        bind:checked={form.background.startAtLogin}
+      />
     </div>
   </Card>
 

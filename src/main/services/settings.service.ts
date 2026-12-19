@@ -4,7 +4,8 @@ import type {
   Settings,
   SettingsInput,
   SettingsView,
-  SshAuthMethod
+  SshAuthMethod,
+  TelegramSettings
 } from '@shared/types'
 import type { SecretStore } from '../security/secret-store'
 import { keyIsEncrypted } from '../ssh/key-files'
@@ -12,6 +13,7 @@ import type { JsonStore } from '../storage/json-store'
 
 const SECRET_KEY = 'ssh.secret'
 const AI_KEY = 'ai.key'
+const TELEGRAM_KEY = 'alerts.telegram'
 const EXECUTORS: ExecutorKind[] = ['direct', 'ssh', 'wsl']
 const AUTH_METHODS: SshAuthMethod[] = ['key', 'password', 'agent']
 
@@ -35,7 +37,14 @@ export const defaultSettings = (): Settings => ({
     claudeModel: '',
     codexModel: ''
   },
-  alerts: { enabled: true, intervalMinutes: 5, diskPercent: 90, memoryPercent: 95 }
+  alerts: {
+    enabled: true,
+    intervalMinutes: 5,
+    diskPercent: 90,
+    memoryPercent: 95,
+    telegram: { enabled: false, chatId: '', notifyRecovery: true }
+  },
+  background: { runInBackground: true, startAtLogin: false }
 })
 
 /** Gabungkan dengan default supaya field baru di versi berikutnya selalu terisi. */
@@ -47,7 +56,12 @@ function withDefaults(stored: Partial<Settings>): Settings {
     wsl: { ...d.wsl, ...stored.wsl },
     ansible: { ...d.ansible, ...stored.ansible },
     ai: { ...d.ai, ...stored.ai },
-    alerts: { ...d.alerts, ...stored.alerts }
+    alerts: {
+      ...d.alerts,
+      ...stored.alerts,
+      telegram: { ...d.alerts.telegram, ...stored.alerts?.telegram }
+    },
+    background: { ...d.background, ...stored.background }
   }
 }
 
@@ -77,8 +91,25 @@ function normalize(input: Settings): Settings {
       enabled: Boolean(settings.alerts.enabled),
       intervalMinutes: clampNumber(settings.alerts.intervalMinutes, 1, 120, 5),
       diskPercent: clampNumber(settings.alerts.diskPercent, 50, 99, 90),
-      memoryPercent: clampNumber(settings.alerts.memoryPercent, 50, 100, 95)
+      memoryPercent: clampNumber(settings.alerts.memoryPercent, 50, 100, 95),
+      telegram: normalizeTelegram(settings.alerts.telegram)
+    },
+    background: {
+      runInBackground: Boolean(settings.background.runInBackground),
+      startAtLogin: Boolean(settings.background.startAtLogin)
     }
+  }
+}
+
+function normalizeTelegram(t: TelegramSettings): TelegramSettings {
+  const chatId = String(t.chatId ?? '').trim()
+  // Chat ID angka (boleh negatif untuk grup) atau @username channel.
+  if (chatId && !/^(-?\d{1,20}|@[A-Za-z0-9_]{4,64})$/.test(chatId))
+    throw new Error('Chat ID Telegram berupa angka (misalnya 123456789) atau @nama_channel.')
+  return {
+    enabled: Boolean(t.enabled),
+    chatId,
+    notifyRecovery: Boolean(t.notifyRecovery)
   }
 }
 
@@ -119,11 +150,19 @@ function normalizeAi(ai: Settings['ai']): Settings['ai'] {
 export type HostSecretReader = (hostId: string) => Promise<string | null>
 
 export class SettingsService {
+  private readonly listeners = new Set<(settings: Settings) => void>()
+
   constructor(
     private readonly store: JsonStore<Partial<Settings>>,
     private readonly secrets: SecretStore,
     private readonly hostSecret: HostSecretReader = async () => null
   ) {}
+
+  /** Dipanggil setiap kali setelan disimpan. Mengembalikan fungsi untuk berhenti mendengar. */
+  onChange(listener: (settings: Settings) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
 
   async getSettings(): Promise<Settings> {
     return withDefaults(await this.store.read())
@@ -137,6 +176,7 @@ export class SettingsService {
       hasSecret,
       hasAiKey: await this.secrets.has(AI_KEY),
       keyLocked: !hasSecret && (await this.usesEncryptedKey(settings)),
+      hasTelegramToken: await this.secrets.has(TELEGRAM_KEY),
       platform: process.platform
     }
   }
@@ -152,7 +192,7 @@ export class SettingsService {
   }
 
   async save(input: SettingsInput): Promise<SettingsView> {
-    const { secret, secretFromHostId, aiKey, ...settings } = input
+    const { secret, secretFromHostId, aiKey, telegramToken, ...settings } = input
     const clean = normalize(settings)
     const copied = !secret && secretFromHostId ? await this.hostSecret(secretFromHostId) : null
     await this.store.update(() => clean)
@@ -163,12 +203,27 @@ export class SettingsService {
     if (aiKey === null) await this.secrets.delete(AI_KEY)
     else if (aiKey) await this.secrets.set(AI_KEY, aiKey.trim())
 
+    if (telegramToken === null) await this.secrets.delete(TELEGRAM_KEY)
+    else if (telegramToken) await this.secrets.set(TELEGRAM_KEY, telegramToken.trim())
+
+    for (const listener of this.listeners) {
+      try {
+        listener(clean)
+      } catch {
+        // Pendengar yang gagal tidak boleh menggagalkan penyimpanan setelan.
+      }
+    }
     return this.getView()
   }
 
   /** API key asisten AI. Hanya dipakai main process. */
   getAiKey(): Promise<string | null> {
     return this.secrets.get(AI_KEY)
+  }
+
+  /** Token bot Telegram. Hanya dipakai main process. */
+  getTelegramToken(): Promise<string | null> {
+    return this.secrets.get(TELEGRAM_KEY)
   }
 
   getSecret(): Promise<string | null> {

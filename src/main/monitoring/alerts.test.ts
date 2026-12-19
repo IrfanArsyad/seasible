@@ -6,7 +6,8 @@ const config: AlertSettings = {
   enabled: true,
   intervalMinutes: 5,
   diskPercent: 90,
-  memoryPercent: 95
+  memoryPercent: 95,
+  telegram: { enabled: false, chatId: '', notifyRecovery: true }
 }
 const host = { id: 'h1', name: 'web' }
 const online = (extra: Partial<HostMetrics>): HostMetrics => ({

@@ -176,6 +176,32 @@ export interface AlertSettings {
   diskPercent: number
   /** Beri tahu bila RAM terpakai mencapai persen ini. */
   memoryPercent: number
+  telegram: TelegramSettings
+}
+
+/** Kirim notifikasi server ke Telegram lewat bot milik pengguna. Token bot disimpan terenkripsi. */
+export interface TelegramSettings {
+  enabled: boolean
+  /** Chat tujuan: chat pribadi dengan bot, atau grup tempat bot ditambahkan. */
+  chatId: string
+  /** Kirim juga pesan saat masalah sudah pulih. */
+  notifyRecovery: boolean
+}
+
+/** Chat yang ditemukan dari pesan terakhir ke bot Telegram. */
+export interface TelegramChat {
+  id: string
+  name: string
+  /** private, group, supergroup, atau channel. */
+  type: string
+}
+
+/** Perilaku aplikasi di latar, supaya pemantauan server tetap berjalan saat jendela ditutup. */
+export interface BackgroundSettings {
+  /** Menutup jendela menyembunyikan Seasible ke tray, bukan keluar. */
+  runInBackground: boolean
+  /** Jalankan otomatis (tersembunyi di tray) saat masuk Windows. */
+  startAtLogin: boolean
 }
 
 export interface Settings {
@@ -185,6 +211,7 @@ export interface Settings {
   ansible: AnsibleSettings
   ai: AiSettings
   alerts: AlertSettings
+  background: BackgroundSettings
 }
 
 /** Jumlah isi paket ekspor konfigurasi. */
@@ -228,6 +255,8 @@ export interface SettingsView extends Settings {
   hasAiKey: boolean
   /** Key control node dilindungi passphrase, tetapi passphrase-nya belum disimpan. */
   keyLocked: boolean
+  /** Token bot Telegram tersimpan. Nilainya tidak pernah dikirim ke renderer. */
+  hasTelegramToken: boolean
   platform: string
 }
 
@@ -244,6 +273,8 @@ export interface SettingsInput extends Settings {
   secretFromHostId?: string
   /** API key asisten AI. `undefined` atau kosong: tidak diubah. `null`: dihapus. */
   aiKey?: string | null
+  /** Token bot Telegram. `undefined` atau kosong: tidak diubah. `null`: dihapus. */
+  telegramToken?: string | null
 }
 
 export interface ConnectionTestResult {

@@ -6,7 +6,9 @@ import { IpcChannels } from '@shared/ipc'
 import type { ThemePreference } from '@shared/types'
 import { applyBundle, buildBundle, parseBundle, summarize } from '../app/config-bundle'
 import { updater } from '../app/updater'
+import { findChats, sendTelegram } from '../monitoring/telegram'
 import type { AlertService } from '../services/alert.service'
+import type { SettingsService } from '../services/settings.service'
 import { handle } from './handle'
 
 const THEMES: ThemePreference[] = ['system', 'light', 'dark']
@@ -14,7 +16,7 @@ const THEMES: ThemePreference[] = ['system', 'light', 'dark']
 /** Warna latar jendela, sama dengan `--color-background` di app.css. */
 export const WINDOW_BACKGROUND = { dark: '#0a101c', light: '#f5f7fa' }
 
-export function registerAppIpc(alerts: AlertService): void {
+export function registerAppIpc(alerts: AlertService, settings: SettingsService): void {
   handle(IpcChannels.app.setTheme, (theme: ThemePreference) => {
     nativeTheme.themeSource = THEMES.includes(theme) ? theme : 'system'
     const color = nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light
@@ -26,6 +28,24 @@ export function registerAppIpc(alerts: AlertService): void {
   handle(IpcChannels.app.installUpdate, () => updater.install())
   handle(IpcChannels.app.alertsList, () => alerts.list())
   handle(IpcChannels.app.alertsCheck, () => alerts.check())
+  const telegramToken = async (token?: string): Promise<string> => {
+    const value = String(token ?? '').trim() || (await settings.getTelegramToken())
+    if (!value) throw new Error('Isi token bot Telegram dulu.')
+    return value
+  }
+  handle(IpcChannels.app.telegramTest, async (chatId: string, token?: string) => {
+    const id = String(chatId ?? '').trim()
+    if (!id)
+      throw new Error('Isi chat ID dulu, atau tekan "Cari chat" setelah mengirim pesan ke bot.')
+    await sendTelegram(
+      await telegramToken(token),
+      id,
+      '✅ Seasible terhubung. Notifikasi server akan dikirim ke chat ini.'
+    )
+  })
+  handle(IpcChannels.app.telegramChats, async (token?: string) =>
+    findChats(await telegramToken(token))
+  )
   registerConfigIpc()
 }
 

@@ -5,7 +5,13 @@ import { createContainer } from './app/container'
 import { installCrashGuard } from './app/crash-guard'
 import { migrateLegacyData } from './app/migrate'
 import { updater } from './app/updater'
-import { acquireGlobalLock, acquireSingleInstance, releaseGlobalLock } from './app/single-instance'
+import { installBackground, keepAliveOnClose, shouldStartHidden } from './app/background'
+import {
+  acquireGlobalLock,
+  acquireSingleInstance,
+  focusMainWindow,
+  releaseGlobalLock
+} from './app/single-instance'
 import { installAppMenu, watchWindowShortcuts } from './app/shortcuts'
 import { createMainWindow } from './app/window'
 import { registerIpc } from './ipc'
@@ -32,6 +38,11 @@ function start(): void {
       const container = await createContainer()
       registerIpc(container)
       container.alerts.start()
+      await installBackground({
+        settings: container.settings,
+        alerts: container.alerts,
+        focus: focusMainWindow
+      })
       app.on('before-quit', () => {
         container.runs.cancelAll()
         container.alerts.stop()
@@ -44,11 +55,11 @@ function start(): void {
       return
     }
 
-    createMainWindow()
+    keepAliveOnClose(createMainWindow({ hidden: shouldStartHidden() }))
     updater.start()
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
+      if (BrowserWindow.getAllWindows().length === 0) keepAliveOnClose(createMainWindow())
     })
   })
 
