@@ -1,6 +1,3 @@
-- Notifikasi server: Seasible memantau semua server di latar (tiap 5 menit, bisa diatur) dan memberi tahu saat server tidak bisa dihubungi, disk atau RAM hampir penuh, atau ada service gagal. Klik "Diagnosa AI" untuk langsung dianalisis asisten.
-- Riwayat aksi AI: lihat semua yang diubah asisten per server, lengkap dengan file backup dan perintah pemulihannya.
-- Memori per server: catatan tentang satu server hanya dimuat saat server itu dipakai, jadi tetap hemat token walau catatannya banyak.
-- Ekspor dan impor konfigurasi di Settings untuk pindah komputer. Password, passphrase, dan token tidak ikut.
-- Aplikasi terbuka lebih cepat: ukuran tampilan awal turun 55%.
-- Tes otomatis dan pemeriksaan di setiap perubahan kode.
+- Skill asisten kini selalu berupa panduan umum. Fakta dan riwayat khusus server disimpan di Memori per server, bukan di skill.
+- Penyimpanan skill menolak isi yang memuat IP publik atau nama/alamat server dari inventory, baik oleh AI maupun manual.
+- Tes otomatis memastikan skill bawaan bebas data lingkungan tertentu.
