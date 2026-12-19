@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { reviewMemory, tidyPrompt, type MemoryIssue } from '@shared/memory-review'
   import type { AiMemoryNote } from '@shared/types'
+  import { ai } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import { memory } from '../../../stores/memory.svelte'
@@ -19,8 +21,14 @@
   $effect(() => {
     if (!open) return
     void attempt(() => memory.load())
-    if (!inventory.hosts.length) void attempt(() => inventory.load())
+    // Daftar server harus lengkap dulu, kalau tidak semua catatan terlihat seperti milik server hilang.
+    void attempt(async () => {
+      await inventory.load()
+      hostsReady = true
+    })
   })
+
+  let hostsReady = $state(false)
 
   const hostOptions = $derived([
     { value: GENERAL, label: 'Umum (semua server)' },
@@ -38,6 +46,44 @@
       a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)
     )
   })
+
+  const ISSUE_LABEL: Record<MemoryIssue, string> = {
+    orphan: 'Server sudah tidak ada',
+    stale: 'Lama tidak diperbarui',
+    similar: 'Mirip catatan lain'
+  }
+
+  const review = $derived(
+    hostsReady
+      ? reviewMemory(
+          memory.notes,
+          inventory.hosts.map((h) => h.name)
+        )
+      : []
+  )
+  const issuesById = $derived(Object.fromEntries(review.map((r) => [r.id, r.issues])))
+  const orphans = $derived(review.filter((r) => r.issues.includes('orphan')).map((r) => r.id))
+
+  async function removeOrphans(): Promise<void> {
+    const yes = await confirmDialog.ask({
+      title: `Hapus ${orphans.length} catatan?`,
+      message:
+        'Catatan untuk server yang sudah dihapus dari inventory tidak dipakai lagi oleh asisten.',
+      confirmLabel: 'Hapus',
+      danger: true
+    })
+    if (!yes) return
+    await attempt(async () => {
+      for (const id of orphans) await memory.remove(id)
+    }, 'Catatan dihapus.')
+  }
+
+  /** Serahkan perapian ke asisten: gabungkan duplikat dan buang yang sudah tidak berlaku. */
+  function tidyWithAi(): void {
+    const hosts = [...new Set(memory.notes.map((n) => n.host).filter((h): h is string => !!h))]
+    open = false
+    ai.askNew(tidyPrompt(hosts))
+  }
 
   function create(): void {
     draft = { host: GENERAL, text: '' }
@@ -83,6 +129,24 @@
       <Button icon="plus" variant="soft" onclick={create}>Catatan baru</Button>
     </div>
 
+    {#if memory.notes.length > 1}
+      <div
+        class="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-xs"
+      >
+        <p class="min-w-0 flex-1 text-zinc-400">
+          {review.length
+            ? `${review.length} catatan perlu ditinjau: server sudah tidak ada, lama, atau mirip catatan lain.`
+            : 'Semua catatan terlihat sehat.'}
+        </p>
+        {#if orphans.length}
+          <Button size="sm" variant="ghost" icon="trash" onclick={removeOrphans}>
+            Hapus {orphans.length} catatan server hilang
+          </Button>
+        {/if}
+        <Button size="sm" variant="soft" icon="wand" onclick={tidyWithAi}>Rapikan dengan AI</Button>
+      </div>
+    {/if}
+
     {#if draft}
       <div class="flex flex-col gap-3 rounded-lg border border-primary-500/40 p-3">
         <Select label="Berlaku untuk" bind:value={draft.host} options={hostOptions} />
@@ -118,7 +182,18 @@
           </p>
           {#each notes as note (note.id)}
             <div class="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.04]">
-              <p class="min-w-0 flex-1 text-[13px] leading-snug text-zinc-200">{note.text}</p>
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <p class="text-[13px] leading-snug text-zinc-200">{note.text}</p>
+                {#if issuesById[note.id]}
+                  <div class="flex flex-wrap gap-1">
+                    {#each issuesById[note.id] as issue (issue)}
+                      <Badge tone={issue === 'orphan' ? 'danger' : 'warning'}>
+                        {ISSUE_LABEL[issue]}
+                      </Badge>
+                    {/each}
+                  </div>
+                {/if}
+              </div>
               <Badge tone={note.source === 'ai' ? 'primary' : 'neutral'}>
                 {note.source === 'ai' ? 'AI' : 'Anda'}
               </Badge>
