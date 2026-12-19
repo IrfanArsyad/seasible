@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { Dialog } from 'bits-ui'
   import Icon from './Icon.svelte'
-  import { overlayClass } from './styles'
+  import { overlayBaseClass } from './styles'
 
   type Size = 'sm' | 'md' | 'lg' | 'xl'
 
@@ -14,6 +14,8 @@
     onclose?: () => void
     footer?: Snippet
     children: Snippet
+    /** Selalu di atas dialog lain, misalnya konfirmasi yang dibuka dari dalam modal. */
+    topmost?: boolean
   }
 
   let {
@@ -23,7 +25,8 @@
     size = 'md',
     onclose,
     footer,
-    children
+    children,
+    topmost = false
   }: Props = $props()
 
   const widths: Record<Size, string> = {
@@ -56,11 +59,12 @@
   }}
 >
   <Dialog.Portal>
-    <Dialog.Overlay class={overlayClass} />
+    <Dialog.Overlay class={[overlayBaseClass, topmost ? 'z-[60]' : 'z-50']} />
     <Dialog.Content
       onOpenAutoFocus={focusFirstField}
       class={[
-        'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col',
+        topmost ? 'z-[60]' : 'z-50',
+        'fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col',
         'rounded-xl border border-border bg-card shadow-popover outline-none',
         'state-open:animate-in state-open:fade-in-0 state-open:zoom-in-95 state-open:slide-in-from-bottom-2',
         'state-closed:animate-out state-closed:fade-out-0 state-closed:zoom-out-95',

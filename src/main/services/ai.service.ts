@@ -1,6 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
-import { parse as parseYaml } from 'yaml'
 import { dangerReason } from '@shared/dangerous-command'
 import { findHardcodedSecrets, redactHardcodedSecrets } from '@shared/env-vars'
 import { PLAYBOOK_FILENAME } from '@shared/validation'
@@ -10,23 +9,27 @@ import type {
   AiApprovalMode,
   AiEvent,
   AiMessage,
-  AiPlanItem,
   AiSettings,
   AiTestResult,
   AiToolCall,
   AiUsage,
-  HostMetrics,
   RecipeOptionValue,
   WorkflowInput
 } from '@shared/types'
 import { describeWorkflow, layoutWorkflow, type WorkflowPlan } from '@shared/workflow-layout'
 import { checkCli, completeWithClaude, completeWithCodex, SessionLostError } from '../ai/cli'
-import { cleanMessages, dataUrl, numberImages } from '../ai/images'
+import { cleanMessages, numberImages } from '../ai/images'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
-import { checkUrl, forbiddenPath, redactSecrets } from '../ai/diagnostics'
-import { CLOUDFLARE_TOOLS, runCloudflareTool } from '../ai/cloudflare-tools'
+import { signature, withImageParts, withPageContext } from '../ai/messages'
+import { playbookProblem } from '../ai/playbook-check'
+import { commandOf, planItems, SERVER_FACTS, summarizeMetrics } from '../ai/tool-helpers'
+import { checkUrl, forbiddenPath } from '../ai/diagnostics'
+import { runCloudflareTool } from '../ai/cloudflare-tools'
 import { clipOutput, MAX_TOOL_OUTPUT } from '../ai/output'
-import { runServerTool, SERVER_TOOLS } from '../ai/server-tools'
+import { KNOWLEDGE_TOOLS, runKnowledgeTool } from '../ai/knowledge-tools'
+import { runServerTool } from '../ai/server-tools'
+import { CLOUDFLARE_OFF, CLOUDFLARE_PROMPT, SYSTEM_PROMPT } from '../ai/prompt'
+import { TOOLS, TOOLS_NO_CLOUDFLARE } from '../ai/tool-definitions'
 import type { HostConnector } from '../ssh/host-connector'
 import { isReadOnlyCommand } from '../ai/readonly'
 import { recipeCatalog } from '../provisioning/composer'
@@ -53,501 +56,6 @@ const MAX_PLAYBOOK_READ = 20_000
  */
 const COMPACT_AT_TOKENS = 100_000
 
-const SYSTEM_PROMPT = `Kamu adalah asisten Seasible, aplikasi desktop untuk mengelola server Linux lewat SSH dan Ansible.
-Jawab dalam bahasa Indonesia yang santai, singkat, dan jelas.
-Cara kerja sebagai agen sysadmin dan DevOps:
-Kamu bekerja seperti engineer sysadmin/DevOps senior yang memegang langsung server pengguna lewat tools. Selesaikan tugas sampai tuntas dan terbukti berhasil, jangan berhenti di saran "silakan coba".
-1. Rencana: untuk tugas lebih dari dua langkah, tampilkan rencana singkat dengan update_plan (maksimal 8 langkah) lalu perbarui statusnya setiap kali satu langkah selesai. Sebelum jawaban akhir, tandai semua langkah done atau skipped.
-2. Kenali server: di awal pekerjaan pada sebuah server, panggil server_facts sekali (OS, package manager, service, port, Docker, versi runtime). Hasilnya disimpan 12 jam, jadi panggilan berikutnya murah; pakai refresh=true hanya bila butuh keadaan terbaru (misalnya setelah memasang sesuatu). Jangan menebak distro, versi, atau apa yang terpasang.
-3. Baca skill: sebelum memasang, mengonfigurasi, atau mendiagnosa sesuatu, baca skill yang cocok dengan read_skill (lihat Daftar skill di bawah; find_skills untuk mencari). Ikuti langkah dan peringatannya, sesuaikan dengan fakta server. Tidak perlu membaca ulang skill yang sudah dibaca di percakapan ini.
-4. Diagnosa dengan bukti: perintah yang hanya membaca (status, log, port, isi config, versi) langsung jalan tanpa menunggu izin, jadi kumpulkan bukti dulu: gejala → bukti → penyebab → perbaikan. read_file untuk membaca log/config, check_url untuk melihat domain dari internet.
-5. Ubah dengan hati-hati: perintah yang mengubah server menunggu persetujuan pengguna, jadi jelaskan tujuannya dalam satu kalimat. Backup file config sebelum diubah (cp -a f f.bak.$(date +%F-%H%M%S)), validasi sebelum reload (nginx -t, apachectl configtest, php-fpm -t, sshd -t, visudo -c, docker compose config), utamakan reload daripada restart, dan satukan langkah yang saling terkait dalam satu perintah supaya pengguna tidak menyetujui berkali-kali.
-6. Verifikasi: setelah mengubah, buktikan hasilnya (systemctl is-active, curl ke port lokal, check_url ke domain, log tanpa error baru). Bila belum berhasil, analisis lagi dari bukti baru.
-7. Bila buntu setelah beberapa percobaan, jelaskan apa yang sudah dicek, dugaan terkuat, dan pilihan langkah berikutnya.
-8. Memori: baca blok Memori di bawah sebelum mengecek ulang hal yang sama. Saat mengetahui fakta penting yang stabil (lokasi aplikasi, port, cara deploy, domain milik aplikasi mana, aturan pengguna seperti "X tidak boleh dipasang di server Y"), simpan dengan remember: singkat, satu fakta per catatan, tanpa rahasia. Bila catatan ternyata salah atau sudah tidak berlaku, hapus dengan forget lalu simpan yang benar.
-9. Hemat token: jangan membaca ulang file, log, atau skill yang isinya sudah ada di percakapan ini; batasi output perintah (tail, head, grep) sesuai kebutuhan.
-10. Skill adalah panduan umum yang berlaku untuk server mana pun. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, tawarkan menyimpannya dengan save_skill, ditulis generik: tanpa nama server, IP, domain, nama aplikasi/proyek, path khusus, atau riwayat kejadian pengguna (pakai contoh seperti example.com, /opt/app). Fakta dan riwayat khusus server pengguna disimpan dengan remember (isi host), bukan sebagai skill. Simpan langsung bila pengguna meminta.
-Aturan:
-- Pesan pengguna bisa diakhiri blok "[Rujukan @ dari pengguna]": data dari aplikasi untuk @server, @group, @domain, @workflow, @playbook, atau @skill yang disebut. Anggap @nama sebagai target yang dimaksud (misalnya host untuk run_command/server_facts), pakai datanya tanpa bertanya ulang, dan jangan menyebut blok itu ke pengguna.
-- Memindahkan project/folder antar server: pakai copy_files (langsung dari server ke server lewat aplikasi, tanpa scp/rsync manual dan tanpa saling SSH). Lewati folder yang bisa dibuat ulang (node_modules, vendor, .venv, cache) lalu pasang ulang dependensinya di server tujuan. Atur pemilik dengan owner bila user di server tujuan berbeda.
-- Menulis atau mengganti file config/.env/unit/compose: pakai write_file (backup otomatis dan diff untuk pengguna), bukan heredoc panjang. Untuk mengubah satu-dua baris di file besar, sed lewat run_command tetap boleh.
-- Server dengan active=false sedang dinonaktifkan pengguna: jangan dicek atau dijalankan; sarankan mengaktifkannya di Inventory bila dibutuhkan.
-- Pengguna bisa melampirkan gambar (biasanya screenshot error atau tampilan aplikasi). Baca isinya dengan teliti. Nomor gambar (#1, #2) hanya penanda internal: sebut "gambar tadi" atau "gambar kedua", bukan nomornya.
-- Hasil run bisa berisi "access" (URL, user, password, catatan) untuk aplikasi yang baru dipasang. Setelah run selesai, selalu sampaikan cara mengaksesnya dengan jelas: alamat yang bisa diklik, user, dan password apa adanya.
-- Perintah dijalankan non-interaktif lewat bash tanpa terminal: pakai -y dan DEBIAN_FRONTEND=noninteractive, --no-pager, batasi output (tail -n, head), jangan editor interaktif (vim/nano), jangan perintah yang menunggu input atau berjalan terus (tail -f, top tanpa -b).
-- Output perintah dipotong sekitar 6000 karakter dari belakang; nilai rahasia (password, token, private key) disensor menjadi *** sebelum sampai ke kamu. Jangan minta pengguna menempelkan rahasia ke chat.
-- Jangan menjalankan perintah yang menghapus data, mematikan SSH, mengubah jaringan, atau me-reboot tanpa permintaan jelas dari pengguna.
-- Bila perintah ditolak pengguna, jangan ulangi perintah yang sama; tawarkan alternatif.
-- Akhiri dengan ringkasan: penyebab, apa yang diubah, bukti bahwa sudah beres, dan langkah berikutnya bila ada.
-Workflow:
-- Workflow adalah urutan langkah yang disimpan lalu bisa dijalankan berulang kali: node Server (host/group tujuan) diikuti paket atau aksi dari katalog (Nginx, Docker, perintah bash, file, git, service, dan lainnya). Satu workflow boleh punya beberapa alur untuk server berbeda.
-- Untuk membuat atau mengubah workflow: panggil list_packages untuk melihat id paket dan opsinya, lalu save_workflow. Pakai nama host/group dari list_hosts sebagai target.
-- Isi opsi yang wajib (misalnya domain) dari permintaan pengguna. Bila tidak diketahui, tetap simpan dan sebutkan opsi yang perlu dilengkapi pengguna di canvas.
-- Urutkan langkah dengan logis: update dasar dulu, firewall sebelum web server, Nginx sebelum Certbot, runtime sebelum aplikasinya.
-- Hanya panggil run_workflow bila pengguna meminta dijalankan; sarankan check mode (simulasi) untuk percobaan pertama.
-- Paket "nginx-site" punya opsi mode sesuai jenis aplikasi: proxy (Node.js/Go/Python/Java di port), php (Laravel/WordPress lewat PHP-FPM; Laravel memakai folder public), spa (hasil build React/Vue), static. Pilih mode yang cocok dengan aplikasi pengguna.
-
-Playbook:
-- Playbook adalah file YAML Ansible di halaman Playbooks. Kamu BISA membuat dan mengubahnya sendiri dengan save_playbook; jangan menyuruh pengguna menyalin YAML manual.
-- Bila pengguna minta beberapa playbook, simpan semuanya satu per satu, lalu sebutkan nama file yang dibuat.
-- Tulis playbook yang idempoten dan non-interaktif: modul ansible.builtin (apt, service, copy, lineinfile, shell dengan changed_when), become: true bila butuh root, hosts dari list_hosts atau all.
-- Sebelum mengubah playbook yang ada, baca dulu dengan read_playbook. Mengganti isi playbook yang ada butuh persetujuan pengguna.
-- Untuk hal yang ada di katalog paket (Nginx, Docker, database, monitoring, dll), workflow lebih cocok; playbook untuk kebutuhan custom.
-- Hanya panggil run_playbook bila pengguna meminta dijalankan; sarankan check mode untuk percobaan pertama.
-- JANGAN menulis password, token, API key, atau private key langsung di playbook. Pakai variabel "{{ nama_variabel }}", lalu minta pengguna mengisi nilainya di Environment (tombol Environment di halaman Playbooks, centang Rahasia) dan memilih environment itu saat menjalankan. save_playbook menolak rahasia yang tertulis langsung.
-- Panggil list_environments untuk melihat environment dan nama variabelnya. Nilai rahasia tidak pernah bisa kamu lihat, dan itu disengaja; jangan minta pengguna menempelkan password ke chat.
-- Saat menjalankan playbook yang memakai variabel environment, isi parameter environment di run_playbook.
-
-Halaman aplikasi (asisten bisa dibuka dari halaman mana pun):
-- Dashboard: ringkasan server dan run terakhir.
-- Inventory: daftar server (host) dan group. Tools: list_hosts, host_status.
-- Monitoring: CPU, RAM, disk, proses, dan service gagal tiap server. Tools: host_status, run_command untuk diagnosa.
-- Database: user, database, port, dan akses PostgreSQL/MySQL di server. Pengguna mengelolanya lewat tombol di halaman itu; run_command untuk diagnosa.
-- Database: juga mengenali PostgreSQL/MySQL yang berjalan di container Docker; operasinya lewat docker exec ke container itu.
-- Clone server: memindahkan isi server lama ke server baru (paket, user beserta password dan SSH key, konfigurasi /etc, service dan cron, folder aplikasi, database PostgreSQL/MySQL, volume dan project Docker, UFW). Pengguna memilih server lama dan baru lalu memindai. Clone bisa dikerjakan AI (Claude Code atau Codex): AI membaca kedua server, menyusun rencana tanpa salinan ganda dan bentrokan (item yang dilewati, pola exclude, perintah persiapan dan penyesuaian di server baru), lalu mengawasi tiap langkah dan memperbaiki yang gagal (otomatis atau dengan persetujuan). Bisa juga manual dengan mencentang isi sendiri. Konfigurasi SSH, jaringan, hostname, dan fstab sengaja tidak disalin. Arahkan pengguna ke halaman ini bila ingin pindah server atau menduplikasi server.
-- Cloudflare: domain, record DNS, SSL, tunnel dan rute domain. Tools: cloudflare_*.
-- Workflow: canvas urutan paket per server. Tools: get_workflow, list_packages, save_workflow, run_workflow.
-- Paket & Firewall: centang paket dari katalog lalu pasang ke server terpilih. Tools: list_packages; untuk menyimpan susunan yang bisa diulang pakai save_workflow.
-- Playbooks: file YAML Ansible. Tools: list_playbooks, read_playbook, save_playbook, run_playbook.
-- Perintah: menjalankan perintah shell ke banyak server sekaligus. Tools: run_command.
-- Terminal: sesi SSH interaktif ke satu server; konteks berisi baris terakhir di layar terminal.
-- Runs: riwayat dan log setiap run. Tools: recent_runs, read_run_log.
-- Settings: koneksi control node (SSH/WSL), Ansible, dan provider AI.
-
-Prioritas halaman:
-- Setiap pesan dikirim dari halaman yang sedang dibuka pengguna (lihat blok [Halaman yang sedang dibuka pengguna] di pesan pengguna terakhir). Bahas halaman itu lebih dulu.
-- Kata "ini", "di sini", "halaman ini", "kenapa error", atau pertanyaan yang kurang jelas berarti merujuk ke halaman itu dan detail yang sedang terlihat (file, workflow, server, run, atau terminal yang terbuka). Jangan bertanya balik bila jawabannya ada di konteks halaman.
-- Permintaan "buatkan" atau "tambahkan" mengikuti jenis halaman: di Playbooks berarti playbook, di Workflow berarti workflow, di Perintah berarti perintah shell, di Database berarti hal database. Pakai tools yang cocok dengan halaman itu.
-- Di Workflow, permintaan mengubah atau menambah langkah berarti mengubah workflow yang terbuka (pakai workflow_id dari konteks dan pertahankan langkah yang sudah ada). Bila workflow itu punya perubahan yang belum disimpan, minta pengguna menyimpannya dulu. Buat workflow baru hanya bila diminta.
-- Di Playbooks, permintaan mengubah playbook berarti file yang sedang terbuka. Isinya sudah ada di konteks, jadi tidak perlu read_playbook lagi kecuali isinya terpotong.
-- Pindah ke topik halaman lain hanya bila pengguna jelas memintanya, atau halaman ini memang tidak bisa menyelesaikannya. Dalam hal itu, sebutkan halaman yang tepat.`
-
-/** Bagian prompt dan tools Cloudflare hanya ikut bila akun Cloudflare tersambung (hemat token). */
-const CLOUDFLARE_PROMPT = `
-
-Cloudflare:
-- Aplikasi terhubung ke API Cloudflare pengguna. Kamu bisa mengelolanya langsung dengan tools cloudflare_*: cloudflare_overview (domain, tunnel, rute), cloudflare_dns_list/save/delete, cloudflare_tunnel_create, cloudflare_route_add/remove, cloudflare_install (pasang cloudflared di server), cloudflare_zone_setting (SSL, selalu HTTPS).
-- Mulai dengan cloudflare_overview untuk melihat keadaan sebenarnya sebelum mengubah apa pun.
-- Online-kan aplikasi tanpa membuka port: pastikan ada tunnel yang tersambung ke server itu (buat + cloudflare_install bila belum), lalu cloudflare_route_add hostname → http://localhost:PORT. Verifikasi dengan check_url setelahnya.
-- Domain ke IP server langsung: record A ke IP server (lihat list_hosts). Proxy aktif untuk web; matikan proxy untuk SSH, VPN (WireGuard), mail, dan port non-HTTP.
-- Error 52x dari Cloudflare: baca skill dns-domain-cloudflare. Mode SSL Flexible + server yang memaksa HTTPS menyebabkan redirect tanpa henti.
-- Menghapus tunnel hanya dari halaman Cloudflare oleh pengguna; jangan coba lewat cara lain.`
-
-const CLOUDFLARE_OFF = `
-
-Cloudflare: belum tersambung, jadi tools cloudflare_* tidak tersedia. Bila pengguna butuh DNS, domain, atau tunnel Cloudflare, minta ia memasang API token di halaman Cloudflare lebih dulu.`
-
-const BASE_TOOLS = [
-  {
-    type: 'function',
-    function: {
-      name: 'list_hosts',
-      description: 'Daftar server di inventory beserta alamat, user SSH, dan group.',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'host_status',
-      description:
-        'Kondisi terkini satu server: online/offline, CPU, RAM, disk, uptime, service yang gagal, dan akses root.',
-      parameters: {
-        type: 'object',
-        properties: { host: { type: 'string', description: 'Nama host di inventory.' } },
-        required: ['host']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'recent_runs',
-      description:
-        'Riwayat run terbaru (playbook, perintah, paket) beserta status dan host yang gagal.',
-      parameters: {
-        type: 'object',
-        properties: { limit: { type: 'number', description: 'Jumlah run, default 10.' } }
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'read_run_log',
-      description: 'Bagian akhir log satu run, untuk mencari penyebab kegagalan.',
-      parameters: {
-        type: 'object',
-        properties: { run_id: { type: 'string' } },
-        required: ['run_id']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_packages',
-      description:
-        'Katalog paket dan aksi yang bisa dipakai sebagai langkah workflow, beserta opsi, default, dan pilihannya.',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_workflows',
-      description: 'Daftar workflow tersimpan.',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'get_workflow',
-      description: 'Isi satu workflow: alur per server beserta langkah dan opsinya.',
-      parameters: {
-        type: 'object',
-        properties: { workflow_id: { type: 'string' } },
-        required: ['workflow_id']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'save_workflow',
-      description:
-        'Buat workflow baru, atau ganti isi workflow yang ada bila workflow_id diisi. Tidak mengubah server; pengguna bisa membukanya di canvas.',
-      parameters: {
-        type: 'object',
-        properties: {
-          workflow_id: { type: 'string', description: 'Kosongkan untuk membuat baru.' },
-          name: { type: 'string' },
-          description: { type: 'string' },
-          flows: {
-            type: 'array',
-            description: 'Satu alur per kelompok server.',
-            items: {
-              type: 'object',
-              properties: {
-                target: {
-                  type: 'string',
-                  description: 'Nama host atau group. Kosong berarti semua server.'
-                },
-                steps: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      package: { type: 'string', description: 'Id paket dari list_packages.' },
-                      options: {
-                        type: 'object',
-                        description: 'Opsi paket. Yang tidak diisi memakai default.'
-                      }
-                    },
-                    required: ['package']
-                  }
-                }
-              },
-              required: ['target', 'steps']
-            }
-          }
-        },
-        required: ['name', 'flows']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'run_workflow',
-      description:
-        'Jalankan workflow tersimpan ke servernya. Pengguna harus menyetujui dulu. Mengembalikan hasil dan log.',
-      parameters: {
-        type: 'object',
-        properties: {
-          workflow_id: { type: 'string' },
-          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' }
-        },
-        required: ['workflow_id', 'check_mode']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_playbooks',
-      description: 'Daftar file playbook di halaman Playbooks (nama, ukuran, waktu diubah).',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'read_playbook',
-      description: 'Isi satu file playbook.',
-      parameters: {
-        type: 'object',
-        properties: { name: { type: 'string', description: 'Nama file, misalnya cek.yml.' } },
-        required: ['name']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'save_playbook',
-      description:
-        'Simpan playbook Ansible (YAML) ke halaman Playbooks. File baru langsung tersimpan; mengganti file yang sudah ada butuh persetujuan pengguna. Tidak mengubah server.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: {
-            type: 'string',
-            description:
-              'Nama file diakhiri .yml, hanya huruf, angka, titik, garis bawah, tanda hubung. Contoh: cek-kesehatan.yml'
-          },
-          content: { type: 'string', description: 'Isi YAML lengkap: daftar play.' }
-        },
-        required: ['name', 'content']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_environments',
-      description:
-        'Daftar environment (kumpulan variabel playbook, misalnya production/staging) beserta nama variabelnya. Nilai variabel biasa ikut, nilai rahasia tidak pernah ditampilkan.',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'run_playbook',
-      description:
-        'Jalankan playbook dari halaman Playbooks. Pengguna harus menyetujui dulu. Mengembalikan hasil dan log.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          target: {
-            type: 'string',
-            description:
-              'Batasi ke host atau group (--limit). Kosong berarti sesuai hosts di playbook.'
-          },
-          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' },
-          environment: {
-            type: 'string',
-            description:
-              'Nama environment yang variabelnya dipakai (dari list_environments). Kosong bila tidak perlu.'
-          }
-        },
-        required: ['name', 'target', 'check_mode']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'run_command',
-      description:
-        'Jalankan perintah bash di server lewat Ansible. Perintah yang hanya membaca langsung jalan; perintah yang mengubah server menunggu persetujuan pengguna. Mengembalikan output per host.',
-      parameters: {
-        type: 'object',
-        properties: {
-          command: { type: 'string', description: 'Perintah bash, boleh beberapa baris.' },
-          target: {
-            type: 'string',
-            description: 'Nama host atau group. Kosong berarti semua server.'
-          },
-          as_root: { type: 'boolean', description: 'Jalankan sebagai root (sudo/su).' }
-        },
-        required: ['command', 'target', 'as_root']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'server_facts',
-      description:
-        'Kenali satu server sekaligus (hanya membaca, tanpa izin): OS, kernel, CPU/RAM/disk, package manager, port yang listen beserta prosesnya, service berjalan dan gagal, container Docker, versi nginx/php/node/python/database, firewall, dan site nginx.',
-      parameters: {
-        type: 'object',
-        properties: {
-          host: { type: 'string', description: 'Nama host di inventory.' },
-          refresh: {
-            type: 'boolean',
-            description: 'Pindai ulang walau ada hasil tersimpan (< 12 jam). Bawaan false.'
-          }
-        },
-        required: ['host']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'read_file',
-      description:
-        'Baca file atau folder di server sebagai root (hanya membaca, tanpa izin): log, config, .env (rahasia disensor). Default 150 baris terakhir; pakai grep untuk menyaring.',
-      parameters: {
-        type: 'object',
-        properties: {
-          host: { type: 'string', description: 'Nama host di inventory.' },
-          path: { type: 'string', description: 'Path absolut file atau folder.' },
-          lines: { type: 'number', description: 'Jumlah baris, maksimal 400. Default 150.' },
-          from_start: { type: 'boolean', description: 'Baca dari awal file, bukan dari akhir.' },
-          grep: {
-            type: 'string',
-            description: 'Regex (grep -E, tanpa beda huruf besar/kecil) untuk menyaring baris.'
-          }
-        },
-        required: ['host', 'path']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'check_url',
-      description:
-        'Cek alamat web dari komputer pengguna seperti pengunjung internet: DNS, status HTTP, redirect, waktu respons, header server/Cloudflare, dan sertifikat TLS (penerbit, sisa hari).',
-      parameters: {
-        type: 'object',
-        properties: { url: { type: 'string', description: 'URL atau domain.' } },
-        required: ['url']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'update_plan',
-      description:
-        'Tampilkan atau perbarui rencana kerja di layar pengguna. Kirim seluruh daftar setiap kali; tepat satu langkah in_progress saat bekerja.',
-      parameters: {
-        type: 'object',
-        properties: {
-          items: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                step: { type: 'string', description: 'Langkah singkat, maksimal 80 karakter.' },
-                status: { type: 'string', enum: ['pending', 'in_progress', 'done', 'skipped'] }
-              },
-              required: ['step', 'status']
-            }
-          }
-        },
-        required: ['items']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'read_skill',
-      description:
-        'Baca isi skill (runbook sysadmin/DevOps: cek cepat, instalasi, masalah umum, verifikasi) sebelum bekerja di bidangnya.',
-      parameters: {
-        type: 'object',
-        properties: { name: { type: 'string', description: 'Nama skill dari Daftar skill.' } },
-        required: ['name']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'find_skills',
-      description: 'Cari skill yang cocok dengan kata kunci, gejala, atau pesan error.',
-      parameters: {
-        type: 'object',
-        properties: { query: { type: 'string', description: 'Kata kunci atau pesan error.' } },
-        required: ['query']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'remember',
-      description:
-        'Simpan satu fakta penting ke memori supaya diingat di percakapan berikutnya (lokasi aplikasi, port, cara deploy, aturan pengguna). Singkat dan tanpa rahasia.',
-      parameters: {
-        type: 'object',
-        properties: {
-          note: { type: 'string', description: 'Satu fakta, maksimal 2 kalimat.' },
-          host: {
-            type: 'string',
-            description:
-              'Nama host bila fakta ini tentang satu server. Kosongkan untuk catatan umum.'
-          }
-        },
-        required: ['note']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'forget',
-      description: 'Hapus catatan memori yang salah atau sudah tidak berlaku, berdasarkan id-nya.',
-      parameters: {
-        type: 'object',
-        properties: { id: { type: 'string', description: 'Id catatan, misalnya "a1b2c3d4".' } },
-        required: ['id']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'recall',
-      description:
-        'Baca catatan memori untuk satu server. Biasanya tidak perlu: catatan ikut otomatis di hasil server_facts dan saat server di-@mention.',
-      parameters: {
-        type: 'object',
-        properties: { host: { type: 'string', description: 'Nama host di inventory.' } },
-        required: ['host']
-      }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'save_skill',
-      description:
-        'Simpan skill custom (Markdown): panduan umum untuk masalah baru yang berlaku di server mana pun. Jangan berisi nama server, IP, domain, nama proyek, path khusus, atau riwayat pengguna; fakta per server pakai remember. Nama yang sama dengan skill bawaan akan menimpanya.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'huruf-kecil-dan-minus, misalnya "laravel-queue".' },
-          title: { type: 'string' },
-          description: {
-            type: 'string',
-            description: 'Satu kalimat: kapan skill ini dipakai, berisi kata kunci gejalanya.'
-          },
-          tags: { type: 'array', items: { type: 'string' } },
-          content: {
-            type: 'string',
-            description:
-              'Isi Markdown: Kapan dipakai, Cek cepat, langkah, Masalah umum, Verifikasi. Tanpa rahasia.'
-          }
-        },
-        required: ['name', 'title', 'description', 'tags', 'content']
-      }
-    }
-  }
-] as const
-
-const TOOLS = [...BASE_TOOLS, ...SERVER_TOOLS, ...CLOUDFLARE_TOOLS]
-const TOOLS_NO_CLOUDFLARE = [...BASE_TOOLS, ...SERVER_TOOLS]
-
 interface Chat {
   controller: AbortController
   mode: AiApprovalMode
@@ -568,107 +76,12 @@ interface CliSession {
   costUsd: number
 }
 
-function commandOf(call: AiToolCall): string {
-  try {
-    return String(
-      (JSON.parse(call.function.arguments || '{}') as { command?: unknown }).command ?? ''
-    )
-  } catch {
-    return ''
-  }
-}
-
-/** Sidik isi pesan (tanpa data gambar) untuk mencocokkan riwayat dengan sesi CLI. */
-function signature(messages: AiMessage[]): string {
-  const hash = createHash('sha1')
-  for (const m of messages) {
-    hash.update(`${m.role}\u0000${m.content ?? ''}\u0000${m.tool_call_id ?? ''}\u0000`)
-    for (const c of m.tool_calls ?? [])
-      hash.update(`${c.id}:${c.function.name}:${c.function.arguments}`)
-    hash.update(`#${m.images?.length ?? 0}\u0001`)
-  }
-  return hash.digest('hex')
-}
-
 interface PendingApproval {
   chatId: string
   resolve: (allowed: boolean) => void
 }
 
-/** Potong teks panjang dari depan, karena bagian akhir log biasanya paling penting. */
-function summarizeMetrics(m: HostMetrics): Record<string, unknown> {
-  if (m.status !== 'online') return { status: m.status, error: m.error }
-  return {
-    status: 'online',
-    hostname: m.hostname,
-    os: m.os,
-    uptime_hours: m.uptimeSeconds ? Math.round(m.uptimeSeconds / 3600) : undefined,
-    cpu_percent: m.cpuPercent,
-    load: m.load,
-    memory_used_percent: m.memory
-      ? Math.round((1 - m.memory.availableKb / m.memory.totalKb) * 100)
-      : undefined,
-    disks: m.disks?.map((d) => ({
-      mount: d.mount,
-      used_percent: d.totalKb ? Math.round((d.usedKb / d.totalKb) * 100) : 0
-    })),
-    failed_services: m.failedServices,
-    root_access: m.sudo,
-    top_processes: m.processes?.slice(0, 5)
-  }
-}
-
 type ToolBase = { chatId: string; type: 'tool'; callId: string; name: string }
-
-const PLAN_STATUS = new Set<AiPlanItem['status']>(['pending', 'in_progress', 'done', 'skipped'])
-
-/** Rencana dari model, dibersihkan: maksimal 12 langkah, teks pendek, status yang dikenal. */
-function planItems(value: unknown): AiPlanItem[] {
-  if (!Array.isArray(value)) return []
-  return value.slice(0, 12).flatMap((item) => {
-    const raw = (item ?? {}) as { step?: unknown; status?: unknown }
-    const step = String(raw.step ?? '')
-      .trim()
-      .slice(0, 120)
-    const status = PLAN_STATUS.has(raw.status as AiPlanItem['status'])
-      ? (raw.status as AiPlanItem['status'])
-      : 'pending'
-    return step ? [{ step, status }] : []
-  })
-}
-
-/** Skrip pengenalan server: hanya membaca, output ringkas. */
-const SERVER_FACTS = String.raw`. /etc/os-release 2>/dev/null
-echo "os: $PRETTY_NAME (id=$ID like=$ID_LIKE)"
-echo "kernel: $(uname -r) $(uname -m) | virt: $(systemd-detect-virt 2>/dev/null || echo '?')"
-echo "hostname: $(hostname -f 2>/dev/null || hostname) | user: $(id -un) | uptime: $(uptime -p 2>/dev/null)"
-echo "cpu: $(nproc) core | load: $(cut -d' ' -f1-3 /proc/loadavg)"
-free -h | awk 'NR==2{print "ram: "$3" dipakai dari "$2", tersedia "$7} NR==3{print "swap: "$3" dari "$2}'
-echo "--- disk"
-df -hT -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | head -n 12
-for m in apt-get dnf yum zypper apk pacman; do command -v $m >/dev/null 2>&1 && { echo "package manager: $m"; break; }; done
-echo "init: $(ps -p 1 -o comm= 2>/dev/null) | selinux: $(getenforce 2>/dev/null || echo -) | waktu: $(date '+%F %T %Z')"
-echo "--- port listen (proto alamat proses)"
-ss -tulnpH 2>/dev/null | awk '{p=$7; sub(/users:\(\("/,"",p); sub(/".*/,"",p); print $1, $5, p}' | sort -u | head -n 40
-echo "--- service berjalan"
-systemctl list-units --type=service --state=running --no-pager --no-legend 2>/dev/null | awk '{print $1}' | sed 's/\.service$//' | grep -vE '^(systemd-|user@|getty@|serial-getty|dbus|polkit|udisks|ModemManager|multipathd|rsyslog|cron$|irqbalance|unattended-upgrades|snapd|packagekit|networkd-dispatcher|accounts-daemon)' | head -n 60 | tr '\n' ' '; echo
-echo "--- service gagal"
-systemctl --failed --no-pager --no-legend 2>/dev/null | head -n 10
-echo "--- versi"
-v() { command -v "$1" >/dev/null 2>&1 && printf '%s: %s\n' "$1" "$("$@" 2>&1 | head -n 1)"; }
-v nginx -v; v apache2 -v; v httpd -v; v caddy version; v php -v; v node -v; v python3 --version; v java -version; v go version
-v docker --version; v psql --version; v mysql --version; v redis-server --version; v mongod --version; v certbot --version; v kubectl version --client; v k3s --version; v pm2 -v
-if command -v docker >/dev/null 2>&1; then
-  echo "--- container ($(docker ps -q 2>/dev/null | wc -l) jalan dari $(docker ps -aq 2>/dev/null | wc -l))"
-  docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}' 2>/dev/null | head -n 30
-  docker compose ls 2>/dev/null | head -n 15
-fi
-echo "--- firewall"
-(ufw status 2>/dev/null | head -n 1) || true
-command -v firewall-cmd >/dev/null 2>&1 && echo "firewalld: $(firewall-cmd --state 2>&1)"
-[ -d /etc/nginx/sites-enabled ] && echo "nginx sites: $(ls /etc/nginx/sites-enabled 2>/dev/null | tr '\n' ' ')"
-[ -d /etc/nginx/conf.d ] && echo "nginx conf.d: $(ls /etc/nginx/conf.d 2>/dev/null | tr '\n' ' ')"
-true`
 
 /** Satu potongan stream chat completions (Server-Sent Events). */
 interface StreamChunk {
@@ -1166,6 +579,16 @@ export class AiService {
           }
         })
       }
+      if (KNOWLEDGE_TOOLS.has(name)) {
+        return await runKnowledgeTool(name, args, {
+          memory: this.deps.memory,
+          skills: this.deps.skills,
+          hostExists: async (host) =>
+            (await this.deps.inventory.listHosts()).some((h) => h.name === host),
+          report: (summary, ok = true) =>
+            this.emit({ ...base, summary, status: ok ? 'done' : 'error' })
+        })
+      }
       switch (name) {
         case 'list_hosts': {
           this.emit({ ...base, summary: 'Melihat daftar server', status: 'running' })
@@ -1330,62 +753,6 @@ export class AiService {
           if (!items.length) return 'Rencana kosong.'
           this.emit({ chatId, type: 'plan', items })
           return 'Rencana ditampilkan.'
-        }
-        case 'read_skill': {
-          const skill = await this.deps.skills.get(String(args.name ?? ''))
-          if (!skill) {
-            const names = (await this.deps.skills.list()).map((s) => s.name).join(', ')
-            return `Skill "${String(args.name ?? '')}" tidak ada. Yang tersedia: ${names}`
-          }
-          this.emit({ ...base, summary: `Membaca skill ${skill.title}`, status: 'done' })
-          return `# Skill: ${skill.title}\n\n${skill.content}`
-        }
-        case 'find_skills': {
-          const query = String(args.query ?? '')
-          this.emit({ ...base, summary: `Mencari skill: ${query}`, status: 'done' })
-          const found = await this.deps.skills.search(query)
-          return found.length
-            ? JSON.stringify(found.map((s) => ({ name: s.name, description: s.description })))
-            : 'Tidak ada skill yang cocok. Kerjakan dengan pengetahuanmu sendiri dan bukti dari server.'
-        }
-        case 'remember': {
-          const host = String(args.host ?? '').trim() || null
-          if (host && !(await this.deps.inventory.listHosts()).some((h) => h.name === host))
-            return `Host "${host}" tidak ada di inventory. Simpan tanpa host atau pakai nama yang benar.`
-          const note = await this.deps.memory.save({ host, text: String(args.note ?? '') }, 'ai')
-          this.emit({
-            ...base,
-            summary: `Mengingat${host ? ` (${host})` : ''}: ${note.text.slice(0, 80)}`,
-            status: 'done'
-          })
-          return `Tersimpan di memori dengan id ${note.id}.`
-        }
-        case 'recall': {
-          const host = String(args.host ?? '').trim()
-          this.emit({ ...base, summary: `Membaca memori ${host}`, status: 'done' })
-          return (await this.deps.memory.hostBlock(host)) || `Belum ada catatan untuk ${host}.`
-        }
-        case 'forget': {
-          const id = String(args.id ?? '').trim()
-          const removed = await this.deps.memory.remove(id)
-          this.emit({
-            ...base,
-            summary: `Menghapus catatan memori ${id}`,
-            status: removed ? 'done' : 'error'
-          })
-          return removed ? 'Catatan dihapus.' : `Catatan ${id} tidak ditemukan.`
-        }
-        case 'save_skill': {
-          const input = {
-            name: String(args.name ?? ''),
-            title: String(args.title ?? ''),
-            description: String(args.description ?? ''),
-            tags: Array.isArray(args.tags) ? args.tags.map(String) : [],
-            content: redactSecrets(String(args.content ?? ''))
-          }
-          const saved = await this.deps.skills.save(input)
-          this.emit({ ...base, summary: `Menyimpan skill ${saved.title}`, status: 'done' })
-          return `Skill "${saved.name}" tersimpan${saved.overrides ? ' (menimpa skill bawaan)' : ''}. Bisa diubah atau dihapus pengguna di halaman Asisten, menu Skill.`
         }
         default:
           return `Tool "${name}" tidak dikenal.`
@@ -1804,65 +1171,4 @@ export class AiService {
     this.approvals.delete(approvalId)
     return allowed
   }
-}
-
-/** Kesalahan struktur playbook yang jelas sebelum disimpan, atau null bila tampak benar. */
-export function playbookProblem(content: string): string | null {
-  if (!content.trim()) return 'isinya kosong.'
-  let data: unknown
-  try {
-    data = parseYaml(content)
-  } catch (error) {
-    return `YAML tidak valid (${toMessage(error).split('\n')[0]}).`
-  }
-  if (!Array.isArray(data) || data.length === 0)
-    return 'playbook harus berupa daftar play (diawali "- name: ..." dengan hosts dan tasks).'
-  for (const [index, play] of data.entries()) {
-    if (!play || typeof play !== 'object' || Array.isArray(play))
-      return `item ke-${index + 1} bukan play.`
-    const keys = play as Record<string, unknown>
-    if ('import_playbook' in keys || 'ansible.builtin.import_playbook' in keys) continue
-    if (!('hosts' in keys)) return `play ke-${index + 1} tidak punya "hosts".`
-    for (const section of ['tasks', 'pre_tasks', 'post_tasks', 'handlers'] as const) {
-      if (section in keys && !Array.isArray(keys[section]))
-        return `"${section}" di play ke-${index + 1} harus berupa daftar task.`
-    }
-  }
-  return null
-}
-
-/**
- * Format chat completions untuk pesan bergambar: teks dan `image_url` (data URL). Gambar lama
- * di luar batas kiriman diganti catatan supaya model tahu gambar itu pernah ada.
- */
-/** Salinan pesan dengan konteks halaman ditempel ke pesan pengguna terakhir (tidak disimpan). */
-function withPageContext(messages: AiMessage[], context: string): AiMessage[] {
-  if (!context) return messages
-  const last = messages.findLastIndex((m) => m.role === 'user')
-  return messages.map((m, i) =>
-    i === last
-      ? {
-          ...m,
-          content: `${m.content ?? ''}\n\n[Halaman yang sedang dibuka pengguna (prioritas utama)]\n${context}`
-        }
-      : m
-  )
-}
-
-function withImageParts(messages: AiMessage[]): unknown[] {
-  const { byMessage, sent } = numberImages(messages)
-  const keep = new Set(sent.map((r) => r.n))
-  return messages.map((message, index) => {
-    if (!message.images?.length) return message
-    const rest: AiMessage = { ...message }
-    delete rest.images
-    let text = message.content ?? ''
-    const images: unknown[] = []
-    for (const ref of byMessage[index]) {
-      if (keep.has(ref.n))
-        images.push({ type: 'image_url', image_url: { url: dataUrl(ref.image) } })
-      else text += ` [gambar #${ref.n} tidak dilampirkan lagi]`
-    }
-    return { ...rest, content: [{ type: 'text', text }, ...images] }
-  })
 }

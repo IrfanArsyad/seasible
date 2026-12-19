@@ -12,10 +12,12 @@ import { toMessage } from '@shared/errors'
 import { api } from '../api/client'
 import { screenContext } from './page-context.svelte'
 import { cloudflare } from './cloudflare.svelte'
+import { memory } from './memory.svelte'
 import { mentions } from './mentions.svelte'
 import { mentionContext } from '../utils/mentions'
 import { playbooks } from './playbooks.svelte'
 import { router } from './router.svelte'
+import { skills } from './skills.svelte'
 import { workflows } from './workflows.svelte'
 
 export type AiEntry =
@@ -435,6 +437,11 @@ class AiStore {
             ...(event.status === 'running' ? { startedAt: Date.now() } : {})
           })
         }
+        // Asisten mengubah memori atau skill: segarkan jumlah di tombol Memori dan Skill.
+        if (event.status === 'done' && (event.name === 'remember' || event.name === 'forget'))
+          void memory.load().catch(() => undefined)
+        if (event.status === 'done' && event.name === 'save_skill')
+          void skills.load().catch(() => undefined)
         if (event.name === 'save_workflow' && event.status === 'done' && event.workflowId)
           void workflowSaved(event.workflowId)
         if (event.name === 'save_playbook' && event.status === 'done' && event.playbook)

@@ -28,10 +28,13 @@ export const menuItemClass = [
 ].join(' ')
 
 /** Lapisan gelap di belakang dialog dan sheet. */
-export const overlayClass = [
-  'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]',
+/** Latar gelap di belakang dialog, tanpa z-index supaya lapisannya bisa dipilih. */
+export const overlayBaseClass = [
+  'fixed inset-0 bg-black/60 backdrop-blur-[2px]',
   'state-open:animate-in state-open:fade-in-0 state-closed:animate-out state-closed:fade-out-0'
 ].join(' ')
+
+export const overlayClass = `z-50 ${overlayBaseClass}`
 
 /** Label di atas kontrol form. */
 export const labelClass = 'text-[13px] leading-none font-medium text-zinc-200'

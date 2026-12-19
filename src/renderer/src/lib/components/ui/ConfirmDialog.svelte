@@ -14,6 +14,7 @@
   open={Boolean(confirmDialog.pending)}
   title={last?.title ?? ''}
   size="sm"
+  topmost
   onclose={() => confirmDialog.settle(false)}
 >
   <p class="text-sm leading-relaxed text-zinc-300">{last?.message}</p>
