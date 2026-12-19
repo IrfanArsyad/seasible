@@ -1,4 +1,5 @@
 import type {
+  ServerAlert,
   AiActionRecord,
   AiMemoryNote,
   AiMemoryNoteInput,
@@ -246,7 +247,15 @@ export const IpcChannels = {
     downloadUpdate: 'app:download-update',
     installUpdate: 'app:install-update',
     /** Event main -> renderer: status update berubah. */
-    updateChanged: 'app:update-changed'
+    updateChanged: 'app:update-changed',
+    alertsList: 'app:alerts-list',
+    alertsCheck: 'app:alerts-check',
+    /** Event main -> renderer: masalah server baru dari pemantauan latar. */
+    alert: 'app:alert',
+    /** Event main -> renderer: daftar masalah aktif berubah. */
+    alertsChanged: 'app:alerts-changed',
+    /** Event main -> renderer: notifikasi diklik, buka diagnosa AI untuk masalah ini. */
+    alertOpen: 'app:alert-open'
   }
 } as const
 
@@ -490,5 +499,12 @@ export interface SeasibleApi {
     /** Cadangkan data, tutup aplikasi, lalu pasang update yang sudah diunduh. */
     installUpdate(): Promise<void>
     onUpdate(listener: (status: UpdateStatus) => void): Unsubscribe
+    /** Masalah server yang sedang aktif menurut pemantauan latar. */
+    alerts(): Promise<ServerAlert[]>
+    /** Cek semua server sekarang. */
+    checkAlerts(): Promise<ServerAlert[]>
+    onAlert(listener: (alerts: ServerAlert[]) => void): Unsubscribe
+    onAlertsChanged(listener: (alerts: ServerAlert[]) => void): Unsubscribe
+    onAlertOpen(listener: (alert: ServerAlert) => void): Unsubscribe
   }
 }

@@ -2,6 +2,7 @@ import { BrowserWindow, nativeTheme } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { ThemePreference } from '@shared/types'
 import { updater } from '../app/updater'
+import type { AlertService } from '../services/alert.service'
 import { handle } from './handle'
 
 const THEMES: ThemePreference[] = ['system', 'light', 'dark']
@@ -9,7 +10,7 @@ const THEMES: ThemePreference[] = ['system', 'light', 'dark']
 /** Warna latar jendela, sama dengan `--color-background` di app.css. */
 export const WINDOW_BACKGROUND = { dark: '#0a101c', light: '#f5f7fa' }
 
-export function registerAppIpc(): void {
+export function registerAppIpc(alerts: AlertService): void {
   handle(IpcChannels.app.setTheme, (theme: ThemePreference) => {
     nativeTheme.themeSource = THEMES.includes(theme) ? theme : 'system'
     const color = nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light
@@ -19,4 +20,6 @@ export function registerAppIpc(): void {
   handle(IpcChannels.app.checkUpdate, () => updater.check())
   handle(IpcChannels.app.downloadUpdate, () => updater.download())
   handle(IpcChannels.app.installUpdate, () => updater.install())
+  handle(IpcChannels.app.alertsList, () => alerts.list())
+  handle(IpcChannels.app.alertsCheck, () => alerts.check())
 }

@@ -50,7 +50,7 @@ class SettingsStore {
    */
   async useHostAsControlNode(host: Host): Promise<SettingsView> {
     const current = this.current ?? (await this.load())
-    const { ssh, wsl, ansible, ai } = current
+    const { ssh, wsl, ansible, ai, alerts } = current
     const key = host.privateKeyPath
     return this.save({
       executor: 'ssh',
@@ -62,6 +62,7 @@ class SettingsStore {
         ...(key ? { authMethod: 'key' as const, privateKeyPath: key } : {})
       },
       ai,
+      alerts,
       wsl,
       ansible,
       secret: host.hasPassphrase || !key ? undefined : null,

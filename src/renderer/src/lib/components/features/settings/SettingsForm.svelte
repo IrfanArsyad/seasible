@@ -31,9 +31,17 @@
       ssh: { ...initial.ssh },
       wsl: { ...initial.wsl },
       ansible: { ...initial.ansible },
-      ai: { ...initial.ai }
+      ai: { ...initial.ai },
+      alerts: { ...initial.alerts }
     }))
   )
+
+  const ALERT_INTERVALS = [1, 5, 10, 15, 30, 60].map((m) => ({
+    value: m,
+    label: m < 60 ? `Setiap ${m} menit` : 'Setiap 1 jam'
+  }))
+  const DISK_LEVELS = [80, 85, 90, 95].map((p) => ({ value: p, label: `${p}% terpakai` }))
+  const MEMORY_LEVELS = [85, 90, 95, 98].map((p) => ({ value: p, label: `${p}% terpakai` }))
   /** API key AI baru. Nilai tersimpan tidak pernah dikirim ke renderer. */
   let aiKey = $state('')
   let hasAiKey = $state(untrack(() => initial.hasAiKey))
@@ -413,6 +421,26 @@
               </Button>
             </div>
           {/if}
+        </div>
+      {/if}
+    </div>
+  </Card>
+
+  <Card
+    title="Notifikasi server"
+    description="Seasible mengecek semua server di latar, juga saat halaman Monitoring tidak dibuka, lalu memberi tahu masalah baru. Klik notifikasinya untuk langsung didiagnosa asisten AI."
+  >
+    <div class="flex flex-col gap-4">
+      <Switch
+        label="Pantau server di latar"
+        description="Beri tahu saat server tidak bisa dihubungi, disk atau RAM hampir penuh, atau ada service yang gagal."
+        bind:checked={form.alerts.enabled}
+      />
+      {#if form.alerts.enabled}
+        <div class="grid gap-3 sm:grid-cols-3">
+          <Select label="Cek" options={ALERT_INTERVALS} bind:value={form.alerts.intervalMinutes} />
+          <Select label="Disk" options={DISK_LEVELS} bind:value={form.alerts.diskPercent} />
+          <Select label="RAM" options={MEMORY_LEVELS} bind:value={form.alerts.memoryPercent} />
         </div>
       {/if}
     </div>

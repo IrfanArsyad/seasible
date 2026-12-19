@@ -34,7 +34,8 @@ export const defaultSettings = (): Settings => ({
     model: '',
     claudeModel: '',
     codexModel: ''
-  }
+  },
+  alerts: { enabled: true, intervalMinutes: 5, diskPercent: 90, memoryPercent: 95 }
 })
 
 /** Gabungkan dengan default supaya field baru di versi berikutnya selalu terisi. */
@@ -45,7 +46,8 @@ function withDefaults(stored: Partial<Settings>): Settings {
     ssh: { ...d.ssh, ...stored.ssh },
     wsl: { ...d.wsl, ...stored.wsl },
     ansible: { ...d.ansible, ...stored.ansible },
-    ai: { ...d.ai, ...stored.ai }
+    ai: { ...d.ai, ...stored.ai },
+    alerts: { ...d.alerts, ...stored.alerts }
   }
 }
 
@@ -70,8 +72,19 @@ function normalize(input: Settings): Settings {
     },
     wsl: { distro: settings.wsl.distro.trim() },
     ansible: { hostKeyChecking: Boolean(settings.ansible.hostKeyChecking) },
-    ai: normalizeAi(settings.ai)
+    ai: normalizeAi(settings.ai),
+    alerts: {
+      enabled: Boolean(settings.alerts.enabled),
+      intervalMinutes: clampNumber(settings.alerts.intervalMinutes, 1, 120, 5),
+      diskPercent: clampNumber(settings.alerts.diskPercent, 50, 99, 90),
+      memoryPercent: clampNumber(settings.alerts.memoryPercent, 50, 100, 95)
+    }
   }
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
 }
 
 const AI_PROVIDERS: AiProvider[] = ['router', 'claude', 'codex']

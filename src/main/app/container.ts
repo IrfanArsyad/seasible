@@ -38,6 +38,8 @@ import { emptyWorkflows, WorkflowService, type WorkflowData } from '../services/
 import { emptyKnownHosts, HostKeyVerifier, type KnownHostsData } from '../ssh/known-hosts'
 import { JsonStore } from '../storage/json-store'
 import { windowEventBus } from './event-bus'
+import { focusMainWindow } from './single-instance'
+import { AlertService } from '../services/alert.service'
 import { resolveAppPaths } from './paths'
 
 export interface Container {
@@ -52,6 +54,7 @@ export interface Container {
   workflows: WorkflowService
   database: DatabaseService
   monitoring: MonitoringService
+  alerts: AlertService
   terminal: TerminalService
   ai: AiService
   chats: ChatHistoryService
@@ -159,6 +162,13 @@ export async function createContainer(): Promise<Container> {
     skills,
     memory,
     actions,
+    alerts: new AlertService({
+      settings,
+      inventory,
+      monitoring,
+      events: windowEventBus,
+      focus: focusMainWindow
+    }),
     chats: new ChatHistoryService(join(paths.data, 'chats')),
     cloudflare,
     executors

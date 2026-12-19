@@ -10,5 +10,13 @@ export const toast = {
   },
   info(message: string, description?: string): void {
     sonner.info(message, { description })
+  },
+  /** Peringatan yang bertahan lebih lama, dengan satu tombol aksi. */
+  warning(
+    message: string,
+    description: string,
+    action: { label: string; onClick: () => void }
+  ): void {
+    sonner.warning(message, { description, duration: 15_000, action })
   }
 }

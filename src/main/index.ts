@@ -31,8 +31,10 @@ function start(): void {
     try {
       const container = await createContainer()
       registerIpc(container)
+      container.alerts.start()
       app.on('before-quit', () => {
         container.runs.cancelAll()
+        container.alerts.stop()
         container.monitoring.stop()
         container.terminal.closeAll()
       })

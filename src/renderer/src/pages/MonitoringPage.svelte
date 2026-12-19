@@ -3,6 +3,7 @@
   import Page from '../lib/components/layout/Page.svelte'
   import HostDetailSheet from '../lib/components/features/monitoring/HostDetailSheet.svelte'
   import HostMonitorCard from '../lib/components/features/monitoring/HostMonitorCard.svelte'
+  import ServerAlerts from '../lib/components/features/monitoring/ServerAlerts.svelte'
   import {
     Button,
     EmptyState,
@@ -180,6 +181,7 @@
       {/snippet}
     </EmptyState>
   {:else}
+    <ServerAlerts />
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatCard
         label="Online"

@@ -333,6 +333,15 @@ class AiStore {
     this.panelOpen = !this.panelOpen
   }
 
+  /**
+   * Mulai percakapan baru untuk topik terpisah (misalnya diagnosa dari notifikasi), supaya
+   * tidak membawa konteks percakapan lain. Percakapan yang sedang berjalan tidak diganggu.
+   */
+  askNew(text: string): void {
+    if (!this.busy && this.entries.length) this.reset()
+    this.ask(text)
+  }
+
   /** Buka panel dan langsung kirim pertanyaan, misalnya dari tombol "Tanya AI". */
   ask(text: string): void {
     if (router.current !== 'assistant') this.panelOpen = true

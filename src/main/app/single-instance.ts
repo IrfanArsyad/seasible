@@ -4,7 +4,7 @@ import { createConnection, createServer, type Server } from 'node:net'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
-function focusMainWindow(): void {
+export function focusMainWindow(): void {
   const window = BrowserWindow.getAllWindows()[0]
   if (!window) return
   if (window.isMinimized()) window.restore()

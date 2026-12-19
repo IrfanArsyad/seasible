@@ -201,7 +201,12 @@ const api: SeasibleApi = {
     checkUpdate: () => invoke(app.checkUpdate),
     downloadUpdate: () => invoke(app.downloadUpdate),
     installUpdate: () => invoke(app.installUpdate),
-    onUpdate: (listener) => subscribe(app.updateChanged, listener)
+    onUpdate: (listener) => subscribe(app.updateChanged, listener),
+    alerts: () => invoke(app.alertsList),
+    checkAlerts: () => invoke(app.alertsCheck),
+    onAlert: (listener) => subscribe(app.alert, listener),
+    onAlertsChanged: (listener) => subscribe(app.alertsChanged, listener),
+    onAlertOpen: (listener) => subscribe(app.alertOpen, listener)
   }
 }
 

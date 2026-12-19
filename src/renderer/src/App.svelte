@@ -11,6 +11,7 @@
   import { runs } from './lib/stores/runs.svelte'
   import { toast } from './lib/stores/toast.svelte'
   import { ai } from './lib/stores/ai.svelte'
+  import { alerts } from './lib/stores/alerts.svelte'
   import { terminals } from './lib/stores/terminal.svelte'
   import { updates } from './lib/stores/update.svelte'
   import UpdateDialog from './lib/components/layout/UpdateDialog.svelte'
@@ -63,6 +64,7 @@
     const offRuns = runs.connect()
     const offTerminals = terminals.connect()
     const offAi = ai.connect()
+    const offAlerts = alerts.connect()
     const offUpdates = updates.connect()
     // Error tak terduga di main process tampil sebagai notifikasi, bukan dialog crash.
     const offErrors = api.app.onError((message) =>
@@ -73,6 +75,7 @@
       offRuns()
       offTerminals()
       offAi()
+      offAlerts()
       offUpdates()
       offErrors()
     }

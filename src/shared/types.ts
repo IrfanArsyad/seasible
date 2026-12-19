@@ -167,12 +167,40 @@ export interface AiSettings {
   codexModel: string
 }
 
+/** Pemantauan latar: notifikasi saat server bermasalah walau halaman Monitoring tidak dibuka. */
+export interface AlertSettings {
+  enabled: boolean
+  /** Jeda antar pengecekan, dalam menit. */
+  intervalMinutes: number
+  /** Beri tahu bila disk terpakai mencapai persen ini. */
+  diskPercent: number
+  /** Beri tahu bila RAM terpakai mencapai persen ini. */
+  memoryPercent: number
+}
+
 export interface Settings {
   executor: ExecutorKind
   ssh: SshSettings
   wsl: WslSettings
   ansible: AnsibleSettings
   ai: AiSettings
+  alerts: AlertSettings
+}
+
+export type ServerAlertKind = 'offline' | 'disk' | 'memory' | 'service'
+
+/** Satu masalah server yang ditemukan pemantauan latar. */
+export interface ServerAlert {
+  /** Kunci unik masalah, supaya notifikasi tidak diulang selama masalahnya sama. */
+  key: string
+  hostId: string
+  host: string
+  kind: ServerAlertKind
+  title: string
+  detail: string
+  /** Pertanyaan siap kirim ke asisten AI untuk mendiagnosa masalah ini. */
+  prompt: string
+  at: string
 }
 
 /** Settings yang dikirim ke renderer: nilai rahasia tidak pernah ikut, hanya statusnya. */

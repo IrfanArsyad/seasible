@@ -36,5 +36,5 @@ export function registerIpc(container: Container): void {
   )
   registerCloudflareIpc(container.cloudflare)
   registerCloneIpc(container.clone)
-  registerAppIpc()
+  registerAppIpc(container.alerts)
 }
