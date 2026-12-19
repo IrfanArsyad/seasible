@@ -1,6 +1,6 @@
-- Asisten AI jauh lebih hemat token: percakapan Claude melanjutkan sesi yang sama, jadi riwayat tidak dikirim ulang di setiap langkah. Dalam uji kami cache naik dari 54% ke 92% dan biaya turun sekitar 78%.
-- Memori asisten: AI mengingat fakta penting (lokasi aplikasi, port, cara deploy, aturan Anda) lintas percakapan. Lihat, ubah, atau hapus lewat tombol Memori di halaman Asisten AI.
-- Hasil pengenalan server disimpan 12 jam, jadi AI tidak memindai ulang server yang sama.
-- Output perintah yang panjang diringkas (baris berulang digabung, awal dan akhir dipertahankan).
-- Tools Cloudflare hanya ikut bila akun Cloudflare tersambung.
-- Meter token memberi peringatan saat percakapan sudah panjang.
+- Notifikasi server: Seasible memantau semua server di latar (tiap 5 menit, bisa diatur) dan memberi tahu saat server tidak bisa dihubungi, disk atau RAM hampir penuh, atau ada service gagal. Klik "Diagnosa AI" untuk langsung dianalisis asisten.
+- Riwayat aksi AI: lihat semua yang diubah asisten per server, lengkap dengan file backup dan perintah pemulihannya.
+- Memori per server: catatan tentang satu server hanya dimuat saat server itu dipakai, jadi tetap hemat token walau catatannya banyak.
+- Ekspor dan impor konfigurasi di Settings untuk pindah komputer. Password, passphrase, dan token tidak ikut.
+- Aplikasi terbuka lebih cepat: ukuran tampilan awal turun 55%.
+- Tes otomatis dan pemeriksaan di setiap perubahan kode.
