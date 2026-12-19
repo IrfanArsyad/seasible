@@ -56,10 +56,17 @@ describe('MemoryService', () => {
     await memory.saveFacts('web', 'os: Ubuntu 24.04\npackage manager: apt-get')
     expect((await memory.facts('web'))?.text).toContain('Ubuntu')
     expect((await memory.list()).facts[0].summary).toBe('Ubuntu 24.04')
+    await memory.saveFacts(
+      'ansible',
+      'TASK [x]\n        "os: Debian GNU/Linux 13 (trixie) (id=debian like=)",\n        "kernel: 6"'
+    )
+    expect((await memory.list()).facts.find((f) => f.host === 'ansible')?.summary).toBe(
+      'Debian GNU/Linux 13 (trixie)'
+    )
     vi.setSystemTime(new Date('2026-01-01T13:00:00Z'))
     expect(await memory.facts('web')).toBeNull()
     await memory.forgetFacts('web')
-    expect((await memory.list()).facts).toHaveLength(0)
+    expect((await memory.list()).facts.map((f) => f.host)).toEqual(['ansible'])
   })
 
   it('memuat semua catatan selama masih kecil', async () => {

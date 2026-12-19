@@ -35,12 +35,7 @@ export class MemoryService {
       facts: Object.entries(data.facts).map(([host, f]) => ({
         host,
         at: f.at,
-        summary:
-          f.text
-            .split('\n')
-            .find((l) => l.startsWith('os:'))
-            ?.slice(4)
-            .trim() ?? ''
+        summary: osName(f.text)
       }))
     }
   }
@@ -136,6 +131,11 @@ export class MemoryService {
     if (!notes.length) return ''
     return `[Memori untuk ${host}]\n${clip(notes.map(noteLine), PROMPT_MAX_CHARS).join('\n')}`
   }
+}
+
+/** Nama OS dari hasil server_facts; baris "os:" bisa berada di dalam output Ansible. */
+function osName(text: string): string {
+  return /\bos: ([^"\n]+?)(?: \(id=[^)]*\))?"?,?$/m.exec(text)?.[1]?.trim() ?? ''
 }
 
 function noteLine(n: AiMemoryNote): string {
