@@ -367,6 +367,23 @@ export interface AiChatRecord extends AiChatSummary {
 }
 
 /** Ringkasan skill (runbook sysadmin/devops) yang dibaca asisten sesuai kebutuhan. */
+/** Satu aksi asisten AI yang mengubah sesuatu, untuk riwayat dan rollback. */
+export interface AiActionRecord {
+  id: string
+  at: string
+  chatId: string
+  /** Nama tool, misalnya run_command atau write_file. */
+  tool: string
+  /** Server atau target yang terdampak; domain untuk aksi Cloudflare. */
+  targets: string[]
+  summary: string
+  status: AiToolStatus
+  runId?: string
+  /** File yang ditulis dan backup-nya (write_file), untuk dipulihkan. */
+  path?: string
+  backup?: string
+}
+
 /** Satu catatan memori asisten, dipakai lintas percakapan supaya tidak perlu mengecek ulang. */
 export interface AiMemoryNote {
   id: string

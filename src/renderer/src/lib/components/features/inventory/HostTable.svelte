@@ -4,6 +4,7 @@
   import { inventory } from '../../../stores/inventory.svelte'
   import { attempt } from '../../../utils/action'
   import { Badge, Button, DataTable, EmptyState, Icon, Switch, type Column } from '../../ui'
+  import AiActionsModal from '../ai/AiActionsModal.svelte'
 
   interface Props {
     hosts: Host[]
@@ -14,13 +15,16 @@
 
   let { hosts, onedit, ondelete, oncreate }: Props = $props()
 
+  let historyOpen = $state(false)
+  let historyHost = $state('')
+
   const columns: Column[] = [
     { key: 'status', label: 'Status', class: 'w-32' },
     { key: 'name', label: 'Nama' },
     { key: 'address', label: 'Alamat' },
     { key: 'user', label: 'User' },
     { key: 'groups', label: 'Group' },
-    { key: 'actions', label: '', class: 'w-24 text-right' }
+    { key: 'actions', label: '', class: 'w-32 text-right' }
   ]
 </script>
 
@@ -89,6 +93,16 @@
         <Button
           size="icon-sm"
           variant="ghost"
+          icon="clock"
+          tooltip="Riwayat aksi AI"
+          onclick={() => {
+            historyHost = host.name
+            historyOpen = true
+          }}
+        />
+        <Button
+          size="icon-sm"
+          variant="ghost"
           icon="pencil"
           tooltip="Edit"
           onclick={() => onedit(host)}
@@ -116,3 +130,5 @@
     </EmptyState>
   {/snippet}
 </DataTable>
+
+<AiActionsModal bind:open={historyOpen} host={historyHost} />

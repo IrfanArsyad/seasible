@@ -108,22 +108,51 @@ export class MemoryService {
     })
   }
 
-  /** Blok memori untuk prompt sistem: ringkas, umum dulu lalu per server. */
+  /**
+   * Blok memori untuk prompt sistem. Bila semua catatan muat, semuanya ikut. Bila tidak, catatan
+   * umum tetap ikut dan catatan per server diganti daftar singkat; isinya dibaca saat server itu
+   * dipakai (server_facts, @mention, atau tool recall), jadi token tidak habis untuk server lain.
+   */
   async promptBlock(): Promise<string> {
     const { notes } = await this.store.read()
     if (!notes.length) return ''
+    const header =
+      '\n\nMemori (catatan tersimpan dari percakapan sebelumnya; anggap benar kecuali bukti baru membantah):\n'
     const sorted = [...notes].sort((a, b) => (a.host ?? '').localeCompare(b.host ?? ''))
-    const lines: string[] = []
-    let size = 0
-    for (const n of sorted) {
-      const line = `- [${n.id}]${n.host ? ` ${n.host}:` : ''} ${n.text}`
-      if (size + line.length > PROMPT_MAX_CHARS) {
-        lines.push(`- ...(${sorted.length - lines.length} catatan lain tidak ditampilkan)`)
-        break
-      }
-      lines.push(line)
-      size += line.length
-    }
-    return `\n\nMemori (catatan tersimpan dari percakapan sebelumnya; anggap benar kecuali bukti baru membantah):\n${lines.join('\n')}`
+    const all = sorted.map(noteLine)
+    if (all.join('\n').length <= PROMPT_MAX_CHARS) return header + all.join('\n')
+
+    const lines = sorted.filter((n) => !n.host).map(noteLine)
+    const general = clip(lines, PROMPT_MAX_CHARS / 2)
+    const counts = new Map<string, number>()
+    for (const n of sorted) if (n.host) counts.set(n.host, (counts.get(n.host) ?? 0) + 1)
+    const index = [...counts].map(([host, n]) => `${host} (${n})`).join(', ')
+    return `${header}${general.join('\n')}\n- Catatan per server tersedia untuk: ${index}. Isinya ikut otomatis di hasil server_facts dan saat server di-@mention; panggil recall bila perlu lebih awal.`
   }
+
+  /** Catatan untuk satu server, untuk ditempel ke hasil tool atau konteks pesan. */
+  async hostBlock(host: string): Promise<string> {
+    const notes = (await this.store.read()).notes.filter((n) => n.host === host)
+    if (!notes.length) return ''
+    return `[Memori untuk ${host}]\n${clip(notes.map(noteLine), PROMPT_MAX_CHARS).join('\n')}`
+  }
+}
+
+function noteLine(n: AiMemoryNote): string {
+  return `- [${n.id}]${n.host ? ` ${n.host}:` : ''} ${n.text}`
+}
+
+/** Ambil baris sampai batas karakter, sisanya disebut jumlahnya saja. */
+function clip(lines: string[], max: number): string[] {
+  const out: string[] = []
+  let size = 0
+  for (const line of lines) {
+    if (size + line.length > max) {
+      out.push(`- ...(${lines.length - out.length} catatan lain tidak ditampilkan)`)
+      break
+    }
+    out.push(line)
+    size += line.length + 1
+  }
+  return out
 }

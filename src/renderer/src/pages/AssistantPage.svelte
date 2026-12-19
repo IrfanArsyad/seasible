@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import AiChatSafe from '../lib/components/features/ai/AiChatSafe.svelte'
+  import AiActionsModal from '../lib/components/features/ai/AiActionsModal.svelte'
   import AiHistory from '../lib/components/features/ai/AiHistory.svelte'
   import AiMemoryModal from '../lib/components/features/ai/AiMemoryModal.svelte'
   import AiSkillsModal from '../lib/components/features/ai/AiSkillsModal.svelte'
@@ -14,6 +15,7 @@
 
   let showSkills = $state(false)
   let showMemory = $state(false)
+  let showActions = $state(false)
 
   onMount(() => {
     // Percakapan yang sama sudah tampil penuh di sini, panel samping tidak perlu.
@@ -31,6 +33,7 @@
   layout="fill"
 >
   {#snippet actions()}
+    <Button icon="clock" onclick={() => (showActions = true)}>Riwayat aksi</Button>
     <Button icon="brain" onclick={() => (showMemory = true)}>
       Memori{#if memory.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
           {memory.notes.length}
@@ -56,3 +59,4 @@
 
 <AiSkillsModal bind:open={showSkills} />
 <AiMemoryModal bind:open={showMemory} />
+<AiActionsModal bind:open={showActions} />

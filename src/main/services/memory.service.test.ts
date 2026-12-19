@@ -61,4 +61,24 @@ describe('MemoryService', () => {
     await memory.forgetFacts('web')
     expect((await memory.list()).facts).toHaveLength(0)
   })
+
+  it('memuat semua catatan selama masih kecil', async () => {
+    await memory.save({ host: 'web', text: 'nginx di port 80' })
+    expect(await memory.promptBlock()).toContain('web: nginx di port 80')
+  })
+
+  it('memindahkan catatan per server keluar dari prompt saat memori besar', async () => {
+    await memory.save({ host: null, text: 'Aturan umum penting' })
+    for (let i = 0; i < 40; i++)
+      await memory.save({ host: i % 2 ? 'web' : 'db', text: `fakta ${i} ${'x'.repeat(200)}` })
+    const block = await memory.promptBlock()
+    expect(block).toContain('Aturan umum penting')
+    expect(block).not.toContain('fakta 1 ')
+    expect(block).toMatch(/Catatan per server tersedia untuk: db \(20\), web \(20\)/)
+    const web = await memory.hostBlock('web')
+    expect(web.startsWith('[Memori untuk web]')).toBe(true)
+    expect(web).toContain('fakta 1 ')
+    expect(web).not.toContain('fakta 0 ')
+    expect(await memory.hostBlock('lain')).toBe('')
+  })
 })

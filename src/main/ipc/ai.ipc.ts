@@ -8,6 +8,7 @@ import type {
 } from '@shared/types'
 import type { AiService } from '../services/ai.service'
 import type { ChatHistoryService } from '../services/chat-history.service'
+import type { ActionLogService } from '../services/action-log.service'
 import type { MemoryService } from '../services/memory.service'
 import type { SkillService } from '../services/skill.service'
 import { handle } from './handle'
@@ -16,7 +17,8 @@ export function registerAiIpc(
   ai: AiService,
   chats: ChatHistoryService,
   skills: SkillService,
-  memory: MemoryService
+  memory: MemoryService,
+  actions: ActionLogService
 ): void {
   const ch = IpcChannels.ai
   handle(
@@ -72,4 +74,8 @@ export function registerAiIpc(
     await memory.remove(String(id))
   })
   handle(ch.memoryForgetFacts, (host: string) => memory.forgetFacts(String(host)))
+  handle(ch.actionsList, (host?: string) =>
+    actions.list(typeof host === 'string' && host ? host : undefined)
+  )
+  handle(ch.actionsClear, () => actions.clear())
 }

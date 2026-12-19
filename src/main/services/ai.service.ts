@@ -36,6 +36,7 @@ import type { CommandService } from './command.service'
 import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
 import type { MemoryService } from './memory.service'
+import { actionTargets, LOGGED_TOOLS, type ActionLogService } from './action-log.service'
 import type { MonitoringService } from './monitoring.service'
 import type { PlaybookService } from './playbook.service'
 import type { SkillService } from './skill.service'
@@ -506,6 +507,19 @@ const BASE_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'recall',
+      description:
+        'Baca catatan memori untuk satu server. Biasanya tidak perlu: catatan ikut otomatis di hasil server_facts dan saat server di-@mention.',
+      parameters: {
+        type: 'object',
+        properties: { host: { type: 'string', description: 'Nama host di inventory.' } },
+        required: ['host']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'save_skill',
       description:
         'Simpan skill custom (Markdown) agar pengetahuan dipakai lagi di percakapan berikutnya: solusi masalah baru, atau catatan khusus server pengguna. Nama yang sama dengan skill bawaan akan menimpanya.',
@@ -552,6 +566,16 @@ interface CliSession {
   contextTokens: number
   /** Biaya kumulatif sesi menurut CLI. */
   costUsd: number
+}
+
+function commandOf(call: AiToolCall): string {
+  try {
+    return String(
+      (JSON.parse(call.function.arguments || '{}') as { command?: unknown }).command ?? ''
+    )
+  } catch {
+    return ''
+  }
 }
 
 /** Sidik isi pesan (tanpa data gambar) untuk mencocokkan riwayat dengan sesi CLI. */
@@ -689,6 +713,7 @@ export class AiService {
       skills: SkillService
       cloudflare: CloudflareService
       memory: MemoryService
+      actions: ActionLogService
       connector: HostConnector
       events: EventBus
     }
@@ -750,6 +775,7 @@ export class AiService {
     const controller = new AbortController()
     this.chats.set(chatId, { controller, mode })
     const messages: AiMessage[] = cleanMessages(history)
+    context = `${context}${await this.mentionedMemory(messages)}`
 
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -789,7 +815,12 @@ export class AiService {
     this.approvals.delete(approvalId)
   }
 
+  /** Event tool terakhir per panggilan, untuk dicatat di riwayat aksi. */
+  private readonly lastTool = new Map<string, Extract<AiEvent, { type: 'tool' }>>()
+
   private emit(event: AiEvent): void {
+    if (event.type === 'tool' && LOGGED_TOOLS.has(event.name))
+      this.lastTool.set(event.callId, event)
     this.deps.events.emit(IpcChannels.ai.event, event)
   }
 
@@ -799,6 +830,21 @@ export class AiService {
       'Content-Type': 'application/json',
       ...(key ? { Authorization: `Bearer ${key}` } : {})
     }
+  }
+
+  /** Catatan memori untuk server yang di-@mention di pesan pengguna terakhir. */
+  private async mentionedMemory(messages: AiMessage[]): Promise<string> {
+    const text = messages.findLast((m) => m.role === 'user')?.content ?? ''
+    if (!text.includes('@')) return ''
+    const hosts = await this.deps.inventory.listHosts().catch(() => [])
+    const blocks: string[] = []
+    for (const h of hosts) {
+      const token = /^[\w-]+(?:\.[\w-]+)*$/.test(h.name) ? h.name : `[${h.name}]`
+      if (!text.toLowerCase().includes(`@${token.toLowerCase()}`)) continue
+      const block = await this.deps.memory.hostBlock(h.name)
+      if (block) blocks.push(block)
+    }
+    return blocks.length ? `\n\n${blocks.join('\n\n')}` : ''
   }
 
   /** Minta satu jawaban (streaming) dan rakit teks serta tool call-nya. */
@@ -1024,7 +1070,58 @@ export class AiService {
     return reply
   }
 
+  /** Jalankan tool lalu catat aksi yang mengubah sesuatu ke riwayat. */
   private async runTool(chatId: string, call: AiToolCall, signal: AbortSignal): Promise<string> {
+    const output = await this.executeTool(chatId, call, signal)
+    const event = this.lastTool.get(call.id)
+    this.lastTool.delete(call.id)
+    // Perintah yang hanya membaca tidak mengubah apa pun, jadi tidak perlu masuk riwayat.
+    if (event && call.function.name === 'run_command' && isReadOnlyCommand(commandOf(call)))
+      return output
+    if (event) await this.logAction(chatId, call, event, output).catch(() => undefined)
+    return output
+  }
+
+  private async logAction(
+    chatId: string,
+    call: AiToolCall,
+    event: Extract<AiEvent, { type: 'tool' }>,
+    output: string
+  ): Promise<void> {
+    let args: Record<string, unknown> = {}
+    try {
+      args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>
+    } catch {
+      // argumen rusak sudah ditolak executeTool
+    }
+    let file: { path?: string; backup?: string } = {}
+    if (call.function.name === 'write_file') {
+      try {
+        const parsed = JSON.parse(output) as { path?: unknown; backup?: unknown }
+        file = {
+          path: typeof parsed.path === 'string' ? parsed.path : undefined,
+          backup: typeof parsed.backup === 'string' ? parsed.backup : undefined
+        }
+      } catch {
+        // gagal menulis: tidak ada backup
+      }
+    }
+    await this.deps.actions.record({
+      chatId,
+      tool: call.function.name,
+      targets: actionTargets(args),
+      summary: event.summary,
+      status: event.status === 'running' ? 'error' : event.status,
+      ...(event.runId ? { runId: event.runId } : {}),
+      ...file
+    })
+  }
+
+  private async executeTool(
+    chatId: string,
+    call: AiToolCall,
+    signal: AbortSignal
+  ): Promise<string> {
     let args: Record<string, unknown>
     try {
       args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>
@@ -1262,6 +1359,11 @@ export class AiService {
             status: 'done'
           })
           return `Tersimpan di memori dengan id ${note.id}.`
+        }
+        case 'recall': {
+          const host = String(args.host ?? '').trim()
+          this.emit({ ...base, summary: `Membaca memori ${host}`, status: 'done' })
+          return (await this.deps.memory.hostBlock(host)) || `Belum ada catatan untuk ${host}.`
         }
         case 'forget': {
           const id = String(args.id ?? '').trim()
@@ -1636,7 +1738,7 @@ export class AiService {
           summary: `Mengenali server ${host} (tersimpan ${age} lalu)`,
           status: 'done'
         })
-        return `(Hasil tersimpan ${age} lalu. Panggil server_facts dengan refresh=true bila butuh keadaan terbaru.)\n${cached.text}`
+        return `(Hasil tersimpan ${age} lalu. Panggil server_facts dengan refresh=true bila butuh keadaan terbaru.)\n${cached.text}${await this.notesFor(host)}`
       }
     }
     const summary = `Mengenali server ${host}`
@@ -1644,7 +1746,12 @@ export class AiService {
     const result = await this.readOnly(host, SERVER_FACTS)
     this.emit({ ...base, summary, status: result.ok ? 'done' : 'error', runId: result.runId })
     if (result.ok) await this.deps.memory.saveFacts(host, result.output).catch(() => undefined)
-    return result.output
+    return `${result.output}${await this.notesFor(host)}`
+  }
+
+  private async notesFor(host: string): Promise<string> {
+    const block = await this.deps.memory.hostBlock(host).catch(() => '')
+    return block ? `\n\n${block}` : ''
   }
 
   private async readFile(base: ToolBase, args: Record<string, unknown>): Promise<string> {

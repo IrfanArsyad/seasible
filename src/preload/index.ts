@@ -174,6 +174,8 @@ const api: SeasibleApi = {
     memorySave: (note) => invoke(ai.memorySave, note),
     memoryRemove: (id) => invoke(ai.memoryRemove, id),
     memoryForgetFacts: (host) => invoke(ai.memoryForgetFacts, host),
+    actionsList: (host) => invoke(ai.actionsList, host),
+    actionsClear: () => invoke(ai.actionsClear),
     onEvent: (listener) => subscribe(ai.event, listener)
   },
   terminal: {

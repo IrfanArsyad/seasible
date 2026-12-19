@@ -1,4 +1,5 @@
 import type {
+  AiActionRecord,
   AiMemoryNote,
   AiMemoryNoteInput,
   AiMemoryState,
@@ -173,6 +174,8 @@ export const IpcChannels = {
     memorySave: 'ai:memory-save',
     memoryRemove: 'ai:memory-remove',
     memoryForgetFacts: 'ai:memory-forget-facts',
+    actionsList: 'ai:actions-list',
+    actionsClear: 'ai:actions-clear',
     /** Event main -> renderer. */
     event: 'ai:event'
   },
@@ -393,6 +396,9 @@ export interface SeasibleApi {
     memoryRemove(id: string): Promise<void>
     /** Buang hasil pengenalan server tersimpan, supaya AI memindai ulang. */
     memoryForgetFacts(host: string): Promise<void>
+    /** Riwayat aksi AI yang mengubah sesuatu, terbaru dulu; bisa disaring per server. */
+    actionsList(host?: string): Promise<AiActionRecord[]>
+    actionsClear(): Promise<void>
     onEvent(listener: (event: AiEvent) => void): Unsubscribe
   }
   terminal: {
