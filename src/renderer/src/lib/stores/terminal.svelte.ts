@@ -1,7 +1,5 @@
-import { FitAddon } from '@xterm/addon-fit'
-import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { WebLinksAddon } from '@xterm/addon-web-links'
-import { Terminal } from '@xterm/xterm'
+import type { FitAddon } from '@xterm/addon-fit'
+import type { Terminal } from '@xterm/xterm'
 import type { TerminalSession, TunnelInfo } from '@shared/types'
 import { api } from '../api/client'
 import { toast } from './toast.svelte'
@@ -86,8 +84,33 @@ class TerminalStore {
     }
   }
 
+  /** xterm dimuat saat terminal pertama dibuka, bukan saat aplikasi start. */
+  private loadXterm(): Promise<
+    [
+      typeof import('@xterm/xterm'),
+      typeof import('@xterm/addon-fit'),
+      typeof import('@xterm/addon-unicode11'),
+      typeof import('@xterm/addon-web-links')
+    ]
+  > {
+    return Promise.all([
+      import('@xterm/xterm'),
+      import('@xterm/addon-fit'),
+      import('@xterm/addon-unicode11'),
+      import('@xterm/addon-web-links')
+    ])
+  }
+
   async open(hostId: string): Promise<void> {
     this.connecting = true
+    let xterm: Awaited<ReturnType<TerminalStore['loadXterm']>>
+    try {
+      xterm = await this.loadXterm()
+    } catch (error) {
+      this.connecting = false
+      throw error
+    }
+    const [{ Terminal }, { FitAddon }, { Unicode11Addon }, { WebLinksAddon }] = xterm
     const term = new Terminal({
       fontFamily: "'JetBrains Mono Variable', 'Cascadia Code', Consolas, monospace",
       fontSize: this.fontSize,

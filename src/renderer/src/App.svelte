@@ -4,51 +4,62 @@
   import AppShell from './lib/components/layout/AppShell.svelte'
   import HostFormModal from './lib/components/features/inventory/HostFormModal.svelte'
   import ImportSshConfigModal from './lib/components/features/ssh/ImportSshConfigModal.svelte'
-  import { ConfirmDialog, Toaster } from './lib/components/ui'
+  import { ConfirmDialog, Spinner, Toaster } from './lib/components/ui'
   import { dialogs } from './lib/stores/dialogs.svelte'
   import { router, type PageId } from './lib/stores/router.svelte'
   import { api } from './lib/api/client'
   import { runs } from './lib/stores/runs.svelte'
   import { toast } from './lib/stores/toast.svelte'
-  import CommandsPage from './pages/CommandsPage.svelte'
-  import DashboardPage from './pages/DashboardPage.svelte'
-  import DatabasePage from './pages/DatabasePage.svelte'
-  import ClonePage from './pages/ClonePage.svelte'
-  import InventoryPage from './pages/InventoryPage.svelte'
-  import MonitoringPage from './pages/MonitoringPage.svelte'
-  import PlaybooksPage from './pages/PlaybooksPage.svelte'
-  import ProvisioningPage from './pages/ProvisioningPage.svelte'
-  import RunsPage from './pages/RunsPage.svelte'
-  import SettingsPage from './pages/SettingsPage.svelte'
-  import TerminalPage from './pages/TerminalPage.svelte'
-  import CloudflarePage from './pages/CloudflarePage.svelte'
-  import AssistantPage from './pages/AssistantPage.svelte'
   import { ai } from './lib/stores/ai.svelte'
   import { terminals } from './lib/stores/terminal.svelte'
   import { updates } from './lib/stores/update.svelte'
   import UpdateDialog from './lib/components/layout/UpdateDialog.svelte'
-  import WorkflowPage from './pages/WorkflowPage.svelte'
 
-  const pages: Record<PageId, Component> = {
-    dashboard: DashboardPage,
-    inventory: InventoryPage,
-    monitoring: MonitoringPage,
-    database: DatabasePage,
-    clone: ClonePage,
-    workflow: WorkflowPage,
-    provisioning: ProvisioningPage,
-    playbooks: PlaybooksPage,
-    commands: CommandsPage,
-    terminal: TerminalPage,
-    cloudflare: CloudflarePage,
-    assistant: AssistantPage,
-    runs: RunsPage,
-    settings: SettingsPage
+  type PageModule = { default: Component }
+
+  /** Halaman dimuat saat dibuka, supaya aplikasi terbuka cepat (editor, canvas, terminal berat). */
+  const loaders: Record<PageId, () => Promise<PageModule>> = {
+    dashboard: () => import('./pages/DashboardPage.svelte'),
+    inventory: () => import('./pages/InventoryPage.svelte'),
+    monitoring: () => import('./pages/MonitoringPage.svelte'),
+    database: () => import('./pages/DatabasePage.svelte'),
+    clone: () => import('./pages/ClonePage.svelte'),
+    workflow: () => import('./pages/WorkflowPage.svelte'),
+    provisioning: () => import('./pages/ProvisioningPage.svelte'),
+    playbooks: () => import('./pages/PlaybooksPage.svelte'),
+    commands: () => import('./pages/CommandsPage.svelte'),
+    terminal: () => import('./pages/TerminalPage.svelte'),
+    cloudflare: () => import('./pages/CloudflarePage.svelte'),
+    assistant: () => import('./pages/AssistantPage.svelte'),
+    runs: () => import('./pages/RunsPage.svelte'),
+    settings: () => import('./pages/SettingsPage.svelte')
   }
+
+  let pages = $state.raw<Partial<Record<PageId, Component>>>({})
+  let loadError = $state<string | null>(null)
+
+  async function loadPage(id: PageId): Promise<void> {
+    if (pages[id]) return
+    try {
+      const mod = await loaders[id]()
+      pages = { ...pages, [id]: mod.default }
+    } catch (error) {
+      if (router.current === id) loadError = (error as Error).message
+    }
+  }
+
+  $effect(() => {
+    loadError = null
+    void loadPage(router.current)
+  })
 
   const CurrentPage = $derived(pages[router.current])
 
   onMount(() => {
+    // Setelah halaman pertama tampil, muat halaman lain di latar supaya pindah halaman tetap instan.
+    const prefetch = setTimeout(() => {
+      for (const id of Object.keys(loaders) as PageId[]) void loadPage(id)
+    }, 2500)
     const offRuns = runs.connect()
     const offTerminals = terminals.connect()
     const offAi = ai.connect()
@@ -58,6 +69,7 @@
       toast.error('Terjadi kesalahan', `${message} Detail tersimpan di logs/main.log.`)
     )
     return () => {
+      clearTimeout(prefetch)
       offRuns()
       offTerminals()
       offAi()
@@ -70,7 +82,15 @@
 <AppShell>
   {#key router.current}
     <div class="h-full" in:fly={{ y: 6, duration: 220, opacity: 0 }}>
-      <CurrentPage />
+      {#if CurrentPage}
+        <CurrentPage />
+      {:else if loadError}
+        <div class="flex h-full items-center justify-center p-6 text-sm text-red-400">
+          Halaman gagal dimuat: {loadError}
+        </div>
+      {:else}
+        <div class="flex h-full items-center justify-center"><Spinner /></div>
+      {/if}
     </div>
   {/key}
 
