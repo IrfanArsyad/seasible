@@ -38,7 +38,7 @@ export const SERVER_TOOLS = [
           owner: {
             type: 'string',
             description:
-              'Opsional: user:group pemilik hasil salinan di server tujuan (chown -R), misalnya "kasirvia:kasirvia".'
+              'Opsional: user:group pemilik hasil salinan di server tujuan (chown -R), misalnya "www-data:www-data".'
           }
         },
         required: ['source_host', 'source_path', 'target_host', 'target_path']
@@ -189,7 +189,7 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
     .filter((e) => e && !/[\0\n\r]/.test(e))
     .slice(0, 40)
   const owner = String(args.owner ?? '').trim()
-  if (owner && !OWNER.test(owner)) return `Owner "${owner}" tidak valid. Contoh: kasirvia:kasirvia.`
+  if (owner && !OWNER.test(owner)) return `Owner "${owner}" tidak valid. Contoh: www-data:www-data.`
 
   const label = `${source.name}:${from} → ${target.name}:${to}`
   ctx.progress(`Memeriksa ${label}`, 'running')

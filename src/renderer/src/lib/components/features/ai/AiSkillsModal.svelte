@@ -196,15 +196,15 @@
               bind:value={draft.name}
               mono
               disabled={!draft.isNew}
-              placeholder="app-playrent"
+              placeholder="app-toko"
               hint={draft.isNew ? 'Huruf kecil, angka, dan minus.' : undefined}
             />
-            <Input label="Judul" bind:value={draft.title} placeholder="Aplikasi Playrent" />
+            <Input label="Judul" bind:value={draft.title} placeholder="Aplikasi Toko" />
           </div>
           <Input
             label="Kapan dipakai"
             bind:value={draft.description}
-            placeholder="Deploy, restart, dan error aplikasi Playrent di server produksi."
+            placeholder="Deploy, restart, dan error aplikasi Toko di server produksi."
             hint="Satu kalimat berisi kata kunci gejala; asisten memilih skill dari kalimat ini."
           />
           <Input label="Tag" bind:value={draft.tags} placeholder="laravel, queue, 500" />

@@ -30,6 +30,7 @@ jobs:
         run: |
           npm run typecheck
           npx eslint src
+          npm test
 
       - name: Build dan terbitkan installer
         run: npx electron-vite build && npx electron-builder --win --publish always

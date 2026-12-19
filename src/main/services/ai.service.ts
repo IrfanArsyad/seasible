@@ -25,6 +25,7 @@ import { cleanMessages, dataUrl, numberImages } from '../ai/images'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
 import { checkUrl, forbiddenPath, redactSecrets } from '../ai/diagnostics'
 import { CLOUDFLARE_TOOLS, runCloudflareTool } from '../ai/cloudflare-tools'
+import { clipOutput, MAX_TOOL_OUTPUT } from '../ai/output'
 import { runServerTool, SERVER_TOOLS } from '../ai/server-tools'
 import type { HostConnector } from '../ssh/host-connector'
 import { isReadOnlyCommand } from '../ai/readonly'
@@ -44,16 +45,12 @@ import type { WorkflowService } from './workflow.service'
 
 /** Batas langkah tool dalam satu giliran; tugas sysadmin sering butuh puluhan perintah. */
 const MAX_STEPS = 40
-/** Batas output tool yang dikirim ke AI. Kepala dan ekor disimpan: perintahnya di atas, error di bawah. */
-const MAX_TOOL_OUTPUT = 4_500
 const MAX_PLAYBOOK_READ = 20_000
 /**
  * Sesi Claude Code yang konteksnya melewati batas ini tidak dilanjutkan: sesi baru dimulai
  * dengan transkrip yang dipadatkan (hasil tool lama dipotong), supaya tiap langkah tetap murah.
  */
 const COMPACT_AT_TOKENS = 100_000
-// eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
-const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g
 
 const SYSTEM_PROMPT = `Kamu adalah asisten Seasible, aplikasi desktop untuk mengelola server Linux lewat SSH dan Ansible.
 Jawab dalam bahasa Indonesia yang santai, singkat, dan jelas.
@@ -515,7 +512,7 @@ const BASE_TOOLS = [
       parameters: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'huruf-kecil-dan-minus, misalnya "app-playrent".' },
+          name: { type: 'string', description: 'huruf-kecil-dan-minus, misalnya "app-toko".' },
           title: { type: 'string' },
           description: {
             type: 'string',
@@ -575,30 +572,6 @@ interface PendingApproval {
 }
 
 /** Potong teks panjang dari depan, karena bagian akhir log biasanya paling penting. */
-/** Baris yang sama berturut-turut (progress apt, retry, log berulang) diringkas jadi satu. */
-function collapseRepeats(text: string): string {
-  const lines = text.split('\n')
-  const out: string[] = []
-  for (let i = 0; i < lines.length;) {
-    let j = i + 1
-    while (j < lines.length && lines[j] === lines[i]) j++
-    out.push(lines[i])
-    if (j - i > 2) out.push(`...(baris di atas berulang ${j - i - 1}x lagi)`)
-    else if (j - i === 2) out.push(lines[i])
-    i = j
-  }
-  return out.join('\n')
-}
-
-function tail(text: string, max = MAX_TOOL_OUTPUT): string {
-  const clean = collapseRepeats(redactSecrets(text.replace(ANSI, '').replace(/\r/g, '')))
-  if (clean.length <= max) return clean
-  const head = Math.floor(max * 0.25)
-  const end = max - head
-  const cut = clean.length - head - end
-  return `${clean.slice(0, head)}\n...(${cut} karakter di tengah dipotong; pakai grep/head/tail bila perlu bagian ini)...\n${clean.slice(-end)}`
-}
-
 function summarizeMetrics(m: HostMetrics): Record<string, unknown> {
   if (m.status !== 'online') return { status: m.status, error: m.error }
   return {
@@ -1091,7 +1064,7 @@ export class AiService {
             return JSON.stringify({
               status: done.status,
               hosts: done.hosts?.map((h) => ({ host: h.host, problem: h.problem?.message })),
-              output: tail(await this.deps.runs.log(run.id))
+              output: clipOutput(await this.deps.runs.log(run.id))
             })
           }
         })
@@ -1159,7 +1132,7 @@ export class AiService {
           this.emit({ ...base, summary: 'Membaca log run', status: 'running', runId })
           const log = await this.deps.runs.log(runId)
           this.emit({ ...base, summary: 'Membaca log run', status: 'done', runId })
-          return log ? tail(log) : 'Log run tidak ditemukan.'
+          return log ? clipOutput(log) : 'Log run tidak ditemukan.'
         }
         case 'list_packages': {
           this.emit({ ...base, summary: 'Melihat katalog paket', status: 'done' })
@@ -1367,7 +1340,7 @@ export class AiService {
         problem: h.problem?.message
       })),
       access: done.access,
-      output: tail(log)
+      output: clipOutput(log)
     })
   }
 
@@ -1497,7 +1470,7 @@ export class AiService {
         problem: h.problem?.message
       })),
       access: done.access,
-      output: tail(await this.deps.runs.log(run.id))
+      output: clipOutput(await this.deps.runs.log(run.id))
     })
   }
 
@@ -1623,7 +1596,7 @@ export class AiService {
         problem: h.problem?.message
       })),
       access: done.access,
-      output: tail(await this.deps.runs.log(run.id))
+      output: clipOutput(await this.deps.runs.log(run.id))
     })
   }
 
@@ -1642,7 +1615,11 @@ export class AiService {
     // Akses root gagal (misalnya sudo butuh password): ulangi sebagai user biasa.
     if (done.status !== 'success' && asRoot && /sudo|become|password is required/i.test(log))
       return this.readOnly(hostName, command, false)
-    return { ok: done.status === 'success', output: tail(log, MAX_TOOL_OUTPUT * 2), runId: run.id }
+    return {
+      ok: done.status === 'success',
+      output: clipOutput(log, MAX_TOOL_OUTPUT * 2),
+      runId: run.id
+    }
   }
 
   private async serverFacts(base: ToolBase, args: Record<string, unknown>): Promise<string> {

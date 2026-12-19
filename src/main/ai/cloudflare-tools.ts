@@ -32,7 +32,7 @@ export const CLOUDFLARE_TOOLS = [
       parameters: {
         type: 'object',
         properties: {
-          domain: { ...str, description: 'Nama domain, misalnya playrent.id.' },
+          domain: { ...str, description: 'Nama domain, misalnya contoh.com.' },
           search: { ...str, description: 'Saring nama atau isi record (opsional).' }
         },
         required: ['domain']
