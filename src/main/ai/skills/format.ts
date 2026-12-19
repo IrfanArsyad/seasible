@@ -128,3 +128,51 @@ export function skillScore(skill: Parsed, query: string): number {
   }
   return score
 }
+
+/** Resolver DNS publik yang wajar disebut di panduan umum. */
+const PUBLIC_RESOLVERS = new Set([
+  '1.1.1.1',
+  '1.0.0.1',
+  '8.8.8.8',
+  '8.8.4.4',
+  '9.9.9.9',
+  '149.112.112.112',
+  '208.67.222.222',
+  '208.67.220.220'
+])
+
+/** IPv4 yang boleh muncul di skill: jaringan privat, loopback, contoh dokumentasi, DNS publik. */
+function genericIp(ip: string): boolean {
+  if (PUBLIC_RESOLVERS.has(ip)) return true
+  const [a, b, c] = ip.split('.').map(Number)
+  if (a === 10 || a === 127 || a === 0) return true
+  if (a === 172 && b >= 16 && b <= 31) return true
+  if (a === 192 && b === 168) return true
+  if (a === 100 && b >= 64 && b <= 127) return true
+  if (a === 169 && b === 254) return true
+  if (a === 192 && b === 0 && c === 2) return true
+  if (a === 198 && b === 51 && c === 100) return true
+  if (a === 203 && b === 0 && c === 113) return true
+  return a === 255
+}
+
+/**
+ * Jejak lingkungan pengguna di skill: IP publik dan nama server/domain yang dikenal.
+ * Skill harus berlaku untuk server mana pun; fakta per server tempatnya di memori.
+ */
+export function projectTraces(input: AiSkillInput, known: readonly string[]): string[] {
+  const text = [input.name, input.title, input.description, input.tags.join(' '), input.content]
+    .join('\n')
+    .toLowerCase()
+  const found = new Set<string>()
+  for (const ip of text.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []) {
+    if (ip.split('.').every((p) => Number(p) <= 255) && !genericIp(ip)) found.add(ip)
+  }
+  for (const word of known) {
+    const w = word.trim().toLowerCase()
+    if (w.length < 4 || found.has(w)) continue
+    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(text)) found.add(w)
+  }
+  return [...found]
+}

@@ -111,7 +111,9 @@ export async function createContainer(): Promise<Container> {
 
   const commands = new CommandService(runs)
   const monitoring = new MonitoringService({ connector, verifier, inventory })
-  const skills = new SkillService(join(paths.data, 'skills'), BUILTIN_SKILLS)
+  const skills = new SkillService(join(paths.data, 'skills'), BUILTIN_SKILLS, async () =>
+    (await inventory.listHosts()).flatMap((h) => [h.name, h.address])
+  )
   const actions = new ActionLogService(
     new JsonStore<ActionLogData>(join(paths.data, 'ai-actions.json'), emptyActionLog)
   )

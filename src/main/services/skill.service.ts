@@ -1,7 +1,14 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AiSkill, AiSkillInput, AiSkillSummary } from '@shared/types'
-import { parseSkill, renderSkill, SKILL_NAME, skillProblem, skillScore } from '../ai/skills/format'
+import {
+  parseSkill,
+  projectTraces,
+  renderSkill,
+  SKILL_NAME,
+  skillProblem,
+  skillScore
+} from '../ai/skills/format'
 
 function summary(skill: AiSkill): AiSkillSummary {
   const { content: _content, ...rest } = skill
@@ -16,7 +23,9 @@ function summary(skill: AiSkill): AiSkillSummary {
 export class SkillService {
   constructor(
     private readonly dir: string,
-    private readonly builtins: readonly AiSkill[]
+    private readonly builtins: readonly AiSkill[],
+    /** Nama dan alamat server pengguna, supaya tidak ikut tertulis di skill. */
+    private readonly knownNames: () => Promise<string[]> = async () => []
   ) {}
 
   async list(): Promise<AiSkillSummary[]> {
@@ -38,6 +47,19 @@ export class SkillService {
       .map((r) => summary(r.skill))
   }
 
+  /**
+   * Nama server, alamat, atau domain pengguna yang tertulis di skill. Kata yang juga dipakai
+   * skill bawaan (misalnya "nginx" atau "web") dianggap kosakata umum, bukan jejak proyek.
+   */
+  private projectTraces(input: AiSkillInput, names: readonly string[]): string[] {
+    const corpus = this.builtins
+      .map((s) => `${s.name} ${s.title} ${s.tags.join(' ')} ${s.content}`)
+      .join('\n')
+      .toLowerCase()
+    const specific = names.filter((n) => n && !corpus.includes(n.trim().toLowerCase()))
+    return projectTraces(input, specific)
+  }
+
   async save(input: AiSkillInput): Promise<AiSkillSummary> {
     const clean: AiSkillInput = {
       name: String(input.name ?? '')
@@ -50,6 +72,12 @@ export class SkillService {
     }
     const problem = skillProblem(clean)
     if (problem) throw new Error(problem)
+    const traces = this.projectTraces(clean, await this.knownNames().catch(() => []))
+    if (traces.length)
+      throw new Error(
+        `Skill harus berlaku untuk server mana pun, tapi berisi data lingkungan pengguna: ${traces.join(', ')}. ` +
+          'Tulis ulang dengan contoh umum (example.com, /opt/app, <host>); fakta khusus server simpan di Memori.'
+      )
     await mkdir(this.dir, { recursive: true })
     const file = this.file(clean.name)
     await writeFile(`${file}.tmp`, renderSkill(clean), 'utf8')

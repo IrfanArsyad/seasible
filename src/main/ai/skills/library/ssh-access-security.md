@@ -119,7 +119,7 @@ fail2ban-client status sshd
 
 - Tambahkan IP admin/kantor ke `ignoreip` agar tidak terkunci.
 - `backend = systemd` penting di Debian 12+ (tanpa rsyslog, `/var/log/auth.log` tidak ada).
-- Unban: `fail2ban-client set sshd unbanip 1.2.3.4`. Cek apakah IP diblokir: `fail2ban-client status sshd | grep -A2 'Banned'`.
+- Unban: `fail2ban-client set sshd unbanip 203.0.113.4`. Cek apakah IP diblokir: `fail2ban-client status sshd | grep -A2 'Banned'`.
 
 ## Update keamanan otomatis
 

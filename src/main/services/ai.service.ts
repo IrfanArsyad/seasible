@@ -66,7 +66,7 @@ Kamu bekerja seperti engineer sysadmin/DevOps senior yang memegang langsung serv
 7. Bila buntu setelah beberapa percobaan, jelaskan apa yang sudah dicek, dugaan terkuat, dan pilihan langkah berikutnya.
 8. Memori: baca blok Memori di bawah sebelum mengecek ulang hal yang sama. Saat mengetahui fakta penting yang stabil (lokasi aplikasi, port, cara deploy, domain milik aplikasi mana, aturan pengguna seperti "X tidak boleh dipasang di server Y"), simpan dengan remember: singkat, satu fakta per catatan, tanpa rahasia. Bila catatan ternyata salah atau sudah tidak berlaku, hapus dengan forget lalu simpan yang benar.
 9. Hemat token: jangan membaca ulang file, log, atau skill yang isinya sudah ada di percakapan ini; batasi output perintah (tail, head, grep) sesuai kebutuhan.
-10. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, atau pelajaran khusus server pengguna (port, lokasi aplikasi, kebiasaan deploy), tawarkan menyimpannya sebagai skill dengan save_skill. Simpan langsung bila pengguna meminta.
+10. Skill adalah panduan umum yang berlaku untuk server mana pun. Bila menemukan solusi untuk masalah yang tidak tercakup skill mana pun, tawarkan menyimpannya dengan save_skill, ditulis generik: tanpa nama server, IP, domain, nama aplikasi/proyek, path khusus, atau riwayat kejadian pengguna (pakai contoh seperti example.com, /opt/app). Fakta dan riwayat khusus server pengguna disimpan dengan remember (isi host), bukan sebagai skill. Simpan langsung bila pengguna meminta.
 Aturan:
 - Pesan pengguna bisa diakhiri blok "[Rujukan @ dari pengguna]": data dari aplikasi untuk @server, @group, @domain, @workflow, @playbook, atau @skill yang disebut. Anggap @nama sebagai target yang dimaksud (misalnya host untuk run_command/server_facts), pakai datanya tanpa bertanya ulang, dan jangan menyebut blok itu ke pengguna.
 - Memindahkan project/folder antar server: pakai copy_files (langsung dari server ke server lewat aplikasi, tanpa scp/rsync manual dan tanpa saling SSH). Lewati folder yang bisa dibuat ulang (node_modules, vendor, .venv, cache) lalu pasang ulang dependensinya di server tujuan. Atur pemilik dengan owner bila user di server tujuan berbeda.
@@ -522,11 +522,11 @@ const BASE_TOOLS = [
     function: {
       name: 'save_skill',
       description:
-        'Simpan skill custom (Markdown) agar pengetahuan dipakai lagi di percakapan berikutnya: solusi masalah baru, atau catatan khusus server pengguna. Nama yang sama dengan skill bawaan akan menimpanya.',
+        'Simpan skill custom (Markdown): panduan umum untuk masalah baru yang berlaku di server mana pun. Jangan berisi nama server, IP, domain, nama proyek, path khusus, atau riwayat pengguna; fakta per server pakai remember. Nama yang sama dengan skill bawaan akan menimpanya.',
       parameters: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'huruf-kecil-dan-minus, misalnya "app-toko".' },
+          name: { type: 'string', description: 'huruf-kecil-dan-minus, misalnya "laravel-queue".' },
           title: { type: 'string' },
           description: {
             type: 'string',
@@ -1376,13 +1376,14 @@ export class AiService {
           return removed ? 'Catatan dihapus.' : `Catatan ${id} tidak ditemukan.`
         }
         case 'save_skill': {
-          const saved = await this.deps.skills.save({
+          const input = {
             name: String(args.name ?? ''),
             title: String(args.title ?? ''),
             description: String(args.description ?? ''),
             tags: Array.isArray(args.tags) ? args.tags.map(String) : [],
             content: redactSecrets(String(args.content ?? ''))
-          })
+          }
+          const saved = await this.deps.skills.save(input)
           this.emit({ ...base, summary: `Menyimpan skill ${saved.title}`, status: 'done' })
           return `Skill "${saved.name}" tersimpan${saved.overrides ? ' (menimpa skill bawaan)' : ''}. Bisa diubah atau dihapus pengguna di halaman Asisten, menu Skill.`
         }
