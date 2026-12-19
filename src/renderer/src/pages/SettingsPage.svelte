@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
+  import ConfigTransferCard from '../lib/components/features/settings/ConfigTransferCard.svelte'
   import ConnectionTestPanel from '../lib/components/features/settings/ConnectionTestPanel.svelte'
   import SettingsForm from '../lib/components/features/settings/SettingsForm.svelte'
   import { Spinner } from '../lib/components/ui'
@@ -19,6 +20,9 @@
     {:else}
       <div class="flex justify-center py-12 text-zinc-500"><Spinner size={24} /></div>
     {/if}
-    <ConnectionTestPanel />
+    <div class="flex flex-col gap-6">
+      <ConnectionTestPanel />
+      <ConfigTransferCard />
+    </div>
   </div>
 </Page>

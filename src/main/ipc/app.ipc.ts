@@ -1,6 +1,10 @@
-import { BrowserWindow, nativeTheme } from 'electron'
+import { cpSync, existsSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { ThemePreference } from '@shared/types'
+import { applyBundle, buildBundle, parseBundle, summarize } from '../app/config-bundle'
 import { updater } from '../app/updater'
 import type { AlertService } from '../services/alert.service'
 import { handle } from './handle'
@@ -22,4 +26,66 @@ export function registerAppIpc(alerts: AlertService): void {
   handle(IpcChannels.app.installUpdate, () => updater.install())
   handle(IpcChannels.app.alertsList, () => alerts.list())
   handle(IpcChannels.app.alertsCheck, () => alerts.check())
+  registerConfigIpc()
+}
+
+const FILTERS = [{ name: 'Konfigurasi Seasible', extensions: ['json'] }]
+
+function registerConfigIpc(): void {
+  const root = (): string => app.getPath('userData')
+
+  handle(IpcChannels.app.configExport, async () => {
+    const stamp = new Date().toISOString().slice(0, 10)
+    const window = BrowserWindow.getFocusedWindow()
+    const options = {
+      title: 'Ekspor konfigurasi',
+      defaultPath: join(app.getPath('documents'), `seasible-konfigurasi-${stamp}.json`),
+      filters: FILTERS
+    }
+    const picked = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options)
+    if (picked.canceled || !picked.filePath) return null
+    const bundle = await buildBundle(root(), app.getVersion())
+    await writeFile(picked.filePath, JSON.stringify(bundle, null, 2), 'utf8')
+    return { path: picked.filePath, summary: summarize(bundle) }
+  })
+
+  handle(IpcChannels.app.configPreview, async () => {
+    const window = BrowserWindow.getFocusedWindow()
+    const options = {
+      title: 'Impor konfigurasi',
+      filters: FILTERS,
+      properties: ['openFile' as const]
+    }
+    const picked = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+    const path = picked.filePaths[0]
+    if (picked.canceled || !path) return null
+    const bundle = parseBundle(await readFile(path, 'utf8'))
+    return {
+      path,
+      exportedAt: bundle.exportedAt,
+      appVersion: bundle.appVersion,
+      summary: summarize(bundle)
+    }
+  })
+
+  handle(IpcChannels.app.configImport, async (path: string) => {
+    const bundle = parseBundle(await readFile(String(path), 'utf8'))
+    // Data sekarang dicadangkan dulu supaya impor yang salah bisa dikembalikan.
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+    const backup = join(root(), 'backups', `sebelum-impor-${stamp}`)
+    for (const dir of ['data', 'workspace']) {
+      const from = join(root(), dir)
+      if (existsSync(from)) cpSync(from, join(backup, dir), { recursive: true })
+    }
+    await applyBundle(root(), bundle)
+    // Service menyimpan data di memori; buka ulang supaya semuanya membaca data baru.
+    setTimeout(() => {
+      app.relaunch()
+      app.quit()
+    }, 300)
+  })
 }

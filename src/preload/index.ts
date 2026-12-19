@@ -206,7 +206,10 @@ const api: SeasibleApi = {
     checkAlerts: () => invoke(app.alertsCheck),
     onAlert: (listener) => subscribe(app.alert, listener),
     onAlertsChanged: (listener) => subscribe(app.alertsChanged, listener),
-    onAlertOpen: (listener) => subscribe(app.alertOpen, listener)
+    onAlertOpen: (listener) => subscribe(app.alertOpen, listener),
+    exportConfig: () => invoke(app.configExport),
+    previewConfig: () => invoke(app.configPreview),
+    importConfig: (path) => invoke(app.configImport, path)
   }
 }
 

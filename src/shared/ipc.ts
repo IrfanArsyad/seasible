@@ -1,4 +1,6 @@
 import type {
+  ConfigImportPreview,
+  ConfigSummary,
   ServerAlert,
   AiActionRecord,
   AiMemoryNote,
@@ -255,7 +257,10 @@ export const IpcChannels = {
     /** Event main -> renderer: daftar masalah aktif berubah. */
     alertsChanged: 'app:alerts-changed',
     /** Event main -> renderer: notifikasi diklik, buka diagnosa AI untuk masalah ini. */
-    alertOpen: 'app:alert-open'
+    alertOpen: 'app:alert-open',
+    configExport: 'app:config-export',
+    configPreview: 'app:config-preview',
+    configImport: 'app:config-import'
   }
 } as const
 
@@ -506,5 +511,11 @@ export interface SeasibleApi {
     onAlert(listener: (alerts: ServerAlert[]) => void): Unsubscribe
     onAlertsChanged(listener: (alerts: ServerAlert[]) => void): Unsubscribe
     onAlertOpen(listener: (alert: ServerAlert) => void): Unsubscribe
+    /** Simpan konfigurasi (tanpa rahasia) ke file pilihan pengguna. Null bila dibatalkan. */
+    exportConfig(): Promise<{ path: string; summary: ConfigSummary } | null>
+    /** Pilih file ekspor lalu lihat isinya sebelum diterapkan. Null bila dibatalkan. */
+    previewConfig(): Promise<ConfigImportPreview | null>
+    /** Cadangkan data sekarang, terapkan file ekspor, lalu buka ulang aplikasi. */
+    importConfig(path: string): Promise<void>
   }
 }

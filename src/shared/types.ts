@@ -187,6 +187,24 @@ export interface Settings {
   alerts: AlertSettings
 }
 
+/** Jumlah isi paket ekspor konfigurasi. */
+export interface ConfigSummary {
+  hosts: number
+  groups: number
+  workflows: number
+  playbooks: number
+  skills: number
+  notes: number
+  environments: number
+}
+
+export interface ConfigImportPreview {
+  path: string
+  exportedAt: string
+  appVersion: string
+  summary: ConfigSummary
+}
+
 export type ServerAlertKind = 'offline' | 'disk' | 'memory' | 'service'
 
 /** Satu masalah server yang ditemukan pemantauan latar. */
