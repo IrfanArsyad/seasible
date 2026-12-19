@@ -1,6 +1,6 @@
 {
   "name": "seasible",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Aplikasi desktop untuk mengelola server dengan Ansible",
   "main": "./out/main/index.js",
   "author": "studiolab.id",
