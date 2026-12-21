@@ -55,6 +55,16 @@ jobs:
           echo "- \`seasible-$version-portable.exe\`: langsung jalan tanpa instal."
           echo
           if [ -f build/release-notes.md ]; then cat build/release-notes.md; fi
+          # Panduan bergambar dari docs/tutorial versi ini. Hanya di repo ini, karena gambarnya
+          # tersimpan di repo kode (repo rilis publik tidak bisa membacanya).
+          if [ "$GH_REPO" = "$GITHUB_REPOSITORY" ] && [ -d docs/tutorial ]; then
+            echo
+            echo "## Panduan bergambar"
+            for svg in docs/tutorial/*.svg; do
+              echo
+              echo "![$(basename "$svg" .svg)](https://github.com/$GH_REPO/raw/$TAG/$svg)"
+            done
+          fi
         } > "$RUNNER_TEMP/notes.md"
         notes=(--notes-file "$RUNNER_TEMP/notes.md")
         if gh release view "$TAG" >/dev/null 2>&1; then

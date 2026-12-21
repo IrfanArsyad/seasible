@@ -1,4 +1,2 @@
-- Cek update lebih tenang: bila belum ada versi baru yang diterbitkan, Seasible menampilkan "sudah terbaru", bukan error merah.
-- Notifikasi dengan isi yang sama tidak lagi bertumpuk saat tombol diklik berkali-kali.
-- Passphrase selalu diminta untuk key default (id_ed25519/id_rsa) yang dikunci, termasuk host tanpa private key dan hasil import SSH config.
-- Notifikasi update lewat Windows dan menu tray, juga saat Seasible tersembunyi di tray.
+- Panduan bergambar: cara memasang, menambah server, memakai Asisten AI, dan memperbarui Seasible. Ada di README dan di setiap catatan rilis.
+- Termasuk semua perbaikan 0.7.2: cek update tanpa error merah, notifikasi tidak bertumpuk, passphrase key default selalu diminta.
