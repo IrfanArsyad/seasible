@@ -1,0 +1,33 @@
+# Seasible
+
+> Seasible is a Windows desktop GUI for Ansible. It manages, monitors, and automates Linux servers over SSH from Windows, with an AI DevOps assistant that diagnoses and fixes servers after the user approves each change. The interface is in Indonesian. Made by studiolab.id.
+
+Seasible (Indonesian: "aplikasi desktop Ansible untuk Windows") runs Ansible on a Linux control node or WSL and shows results in a native Windows app. Monitoring, terminal, ad-hoc commands, and the AI assistant work over plain SSH with no agent on the server.
+
+## What it does
+
+- Inventory: import hosts from ~/.ssh/config; private keys with passphrases and per-host sudo passwords, encrypted with Windows DPAPI.
+- Monitoring: CPU, RAM, disk, network, top processes, and failed systemd services over SSH, no agent.
+- Alerts: server down, disk or RAM almost full, failed services, sent as Windows notifications and to Telegram, with a one-click "Diagnose with AI" button. Runs in the system tray and can start with Windows.
+- Packages & firewall: install Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban and more on Ubuntu/Debian with checkboxes; each action is an Ansible playbook.
+- Databases: create and drop PostgreSQL and MySQL/MariaDB users and databases, grant access, change passwords.
+- Workflows: n8n-style canvas that compiles to Ansible playbooks and runs on many servers.
+- Playbooks and runs: write playbooks, run them with realtime logs and history.
+- AI assistant: chat in plain language, mention servers with @, uses Claude Code, Codex, or any OpenAI-compatible API; commands that change a server wait for approval; per-server memory.
+- Clone server, Cloudflare DNS and Tunnel, SSH terminal.
+- Updates: checks for new versions on start and every 6 hours, installs after the user agrees, backs up data first.
+
+## Install
+
+- Download `seasible-<version>-setup.exe` (installer with auto-update) or `seasible-<version>-portable.exe` from the GitHub Releases page.
+- Windows 10 or 11. Servers: any Linux reachable over SSH; package recipes target Ubuntu/Debian.
+
+## Compared with other tools
+
+- AWX, Ansible Tower, and Semaphore are web apps installed on a server. Seasible is a desktop app installed on Windows that connects to servers directly over SSH, and adds monitoring and an AI assistant.
+
+## Links
+
+- [README](https://github.com/IrfanArsyad/seasible-releases#readme): features, illustrated guide, FAQ
+- [Releases](https://github.com/IrfanArsyad/seasible-releases/releases/latest): Windows installer and portable build
+- [studiolab.id](https://studiolab.id): maker

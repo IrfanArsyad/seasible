@@ -1,15 +1,54 @@
-# Seasible
+<p align="center">
+  <img src="img/logo.png" alt="Logo Seasible" width="96" height="96">
+</p>
 
-Aplikasi desktop untuk mengelola server dengan Ansible. Dibangun dengan Electron, Vite, Svelte 5, TypeScript, dan Tailwind CSS.
+<h1 align="center">Seasible: Ansible GUI untuk Windows</h1>
 
-Powered by [studiolab.id](https://studiolab.id)
+<p align="center">
+  Kelola, pantau, dan otomasi server Linux dari Windows tanpa menghafal perintah.<br>
+  Aplikasi desktop untuk Ansible, monitoring SSH, database, dan Asisten AI DevOps.
+</p>
+
+<p align="center">
+  <img alt="Platform Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
+  <img alt="Ansible" src="https://img.shields.io/badge/Ansible-GUI-EE0000">
+  <img alt="Server Linux lewat SSH" src="https://img.shields.io/badge/server-Linux%20via%20SSH-01193A">
+  <img alt="Electron dan Svelte" src="https://img.shields.io/badge/Electron-Svelte%205-00DEB7">
+</p>
+
+**Seasible** adalah aplikasi desktop Windows untuk mengelola server Linux dengan [Ansible](https://www.ansible.com/) lewat tampilan grafis. Seasible menambahkan server dari `~/.ssh/config`, memantau CPU, RAM, dan disk langsung lewat SSH, memasang paket dan firewall dengan sekali centang, mengelola database PostgreSQL dan MySQL, serta menyusun workflow otomasi di canvas. Asisten AI-nya bisa mengecek dan memperbaiki server dengan bahasa biasa, dan setiap perubahan menunggu persetujuan Anda. Dibuat oleh [studiolab.id](https://studiolab.id).
 
 ## Unduh
 
-Ambil installer Windows terbaru di [halaman Releases](https://github.com/IrfanArsyad/seasible/releases/latest):
+Ambil installer Windows terbaru di [halaman Releases](../../releases/latest):
 
-- `seasible-<versi>-setup.exe`: installer. Update berikutnya diunduh otomatis; tombol **Restart & update** muncul di bawah sidebar saat siap.
-- `seasible-<versi>-portable.exe`: tanpa instalasi. Saat ada versi baru, sidebar menampilkan tautan untuk mengunduhnya.
+- `seasible-<versi>-setup.exe`: installer. Versi baru diberitahukan lewat notifikasi dan dipasang setelah Anda setuju.
+- `seasible-<versi>-portable.exe`: langsung jalan tanpa instalasi.
+
+Windows SmartScreen mungkin memperingatkan karena installer belum bertanda tangan digital. Klik **More info**, lalu **Run anyway**.
+
+## Untuk siapa
+
+- **Developer dan tim kecil** yang punya beberapa VPS dan ingin deploy, update, dan memantaunya tanpa membuka banyak terminal.
+- **Sysadmin pengguna Windows** yang ingin memakai Ansible tanpa menyiapkan WSL atau mesin Linux sendiri.
+- **Pemula DevOps** yang ingin belajar Ansible: setiap aksi di aplikasi bisa dilihat playbook YAML-nya.
+
+## Fitur utama
+
+| Fitur | Yang bisa dilakukan |
+| --- | --- |
+| **Asisten AI** | Tanya atau beri perintah dalam bahasa biasa (sebut server dengan `@`). AI mengecek log, service, dan konfigurasi, lalu mengusulkan perbaikan yang Anda setujui dulu. Memakai Claude Code, Codex, atau API yang kompatibel OpenAI. |
+| **Monitoring server** | CPU, RAM, disk, jaringan, proses teratas, dan service systemd yang gagal, langsung lewat SSH tanpa agent. |
+| **Notifikasi** | Server mati, disk atau RAM hampir penuh, dan service gagal diberitahukan lewat notifikasi Windows dan Telegram, dengan tombol Diagnosa AI. |
+| **Inventory** | Import `~/.ssh/config`, private key dengan passphrase, password sudo per host, semua tersimpan terenkripsi. |
+| **Paket & Firewall** | Pasang Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban, dan lainnya dengan sekali centang. |
+| **Database** | Buat, hapus, dan atur hak akses user serta database PostgreSQL dan MySQL/MariaDB. |
+| **Workflow** | Susun langkah otomasi di canvas bergaya n8n, lalu jalankan ke banyak server sekaligus. |
+| **Playbooks & Runs** | Tulis playbook sendiri, jalankan dengan log realtime, dan simpan riwayatnya. |
+| **Terminal & Perintah** | Terminal SSH dan perintah ad-hoc ke beberapa server sekaligus. |
+| **Clone server** | Salin konfigurasi, aplikasi, dan database dari satu server ke server lain. |
+| **Cloudflare** | Kelola DNS dan Cloudflare Tunnel dari aplikasi yang sama. |
+| **Tray & auto-start** | Tetap memantau di latar walau jendela ditutup, dan aktif sendiri saat Windows menyala. |
 
 ## Panduan bergambar
 
@@ -29,22 +68,42 @@ Ambil installer Windows terbaru di [halaman Releases](https://github.com/IrfanAr
 
 ![Update Seasible: versi baru diberitahukan, setujui, lalu restart untuk memasang](docs/tutorial/4-update.svg)
 
-## Menerbitkan versi baru
+## Pertanyaan umum (FAQ)
+
+**Apakah Ansible bisa dijalankan dari Windows?**
+Ansible sendiri tidak berjalan di Windows. Seasible menjalankannya di server Linux yang Anda pilih sebagai control node, atau di WSL, lalu menampilkan hasilnya di Windows. Fitur monitoring, terminal, dan Asisten AI tidak butuh Ansible sama sekali.
+
+**Apakah perlu memasang agent di server?**
+Tidak. Seasible hanya memakai SSH, sama seperti Ansible. Server cukup punya akses SSH dan Python 3 untuk menjalankan playbook.
+
+**Server apa saja yang didukung?**
+Server Linux apa pun yang bisa diakses lewat SSH untuk monitoring, terminal, perintah, dan Asisten AI. Resep Paket & Firewall dan Database dirancang untuk Ubuntu dan Debian. Pemasang Ansible di control node mendukung apt, dnf, yum, apk, pacman, dan zypper.
+
+**Apa bedanya dengan AWX, Ansible Tower, atau Semaphore?**
+AWX, Ansible Tower, dan Semaphore adalah aplikasi web yang perlu dipasang di server. Seasible adalah aplikasi desktop: cukup dipasang di Windows, langsung terhubung ke server lewat SSH, dan juga memantau server serta punya Asisten AI.
+
+**Apakah password dan private key aman?**
+Password, passphrase, dan token disimpan terenkripsi oleh Windows (DPAPI) dan tidak pernah ditampilkan lagi. Saat run, key dibuka di komputer ini dan salinan sementaranya dihapus setelah selesai. Passphrase tidak pernah dikirim ke server.
+
+**Apakah Asisten AI wajib?**
+Tidak. Semua fitur lain berjalan tanpa AI. Asisten AI aktif bila Anda menghubungkan Claude Code, Codex, atau API yang kompatibel OpenAI di Settings.
+
+**Bagaimana cara update?**
+Seasible mengecek versi baru saat dibuka dan setiap 6 jam, memberi tahu lewat notifikasi, lalu memasangnya setelah Anda setuju. Data dicadangkan otomatis sebelum update.
+
+## English
+
+**Seasible is a Windows desktop GUI for Ansible.** It lets you manage, monitor, and automate Linux servers from Windows without memorizing commands: import hosts from `~/.ssh/config`, monitor CPU/RAM/disk over SSH with no agent, install packages and firewall rules on Ubuntu/Debian with checkboxes, manage PostgreSQL and MySQL databases, build automation workflows on an n8n-style canvas, and ask an AI DevOps assistant (Claude Code, Codex, or any OpenAI-compatible API) to diagnose and fix servers, with every change waiting for your approval. Alerts reach you through Windows notifications and Telegram. Download `seasible-<version>-setup.exe` from Releases. The interface is in Indonesian.
+
+## Untuk pengembang
+
+Bagian di bawah ini menjelaskan cara kerja dan struktur kode Seasible.
+
+### Menerbitkan versi baru
 
 1. Naikkan `version` di `package.json`, misalnya `0.3.0`.
 2. Commit, lalu buat dan push tag yang sama: `git tag v0.3.0 && git push origin main --tags`.
-3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases. Aplikasi yang sudah terpasang akan mendapat update otomatis.
-
-## Fitur
-
-- **Inventory**: kelola host dan group beserta variabelnya. Data diekspor otomatis ke format inventory Ansible.
-- **Monitoring**: CPU, RAM, disk, jaringan, load, uptime, proses teratas, dan service systemd yang gagal, diperbarui otomatis langsung lewat SSH dari komputer ini. Tidak butuh Ansible atau control node.
-- **Database**: lihat, buat, dan hapus user serta database PostgreSQL atau MySQL/MariaDB di server, termasuk hak akses dan ganti password.
-- **Workflow**: susun langkah di canvas bergaya n8n, sambungkan node, lalu jalankan. Status tiap node tampil saat run berjalan.
-- **Paket & Firewall**: centang paket seperti Nginx, Node.js, NVM, PHP, PostgreSQL, Docker, UFW, dan Fail2ban. Playbook dirakit otomatis lalu dijalankan ke server yang dipilih.
-- **Playbooks**: tulis, edit, dan kelola file playbook sendiri.
-- **Runs**: jalankan playbook dengan output berwarna secara realtime, bisa dibatalkan, dan riwayatnya tersimpan.
-- **Settings**: pilih tempat Ansible dijalankan, pakai host inventory sebagai control node, uji koneksi, dan pasang Ansible dengan satu klik.
+3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases, lengkap dengan `setup.exe`, `portable.exe`, dan panduan bergambar. Bila secret `RELEASES_TOKEN` ada, rilis dan README publik ikut diterbitkan di repo `seasible-releases` untuk update otomatis.
 
 ## Cara kerja eksekusi
 
@@ -229,5 +288,4 @@ Semua data disimpan di folder data aplikasi. Di Windows lokasinya `%APPDATA%\Sea
 
 - Ansible Vault untuk password di resep database.
 - Ad-hoc command ke host tertentu.
-- Notifikasi bila host offline atau disk hampir penuh.
 - Penjadwalan run.

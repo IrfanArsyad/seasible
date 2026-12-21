@@ -55,14 +55,16 @@ jobs:
           echo "- \`seasible-$version-portable.exe\`: langsung jalan tanpa instal."
           echo
           if [ -f build/release-notes.md ]; then cat build/release-notes.md; fi
-          # Panduan bergambar dari docs/tutorial versi ini. Hanya di repo ini, karena gambarnya
-          # tersimpan di repo kode (repo rilis publik tidak bisa membacanya).
-          if [ "$GH_REPO" = "$GITHUB_REPOSITORY" ] && [ -d docs/tutorial ]; then
+          # Panduan bergambar dari docs/tutorial. Di repo kode gambarnya diambil dari tag ini; di
+          # repo rilis publik dari branch main-nya, yang diisi langkah "Perbarui halaman publik".
+          if [ -d docs/tutorial ]; then
+            ref="$TAG"
+            if [ "$GH_REPO" != "$GITHUB_REPOSITORY" ]; then ref=main; fi
             echo
             echo "## Panduan bergambar"
             for svg in docs/tutorial/*.svg; do
               echo
-              echo "![$(basename "$svg" .svg)](https://github.com/$GH_REPO/raw/$TAG/$svg)"
+              echo "![$(basename "$svg" .svg)](https://github.com/$GH_REPO/raw/$ref/$svg)"
             done
           fi
         } > "$RUNNER_TEMP/notes.md"
@@ -117,6 +119,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash -c "$PUBLISH"
+
+      # Repo kode private, jadi halaman yang dibaca mesin pencari dan AI adalah repo rilis publik.
+      # Hanya versi tertinggi yang memperbarui halaman itu, supaya isinya selalu terbaru.
+      - name: Perbarui halaman publik seasible-releases
+        if: env.HAS_RELEASES_TOKEN == 'true' && hashFiles('llms.txt') != ''
+        shell: bash
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          newest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
+          if [ "$TAG" != "$newest" ]; then echo "Bukan versi terbaru, dilewati."; exit 0; fi
+          dir="$RUNNER_TEMP/public"
+          git clone --depth 1 "https://x-access-token:${RELEASES_TOKEN}@github.com/IrfanArsyad/seasible-releases.git" "$dir"
+          # Bagian pengguna saja: bagian "Untuk pengembang" berisi detail kode internal.
+          sed '/^## Untuk pengembang/,$d' README.md > "$dir/README.md"
+          mkdir -p "$dir/img" "$dir/docs/tutorial"
+          cp img/logo.png "$dir/img/"
+          cp docs/tutorial/*.svg "$dir/docs/tutorial/"
+          cp docs/social-preview.png "$dir/docs/"
+          cp llms.txt "$dir/"
+          cd "$dir"
+          git add -A
+          if git diff --cached --quiet; then echo "Halaman publik sudah terbaru."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Halaman publik Seasible $TAG"
+          git push -q origin HEAD
 
       - name: Terbitkan di seasible-releases untuk update otomatis
         if: env.HAS_RELEASES_TOKEN == 'true'
