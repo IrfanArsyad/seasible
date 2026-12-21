@@ -1,13 +1,32 @@
 name: Release
 
-# Push tag versi (misalnya v0.2.0) untuk membangun installer Windows dan menerbitkannya
-# di repo publik IrfanArsyad/seasible-releases. Repo kode ini private, jadi aplikasi yang
-# terpasang mengambil update dari repo rilis itu. Butuh secret RELEASES_TOKEN: fine-grained
-# token dengan izin Contents: Read and write ke repo seasible-releases.
+# Push tag versi (misalnya v0.7.1) untuk membangun installer Windows dan menerbitkannya di
+# halaman Releases repo ini memakai token bawaan Actions, tanpa secret tambahan.
+#
+# Update otomatis butuh rilis di repo publik IrfanArsyad/seasible-releases, karena repo kode
+# ini private. Bila secret RELEASES_TOKEN (fine-grained token, Contents: Read and write ke repo
+# itu) sudah ada, rilis yang sama ikut diterbitkan di sana. Tanpa secret itu, langkah tersebut
+# dilewati dan rilis tetap berhasil.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag yang diterbitkan (misalnya v0.7.1)
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      checks:
+        description: Jalankan typecheck, lint, dan tes sebelum build
+        type: boolean
+        default: true
+    secrets:
+      RELEASES_TOKEN:
+        required: false
 
 permissions:
   contents: write
@@ -15,8 +34,38 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+      # Ditulis di sini, bukan sebagai file, karena tag versi lama belum punya file skripnya.
+      # Rilis yang sudah ada diperbarui; hanya versi tertinggi yang ditandai "Latest", karena
+      # update otomatis membaca rilis itu.
+      PUBLISH: |
+        set -euo pipefail
+        shopt -s nullglob
+        version="${TAG#v}"
+        files=(dist/*.exe dist/*.blockmap dist/latest.yml)
+        if [ ${#files[@]} -eq 0 ]; then echo "Tidak ada installer di dist"; exit 1; fi
+        newest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
+        latest=false
+        if [ "$TAG" = "$newest" ]; then latest=true; fi
+        if [ -f build/release-notes.md ]; then
+          notes=(--notes-file build/release-notes.md)
+        else
+          notes=(--notes "Seasible $version")
+        fi
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          gh release upload "$TAG" "${files[@]}" --clobber
+          gh release edit "$TAG" --latest="$latest"
+        else
+          gh release create "$TAG" "${files[@]}" --title "Seasible $version" "${notes[@]}" --latest="$latest"
+        fi
+        echo "Terbit: $TAG di $GH_REPO (latest=$latest)"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -29,13 +78,32 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
       - name: Cek kode
+        # Push tag tidak punya input `checks` (kosong), jadi pemeriksaan tetap jalan.
+        if: format('{0}', inputs.checks) != 'false'
         run: |
           npm run typecheck
           npx eslint src scripts e2e playwright.config.ts
           npm test
           npm run test:e2e
 
-      - name: Build dan terbitkan installer
-        run: npx electron-vite build && npx electron-builder --win --publish always
+      - name: Build installer
+        shell: bash
+        run: |
+          rm -rf dist
+          npx electron-vite build
+          npx electron-builder --win --publish never
+
+      - name: Terbitkan di Releases repo ini
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash -c "$PUBLISH"
+
+      - name: Terbitkan di seasible-releases untuk update otomatis
+        if: env.HAS_RELEASES_TOKEN == 'true'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: IrfanArsyad/seasible-releases
+        run: bash -c "$PUBLISH"
