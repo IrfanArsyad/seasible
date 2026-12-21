@@ -1,3 +1,4 @@
-- Notifikasi update juga lewat Windows: saat versi baru tersedia atau siap dipasang, notifikasi muncul walau Seasible sedang tersembunyi di tray. Klik untuk membuka dialog update.
-- Menu ikon tray kini berisi "Update X tersedia", "Restart & pasang update", atau "Cek update".
-- Bila pengecekan update gagal, sidebar menampilkan ikon peringatan dengan alasan yang jelas (rilis belum ada, internet putus, atau dibatasi GitHub), bukan diam saja.
+- Cek update lebih tenang: bila belum ada versi baru yang diterbitkan, Seasible menampilkan "sudah terbaru", bukan error merah.
+- Notifikasi dengan isi yang sama tidak lagi bertumpuk saat tombol diklik berkali-kali.
+- Passphrase selalu diminta untuk key default (id_ed25519/id_rsa) yang dikunci, termasuk host tanpa private key dan hasil import SSH config.
+- Notifikasi update lewat Windows dan menu tray, juga saat Seasible tersembunyi di tray.
