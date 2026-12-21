@@ -49,17 +49,25 @@ jobs:
         newest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
         latest=false
         if [ "$TAG" = "$newest" ]; then latest=true; fi
-        if [ -f build/release-notes.md ]; then
-          notes=(--notes-file build/release-notes.md)
-        else
-          notes=(--notes "Seasible $version")
-        fi
+        {
+          echo "**Unduh untuk Windows:**"
+          echo "- \`seasible-$version-setup.exe\`: installer, bisa update otomatis."
+          echo "- \`seasible-$version-portable.exe\`: langsung jalan tanpa instal."
+          echo
+          if [ -f build/release-notes.md ]; then cat build/release-notes.md; fi
+        } > "$RUNNER_TEMP/notes.md"
+        notes=(--notes-file "$RUNNER_TEMP/notes.md")
         if gh release view "$TAG" >/dev/null 2>&1; then
           gh release upload "$TAG" "${files[@]}" --clobber
-          gh release edit "$TAG" --latest="$latest"
+          gh release edit "$TAG" --title "Seasible $version" "${notes[@]}" --latest="$latest"
         else
           gh release create "$TAG" "${files[@]}" --title "Seasible $version" "${notes[@]}" --latest="$latest"
         fi
+        # Pastikan installer benar-benar ada di rilis, bukan hanya source code.
+        assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+        echo "$assets"
+        echo "$assets" | grep -q -- '-setup\.exe$' || { echo "setup.exe tidak ada di rilis"; exit 1; }
+        echo "$assets" | grep -q -- '-portable\.exe$' || { echo "portable.exe tidak ada di rilis"; exit 1; }
         echo "Terbit: $TAG di $GH_REPO (latest=$latest)"
     steps:
       - uses: actions/checkout@v4

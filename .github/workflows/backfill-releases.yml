@@ -12,6 +12,11 @@ on:
 permissions:
   contents: write
 
+# Run lama dibatalkan bila file ini diubah lagi; rilis yang sudah ada ditimpa run baru.
+concurrency:
+  group: backfill-releases
+  cancel-in-progress: true
+
 jobs:
   release:
     strategy:
