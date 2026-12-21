@@ -2,12 +2,12 @@ import { existsSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { Client, type ConnectConfig } from 'ssh2'
 import type { Host } from '@shared/types'
-import { listPrivateKeys, readPrivateKey } from './key-files'
+import { pickDefaultKeys } from '@shared/ssh-keys'
+import { listPrivateKeys, PASSPHRASE_FIX_HOST, readPrivateKey } from './key-files'
 import { SshIssueError, SshNetworkError } from './issue'
 import type { HostKeyVerifier } from './known-hosts'
 
 const WINDOWS_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
-const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa']
 
 /** ssh-agent di komputer ini: service OpenSSH Agent di Windows, atau SSH_AUTH_SOCK. */
 export function defaultAgent(): string | undefined {
@@ -123,10 +123,9 @@ export async function hostConnectConfig(
   }
 
   const agent = defaultAgent()
-  const fallback = (await listPrivateKeys()).find(
-    (key) => !key.encrypted && DEFAULT_KEYS.includes(key.name)
-  )
+  const { plain: fallback, locked } = pickDefaultKeys(await listPrivateKeys())
   if (!agent && !fallback) {
+    if (locked) throw lockedDefaultKey(locked.name)
     throw new Error(
       'Host ini belum memakai private key, dan tidak ada key default (id_ed25519, id_rsa) atau ssh-agent di komputer ini. Pilih private key lewat Edit host.'
     )
@@ -136,6 +135,15 @@ export async function hostConnectConfig(
     agent,
     privateKey: fallback ? await readPrivateKey(fallback.path) : undefined
   }
+}
+
+/** Host tanpa private key jatuh ke key default yang dikunci passphrase. */
+export function lockedDefaultKey(name: string, options?: ErrorOptions): SshIssueError {
+  return new SshIssueError(
+    'passphrase',
+    `Host ini belum memilih private key, jadi Seasible memakai key default ${name}, yang dikunci passphrase. ${PASSPHRASE_FIX_HOST}`,
+    options
+  )
 }
 
 /**

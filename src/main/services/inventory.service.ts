@@ -4,12 +4,18 @@ import type { Group, GroupInput, Host, HostImportResult, HostInput, Vars } from 
 import { ANSIBLE_IDENTIFIER, HOST_ALIAS, RESERVED_GROUPS } from '@shared/validation'
 import { renderInventoryIni, type InventorySnapshot } from '../ansible/inventory-ini'
 import type { SecretStore } from '../security/secret-store'
-import { keyIsEncrypted, verifyPassphrase } from '../ssh/key-files'
+import { pickDefaultKeys } from '@shared/ssh-keys'
+import { defaultAgent } from '../ssh/connect'
+import { keyIsEncrypted, listPrivateKeys, verifyPassphrase } from '../ssh/key-files'
 import type { JsonStore } from '../storage/json-store'
 
 export type InventoryData = InventorySnapshot
 
 export const emptyInventory = (): InventoryData => ({ hosts: [], groups: [] })
+
+/** Path Windows tidak peka huruf besar dan boleh memakai garis miring apa pun. */
+const samePath = (a: string, b: string): boolean =>
+  a.replace(/\//g, '\\').toLowerCase() === b.replace(/\//g, '\\').toLowerCase()
 
 const byName = <T extends { name: string }>(a: T, b: T): number => a.name.localeCompare(b.name)
 
@@ -89,14 +95,22 @@ export class InventoryService {
 
   async listHosts(): Promise<Host[]> {
     const hosts = (await this.store.read()).hosts.map(withHostDefaults).sort(byName)
+    // Host tanpa private key memakai ssh-agent atau key default di .ssh. Bila satu-satunya
+    // key default dikunci passphrase dan tidak ada ssh-agent, host itu juga menunggu passphrase.
+    const { plain, locked } = hosts.some((h) => !h.privateKeyPath)
+      ? pickDefaultKeys(await listPrivateKeys())
+      : {}
+    const defaultKeyPath = !plain && locked ? locked.path : undefined
+    const agent = Boolean(defaultAgent())
     return Promise.all(
-      hosts.map(async (host) => ({
-        ...host,
-        keyLocked:
-          Boolean(host.privateKeyPath) &&
-          !host.hasPassphrase &&
-          (await keyIsEncrypted(host.privateKeyPath))
-      }))
+      hosts.map(async (host) =>
+        host.privateKeyPath
+          ? {
+              ...host,
+              keyLocked: !host.hasPassphrase && (await keyIsEncrypted(host.privateKeyPath))
+            }
+          : { ...host, keyLocked: Boolean(defaultKeyPath) && !agent, defaultKeyPath }
+      )
     )
   }
 
@@ -312,13 +326,27 @@ export class InventoryService {
    * Passphrase sudah diverifikasi terhadap file key itu, jadi pasti cocok.
    */
   private async shareWithSameKey(source: Host, passphrase: string): Promise<void> {
+    // Host tanpa private key yang jatuh ke key default terkunci yang sama juga ikut dibuka.
+    const { plain, locked } = pickDefaultKeys(await listPrivateKeys())
+    const sameAsDefault =
+      !plain && locked !== undefined && samePath(locked.path, source.privateKeyPath)
+
     const targets = (await this.store.read()).hosts.filter(
-      (h) => h.id !== source.id && !h.hasPassphrase && h.privateKeyPath === source.privateKeyPath
+      (h) =>
+        h.id !== source.id &&
+        !h.hasPassphrase &&
+        (h.privateKeyPath === source.privateKeyPath || (sameAsDefault && !h.privateKeyPath))
     )
     for (const target of targets) {
       try {
         await this.secrets.set(passphraseKey(target.id), passphrase)
-        await this.setHasPassphrase(target.id, true)
+        await this.store.update((data) => {
+          data.hosts = data.hosts.map((h) =>
+            h.id === target.id
+              ? { ...h, privateKeyPath: source.privateKeyPath, hasPassphrase: true }
+              : h
+          )
+        })
       } catch {
         // Host itu tetap terkunci dan bisa diisi sendiri lewat Edit host.
       }

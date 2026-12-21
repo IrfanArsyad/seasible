@@ -38,6 +38,11 @@ export interface Host {
    */
   keyLocked?: boolean
   /**
+   * Host tanpa private key memakai key default di folder .ssh. Terisi bila key default itu
+   * dikunci passphrase, supaya form bisa langsung menawarkannya. Dihitung, tidak disimpan.
+   */
+  defaultKeyPath?: string
+  /**
    * Password sudo tersimpan terenkripsi di komputer ini, dipakai Ansible sebagai
    * `ansible_become_password`. Nilainya tidak pernah dikirim ke renderer.
    */
@@ -55,7 +60,13 @@ export interface Host {
 
 export type HostInput = Omit<
   Host,
-  'id' | 'createdAt' | 'updatedAt' | 'hasPassphrase' | 'keyLocked' | 'hasSudoPassword'
+  | 'id'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'hasPassphrase'
+  | 'keyLocked'
+  | 'defaultKeyPath'
+  | 'hasSudoPassword'
 > & {
   id?: string
   /**

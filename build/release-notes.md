@@ -2,5 +2,6 @@
 - Opsi "Jalankan saat Windows menyala": Seasible langsung aktif di tray setelah login.
 - Notifikasi server ke Telegram: masalah baru dan kabar pulih dikirim ke HP atau grup tim. Cari chat dan kirim pesan uji langsung dari Settings.
 - Memori asisten ditinjau otomatis: catatan untuk server yang sudah dihapus, catatan lama, dan catatan kembar ditandai. Tombol "Rapikan dengan AI" menggabungkan duplikat.
+- Passphrase selalu diminta: host tanpa private key, atau hasil import SSH config tanpa IdentityFile, kini memakai key default (id_ed25519/id_rsa) secara eksplisit. Bila key itu dikunci passphrase, Seasible langsung meminta passphrase-nya, tidak lagi gagal diam-diam. Key ber-BOM dikenali, dan key PuTTY (.ppk) diberi petunjuk konversi.
 - Perbaikan: dialog konfirmasi dari dalam jendela Memori kini bisa diklik, jumlah memori dan skill langsung diperbarui, dan font huruf monospace termuat lengkap.
 - Tes end-to-end otomatis menjalankan aplikasi sungguhan sebelum setiap rilis.

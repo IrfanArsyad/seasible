@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -14,6 +14,8 @@ const ROOT = resolve(__dirname, '..')
 interface Fixtures {
   /** Folder data sementara, dihapus setelah tes. */
   userData: string
+  /** Folder home sementara (berisi .ssh kosong), supaya ~/.ssh asli tidak ikut terbaca. */
+  home: string
   app: ElectronApplication
   page: Page
   /** Error JavaScript dan console.error dari jendela selama tes. */
@@ -27,10 +29,22 @@ export const test = base.extend<Fixtures>({
     await use(dir)
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
   },
-  app: async ({ userData }, use) => {
+  // eslint-disable-next-line no-empty-pattern -- Playwright mewajibkan pola objek.
+  home: async ({}, use) => {
+    const dir = await mkdtemp(join(tmpdir(), 'seasible-home-'))
+    await mkdir(join(dir, '.ssh'))
+    await use(dir)
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+  },
+  app: async ({ userData, home }, use) => {
     const app = await electron.launch({
       args: [ROOT, `--user-data-dir=${userData}`],
-      env: { ...process.env, SEASIBLE_ALLOW_MULTI: '1' } as Record<string, string>
+      env: {
+        ...process.env,
+        SEASIBLE_ALLOW_MULTI: '1',
+        HOME: home,
+        USERPROFILE: home
+      } as Record<string, string>
     })
     await use(app)
     await app.close()

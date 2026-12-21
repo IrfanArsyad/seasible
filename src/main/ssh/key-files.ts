@@ -8,9 +8,18 @@ import { expandLocalPath, localSshDir } from './local-paths'
 const NOT_KEYS = /^(known_hosts.*|authorized_keys.*|config|environment)$|\.pub$/
 const MAX_KEY_SIZE = 32 * 1024
 
-function looksLikePrivateKey(content: string): boolean {
-  return content.startsWith('-----BEGIN') && content.includes('PRIVATE KEY-----')
+/** Buang BOM dan baris kosong di awal yang kadang ditambahkan editor Windows. */
+function cleanKeyText(content: string): string {
+  return content.replace(/^\uFEFF/, '').trimStart()
 }
+
+function looksLikePrivateKey(content: string): boolean {
+  const text = cleanKeyText(content)
+  return text.startsWith('-----BEGIN') && text.includes('PRIVATE KEY-----')
+}
+
+const isPuttyKey = (content: string): boolean =>
+  cleanKeyText(content).startsWith('PuTTY-User-Key-File')
 
 /** Deteksi passphrase untuk format PEM lama maupun format OpenSSH baru. */
 export function isEncryptedKey(content: string): boolean {
@@ -94,9 +103,14 @@ async function readKeyFile(path: string): Promise<{ fullPath: string; content: s
   } catch (error) {
     throw new Error(`Private key tidak bisa dibaca: ${fullPath}`, { cause: error })
   }
+  if (isPuttyKey(content)) {
+    throw new Error(
+      `Key ${basename(fullPath)} berformat PuTTY (.ppk). Buka PuTTYgen, Load key ini, pilih Conversions › Export OpenSSH key, lalu pakai file hasilnya.`
+    )
+  }
   if (!looksLikePrivateKey(content))
     throw new Error(`File ${basename(fullPath)} bukan private key.`)
-  return { fullPath, content }
+  return { fullPath, content: cleanKeyText(content) }
 }
 
 /** Pastikan passphrase membuka key. Dipanggil saat host disimpan. */

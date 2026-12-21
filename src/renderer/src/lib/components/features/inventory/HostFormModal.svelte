@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { pickDefaultKeys } from '@shared/ssh-keys'
   import { slide } from 'svelte/transition'
   import type { Host, HostInput } from '@shared/types'
   import { inventory } from '../../../stores/inventory.svelte'
@@ -39,11 +40,24 @@
       groupIds: [...(host?.groupIds ?? [])],
       vars: { ...(host?.vars ?? {}) },
       notes: host?.notes ?? '',
-      privateKeyPath: host?.privateKeyPath ?? '',
+      // Host tanpa key yang key default-nya terkunci: tawarkan key itu supaya passphrase bisa diisi.
+      privateKeyPath:
+        host?.privateKeyPath ||
+        (host?.keyLocked || focus === 'passphrase' ? (host?.defaultKeyPath ?? '') : ''),
       becomeMethod: host?.becomeMethod ?? 'sudo',
       disabled: host?.disabled ?? false
     }))
   )
+  // Host baru langsung memakai key default di .ssh (yang juga dipakai perintah ssh), supaya
+  // key berpassphrase ketahuan saat itu juga dan tidak gagal diam-diam belakangan.
+  onMount(async () => {
+    if (host) return
+    const keys = await attempt(() => ssh.loadKeys())
+    if (!keys || form.privateKeyPath.trim()) return
+    const { plain, locked } = pickDefaultKeys(keys)
+    form.privateKeyPath = (plain ?? locked)?.path ?? ''
+  })
+
   /** Passphrase baru. Tidak pernah diisi dari data tersimpan. */
   let passphrase = $state('')
   let clearPassphrase = $state(false)

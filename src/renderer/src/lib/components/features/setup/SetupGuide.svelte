@@ -212,7 +212,7 @@
     {:else if locked.length}
       {@const first = locked[0]}
       {@render note(
-        `Key ${keyName(first.privateKeyPath)} dikunci passphrase, jadi Seasible belum bisa login ke ${locked
+        `Key ${keyName(first.privateKeyPath || first.defaultKeyPath || '')} dikunci passphrase, jadi Seasible belum bisa login ke ${locked
           .map((h) => h.name)
           .join(
             ', '
