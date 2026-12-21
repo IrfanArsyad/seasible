@@ -1,8 +1,17 @@
-import { app, Menu, nativeImage, Notification, Tray, type BrowserWindow } from 'electron'
-import type { BackgroundSettings, ServerAlert } from '@shared/types'
+import {
+  app,
+  Menu,
+  nativeImage,
+  Notification,
+  Tray,
+  type BrowserWindow,
+  type MenuItemConstructorOptions
+} from 'electron'
+import type { BackgroundSettings, ServerAlert, UpdateStatus } from '@shared/types'
 import type { AlertService } from '../services/alert.service'
 import type { SettingsService } from '../services/settings.service'
 import icon from '../../../resources/icon.png?asset'
+import { updater } from './updater'
 
 /**
  * Seasible di latar: menutup jendela menyembunyikannya ke tray supaya pemantauan server tetap
@@ -25,6 +34,9 @@ let tray: Tray | null = null
 let hintShown = false
 let alerts: ServerAlert[] = []
 let deps: BackgroundDeps | null = null
+let update: UpdateStatus | null = null
+/** Versi dan tahap update yang sudah diberitahukan, supaya notifikasi tidak berulang. */
+const announced = new Set<string>()
 
 /** Dijalankan otomatis saat login: jendela tidak perlu muncul. */
 export function launchedHidden(): boolean {
@@ -46,6 +58,7 @@ export async function installBackground(options: BackgroundDeps): Promise<void> 
     refreshTray()
   })
   options.settings.onChange((s) => apply(s.background))
+  updater.onChange(onUpdate)
   apply((await options.settings.getSettings()).background)
 }
 
@@ -63,6 +76,55 @@ export function keepAliveOnClose(window: BrowserWindow): void {
       }).show()
     }
   })
+}
+
+/**
+ * Versi baru diberitahukan lewat notifikasi Windows juga, karena jendela bisa tersembunyi di
+ * tray berjam-jam. Di dalam jendela, dialog update muncul sendiri.
+ */
+function onUpdate(status: UpdateStatus): void {
+  update = status
+  refreshTray()
+  if (status.state !== 'available' && status.state !== 'ready') return
+  const key = `${status.state}:${status.version}`
+  if (announced.has(key) || !Notification.isSupported()) return
+  announced.add(key)
+  const notification = new Notification(
+    status.state === 'ready'
+      ? {
+          title: `Update Seasible ${status.version} siap dipasang`,
+          body: 'Klik untuk membuka Seasible lalu restart. Bisa juga lewat menu ikon tray.'
+        }
+      : {
+          title: `Seasible ${status.version} tersedia`,
+          body: `Anda memakai ${status.current}. Klik untuk melihat perubahan dan memperbarui.`
+        }
+  )
+  notification.on('click', () => deps?.focus())
+  notification.show()
+}
+
+/** Item update di menu tray: tawaran versi baru, pasang, atau cek manual. */
+function updateItems(): MenuItemConstructorOptions[] {
+  if (!app.isPackaged) return []
+  if (update?.state === 'ready') {
+    return [
+      {
+        label: `Restart & pasang update ${update.version}`,
+        click: () => {
+          try {
+            updater.install()
+          } catch {
+            deps?.focus()
+          }
+        }
+      }
+    ]
+  }
+  if (update?.state === 'available' || update?.state === 'downloading') {
+    return [{ label: `Update ${update.version} tersedia`, click: () => deps?.focus() }]
+  }
+  return [{ label: 'Cek update', click: () => void updater.check() }]
 }
 
 function apply(next: BackgroundSettings): void {
@@ -113,6 +175,7 @@ function refreshTray(): void {
         click: () => void deps?.alerts.check().catch(() => undefined)
       },
       { type: 'separator' },
+      ...updateItems(),
       { label: 'Keluar', click: () => app.quit() }
     ])
   )

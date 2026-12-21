@@ -62,7 +62,11 @@
 
   {#if !collapsed}
     <div class="flex items-center gap-1.5 text-[11px] text-zinc-500">
-      <Tooltip content="Cek update">
+      <Tooltip
+        content={status?.state === 'error'
+          ? `Gagal cek update: ${status.error ?? ''} Klik untuk coba lagi.`
+          : 'Cek update'}
+      >
         {#snippet trigger(props)}
           <button
             {...props}
@@ -73,6 +77,8 @@
           >
             {#if updates.checking || status?.state === 'checking'}
               <Icon name="refresh" size={11} class="animate-spin" />
+            {:else if status?.state === 'error'}
+              <Icon name="alert" size={11} class="text-amber-400" />
             {/if}
             v{version}
           </button>
