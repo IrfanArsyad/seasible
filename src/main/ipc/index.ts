@@ -24,7 +24,7 @@ export function registerIpc(container: Container): void {
   registerSshIpc(container.ssh)
   registerWorkflowIpc(container.workflows)
   registerDatabaseIpc(container.database)
-  registerMonitoringIpc(container.monitoring)
+  registerMonitoringIpc(container.monitoring, container.alerts)
   registerCommandIpc(container.commands)
   registerTerminalIpc(container.terminal)
   registerAiIpc(

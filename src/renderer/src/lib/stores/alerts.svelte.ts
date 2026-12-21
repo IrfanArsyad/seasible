@@ -41,6 +41,8 @@ class AlertsStore {
     this.checking = true
     try {
       this.active = await api.app.checkAlerts()
+    } catch (error) {
+      toast.error('Gagal mengecek server', error instanceof Error ? error.message : String(error))
     } finally {
       this.checking = false
     }

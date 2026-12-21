@@ -1,13 +1,17 @@
 import { IpcChannels } from '@shared/ipc'
 import type { ContainerAction, DiskCleanup, InspectSection, ServiceAction } from '@shared/types'
+import type { AlertService } from '../services/alert.service'
 import type { MonitoringService } from '../services/monitoring.service'
 import { handle } from './handle'
 
-export function registerMonitoringIpc(monitoring: MonitoringService): void {
+export function registerMonitoringIpc(monitoring: MonitoringService, alerts: AlertService): void {
   const ch = IpcChannels.monitoring
-  handle(ch.snapshot, (hostIds: string[]) =>
-    monitoring.snapshot(Array.isArray(hostIds) ? hostIds.map(String) : [])
-  )
+  handle(ch.snapshot, async (hostIds: string[]) => {
+    const metrics = await monitoring.snapshot(Array.isArray(hostIds) ? hostIds.map(String) : [])
+    // Daftar masalah ikut segar setiap kali halaman Monitoring refresh.
+    void alerts.ingest(metrics).catch(() => undefined)
+    return metrics
+  })
   handle(ch.stop, () => monitoring.stop())
   handle(ch.forgetHostKey, (hostId: string) => monitoring.forgetHostKey(String(hostId)))
   handle(ch.serviceAction, (hostId: string, unit: string, action: ServiceAction) =>

@@ -11,6 +11,24 @@
     memory: 'activity',
     service: 'alert'
   }
+
+  // Waktu relatif ikut berjalan walau daftar masalah tidak berubah.
+  let now = $state(Date.now())
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 30_000)
+    return () => clearInterval(timer)
+  })
+
+  const checkedAt = $derived(
+    alerts.active.reduce(
+      (latest, a) => (a.checkedAt && a.checkedAt > latest ? a.checkedAt : latest),
+      ''
+    )
+  )
+  function ago(iso: string): string {
+    void now // dibaca supaya teks ikut diperbarui setiap kali `now` berganti
+    return formatRelative(iso)
+  }
 </script>
 
 <!-- Masalah aktif dari pemantauan latar; tetap terpantau walau halaman ini ditutup. -->
@@ -24,16 +42,23 @@
       <h2 class="text-[13px] font-semibold text-zinc-100">
         {alerts.active.length} masalah perlu perhatian
       </h2>
-      <span class="text-xs text-zinc-500">
-        · dipantau terus di latar, juga saat aplikasi diminimalkan
+      <span
+        class="truncate text-xs text-zinc-500"
+        title="Dicek ulang di latar secara berkala (juga saat aplikasi diminimalkan) dan setiap kali halaman Monitoring refresh. Masalah hilang sendiri begitu beres."
+      >
+        · {checkedAt ? `masih ada saat dicek ${ago(checkedAt)}` : 'dipantau terus di latar'}
       </span>
       <Button
         size="sm"
         variant="ghost"
-        icon="settings"
+        icon="refresh"
         class="ml-auto"
-        onclick={() => router.go('settings')}
+        loading={alerts.checking}
+        onclick={() => void alerts.check()}
       >
+        Cek ulang
+      </Button>
+      <Button size="sm" variant="ghost" icon="settings" onclick={() => router.go('settings')}>
         Atur notifikasi
       </Button>
     </header>
@@ -44,7 +69,7 @@
           <div class="min-w-0 flex-1">
             <p class="truncate text-[13px] text-zinc-100">{alert.title}</p>
             <p class="truncate text-[11.5px] text-zinc-500">
-              {alert.detail} · sejak {formatRelative(alert.at)}
+              {alert.detail} · muncul sejak {ago(alert.at)}
             </p>
           </div>
           <Button size="sm" variant="soft" icon="sparkle" onclick={() => alerts.diagnose(alert)}>

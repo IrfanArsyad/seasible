@@ -1,2 +1,4 @@
-- Panduan bergambar: cara memasang, menambah server, memakai Asisten AI, dan memperbarui Seasible. Ada di README dan di setiap catatan rilis.
-- Termasuk semua perbaikan 0.7.2: cek update tanpa error merah, notifikasi tidak bertumpuk, passphrase key default selalu diminta.
+- Daftar masalah server di halaman Monitoring kini ikut diperbarui setiap kali halaman refresh: masalah yang sudah dibereskan langsung hilang tanpa menunggu pengecekan latar berikutnya.
+- Kotak masalah menunjukkan kapan terakhir dicek ("masih ada saat dicek 1 menit lalu") dan punya tombol Cek ulang.
+- Tiap masalah menampilkan kapan pertama kali muncul, supaya jelas masalahnya masih berlangsung.
+- Satu refresh yang gagal tidak langsung dianggap server mati, jadi tidak ada notifikasi palsu.

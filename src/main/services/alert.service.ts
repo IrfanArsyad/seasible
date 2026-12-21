@@ -1,6 +1,6 @@
 import { BrowserWindow, Notification } from 'electron'
 import { IpcChannels } from '@shared/ipc'
-import type { ServerAlert, TelegramSettings } from '@shared/types'
+import type { AlertSettings, Host, HostMetrics, ServerAlert, TelegramSettings } from '@shared/types'
 import type { EventBus } from '../app/event-bus'
 import { evaluateHost } from '../monitoring/alerts'
 import { notifyTelegram } from '../monitoring/telegram'
@@ -81,27 +81,59 @@ export class AlertService {
     }
   }
 
+  /**
+   * Hasil monitoring dari halaman Monitoring (refresh beberapa detik sekali) ikut memperbarui
+   * daftar masalah, supaya masalah yang sudah dibereskan langsung hilang tanpa menunggu
+   * pengecekan latar berikutnya. Hanya host yang ada di hasil itu yang disentuh.
+   */
+  async ingest(metrics: HostMetrics[]): Promise<void> {
+    if (!metrics.length) return
+    const { alerts: config } = await this.deps.settings.getSettings()
+    if (!config.enabled) return
+    const hosts = (await this.deps.inventory.listHosts()).filter((h) => !h.disabled)
+    // Satu snapshot yang timeout tidak langsung dianggap server mati: status offline baru
+    // diumumkan oleh pengecekan latar, tapi pemulihannya boleh terlihat dari sini.
+    this.apply(hosts, metrics, config, { addOffline: false })
+  }
+
   private async run(): Promise<ServerAlert[]> {
     const { alerts: config } = await this.deps.settings.getSettings()
     const hosts = (await this.deps.inventory.listHosts()).filter((h) => !h.disabled)
     const metrics = hosts.length ? await this.deps.monitoring.snapshot(hosts.map((h) => h.id)) : []
+    // Pengecekan latar mencakup semua host: host yang sudah dihapus atau dinonaktifkan ikut bersih.
+    this.apply(hosts, metrics, config, { addOffline: true, all: true })
+    return this.list()
+  }
+
+  private apply(
+    hosts: Host[],
+    metrics: HostMetrics[],
+    config: AlertSettings,
+    options: { addOffline: boolean; all?: boolean }
+  ): void {
+    const now = new Date().toISOString()
+    const checked = new Set(metrics.map((m) => m.hostId))
     const found = new Map<string, ServerAlert>()
+    // Masalah host yang tidak ikut dicek kali ini dibiarkan apa adanya.
+    if (!options.all) {
+      for (const [key, alert] of this.active) if (!checked.has(alert.hostId)) found.set(key, alert)
+    }
     for (const m of metrics) {
       const host = hosts.find((h) => h.id === m.hostId)
       if (!host) continue
-      for (const alert of evaluateHost(host, m, config)) {
+      for (const alert of evaluateHost(host, m, config, now)) {
+        const previous = this.active.get(alert.key)
+        if (!previous && alert.kind === 'offline' && !options.addOffline) continue
         // Masalah yang masih berlangsung mempertahankan waktu pertama kali terlihat.
-        const since = this.active.get(alert.key)?.at
-        found.set(alert.key, since ? { ...alert, at: since } : alert)
+        found.set(alert.key, { ...alert, at: previous?.at ?? now, checkedAt: now })
       }
     }
     const fresh = [...found.values()].filter((a) => !this.active.has(a.key))
     const recovered = [...this.active.values()].filter((a) => !found.has(a.key))
     this.active = found
     if (fresh.length) this.notify(fresh)
-    void this.sendTelegram(config.telegram, fresh, recovered)
+    if (fresh.length || recovered.length) void this.sendTelegram(config.telegram, fresh, recovered)
     this.changed()
-    return this.list()
   }
 
   private changed(): void {

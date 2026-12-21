@@ -256,7 +256,10 @@ export interface ServerAlert {
   detail: string
   /** Pertanyaan siap kirim ke asisten AI untuk mendiagnosa masalah ini. */
   prompt: string
+  /** Pertama kali masalah ini terlihat. */
   at: string
+  /** Terakhir kali pengecekan memastikan masalah ini masih ada. */
+  checkedAt?: string
 }
 
 /** Settings yang dikirim ke renderer: nilai rahasia tidak pernah ikut, hanya statusnya. */
