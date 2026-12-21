@@ -16,6 +16,10 @@
   <img alt="Electron dan Svelte" src="https://img.shields.io/badge/Electron-Svelte%205-00DEB7">
 </p>
 
+<p align="center">
+  <img src="docs/hero.svg" alt="Animasi Seasible: notifikasi disk server penuh, Asisten AI mengecek penyebabnya, perintah disetujui, lalu server kembali normal" width="100%">
+</p>
+
 **Seasible** adalah aplikasi desktop Windows untuk mengelola server Linux dengan [Ansible](https://www.ansible.com/) lewat tampilan grafis. Seasible menambahkan server dari `~/.ssh/config`, memantau CPU, RAM, dan disk langsung lewat SSH, memasang paket dan firewall dengan sekali centang, mengelola database PostgreSQL dan MySQL, serta menyusun workflow otomasi di canvas. Asisten AI-nya bisa mengecek dan memperbaiki server dengan bahasa biasa, dan setiap perubahan menunggu persetujuan Anda. Dibuat oleh [studiolab.id](https://studiolab.id).
 
 ## Unduh

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-label="Seasible: monitoring server, Asisten AI, dan notifikasi dalam satu aplikasi Windows">
+<title>Seasible: monitoring server, Asisten AI, dan notifikasi dalam satu aplikasi Windows</title>
+<style>
+.bar{transform-box:fill-box;transform-origin:left center}
+.b1{animation:b1 3.2s ease-in-out infinite}
+.b2{animation:b2 4.1s ease-in-out infinite}
+.b3{animation:b3 2.7s ease-in-out infinite}
+@keyframes b1{0%,100%{transform:scaleX(.45)}50%{transform:scaleX(.8)}}
+@keyframes b2{0%,100%{transform:scaleX(.85)}50%{transform:scaleX(.55)}}
+@keyframes b3{0%,100%{transform:scaleX(.3)}50%{transform:scaleX(.65)}}
+.live{animation:live 1.6s ease-in-out infinite}
+@keyframes live{0%,100%{opacity:1}50%{opacity:.35}}
+.s1,.s2,.s3,.s4,.s5,.s6,.toast{animation-duration:12s;animation-iteration-count:infinite;animation-timing-function:ease-out}
+.s1{animation-name:s1}.s2{animation-name:s2}.s3{animation-name:s3}.s4{animation-name:s4}
+.s5{animation-name:s5}.s6{animation-name:s6}.toast{animation-name:toast}
+@keyframes toast{0%,3%{opacity:0;transform:translateY(24px)}6%,26%{opacity:1;transform:none}30%,100%{opacity:0;transform:translateY(24px)}}
+@keyframes s1{0%,24%{opacity:0;transform:translateY(8px)}28%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes s2{0%,30%{opacity:0}32%,42%{opacity:1}44%,100%{opacity:0}}
+@keyframes s3{0%,43%{opacity:0;transform:translateY(8px)}47%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes s4{0%,52%{opacity:0;transform:translateY(8px)}56%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes s5{0%,66%{opacity:1}68%,94%{opacity:.55}100%{opacity:1}}
+@keyframes s6{0%,70%{opacity:0;transform:translateY(8px)}74%,94%{opacity:1;transform:none}100%{opacity:0}}
+.fixA{animation:fixA 12s infinite}.fixB{animation:fixB 12s infinite}
+@keyframes fixA{0%,72%{opacity:1}74%,98%{opacity:0}100%{opacity:1}}
+@keyframes fixB{0%,72%{opacity:0}74%,98%{opacity:1}100%{opacity:0}}
+.s1,.s3,.s4,.s6,.toast{transform-box:fill-box}
+.click{animation:click 12s infinite}
+@keyframes click{0%,63%{opacity:0;transform:scale(.6)}65%{opacity:.9;transform:scale(1)}69%,100%{opacity:0;transform:scale(1.6)}}
+.click{transform-box:fill-box;transform-origin:center}
+.dot{animation:dot 1s ease-in-out infinite}
+.d2{animation-delay:.15s}.d3{animation-delay:.3s}
+@keyframes dot{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+<rect x="0" y="0" width="1200" height="600" rx="18" fill="#01193A"/>
+<rect x="24" y="24" width="1152" height="552" rx="14" fill="#FFFFFF"/>
+<rect x="24" y="24" width="1152" height="36" rx="14" fill="#EEF2F6"/><rect x="24" y="44" width="1152" height="16" rx="0" fill="#EEF2F6"/>
+<circle cx="44" cy="42" r="5.5" fill="#F87171"/>
+<circle cx="60" cy="42" r="5.5" fill="#FBBF24"/>
+<circle cx="76" cy="42" r="5.5" fill="#34D399"/>
+<text x="600.0" y="47" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5B6B82" font-weight="600" text-anchor="middle">Seasible</text>
+<rect x="24" y="60" width="196" height="516" rx="0" fill="#F7F9FB"/>
+<rect x="40" y="76" width="30" height="30" rx="8" fill="#01193A"/><text x="55" y="97" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="18" fill="#00DEB7" font-weight="800" text-anchor="middle">S</text>
+<text x="80" y="96" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="16" fill="#01193A" font-weight="700" text-anchor="start">Seasible</text>
+<rect x="46" y="123" width="12" height="12" rx="3" fill="#3B82F6"/>
+<text x="68" y="133.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Dashboard</text>
+<rect x="46" y="157" width="12" height="12" rx="3" fill="#7C3AED"/>
+<text x="68" y="167.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Asisten AI</text>
+<rect x="46" y="191" width="12" height="12" rx="3" fill="#0EA5E9"/>
+<text x="68" y="201.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Inventory</text>
+<rect x="34" y="217" width="176" height="28" rx="7" fill="#E8EDF3"/>
+<rect x="46" y="225" width="12" height="12" rx="3" fill="#10B981"/>
+<text x="68" y="235.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="600" text-anchor="start">Monitoring</text>
+<rect x="46" y="259" width="12" height="12" rx="3" fill="#F59E0B"/>
+<text x="68" y="269.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Database</text>
+<rect x="46" y="293" width="12" height="12" rx="3" fill="#14B8A6"/>
+<text x="68" y="303.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Workflow</text>
+<rect x="46" y="327" width="12" height="12" rx="3" fill="#6366F1"/>
+<text x="68" y="337.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Paket &amp; Firewall</text>
+<rect x="46" y="361" width="12" height="12" rx="3" fill="#64748B"/>
+<text x="68" y="371.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Terminal</text>
+<rect x="46" y="395" width="12" height="12" rx="3" fill="#E11D48"/>
+<text x="68" y="405.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Runs</text>
+<rect x="38" y="524" width="168" height="32" rx="7" fill="#00DEB7"/>
+<text x="122.0" y="545" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#01193A" font-weight="700" text-anchor="middle">↓ Update ke 0.7.4</text>
+<text x="248" y="100" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="22" fill="#01193A" font-weight="700" text-anchor="start">Monitoring</text>
+<circle class="live" cx="382" cy="93" r="5" fill="#10B981"/>
+<text x="394" y="98" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5B6B82" font-weight="400" text-anchor="start">langsung lewat SSH</text>
+<rect x="248" y="126" width="520" height="104" rx="12" fill="#FFFFFF" stroke="#E3E8EF" stroke-width="1"/>
+<circle cx="270" cy="152" r="6" fill="#10B981"/>
+<text x="284" y="157" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="16" fill="#01193A" font-weight="700" text-anchor="start">web</text><text x="324" y="157" font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">deploy@10.0.0.5</text>
+<text x="750" y="157" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#10B981" font-weight="700" text-anchor="end">Online</text>
+<text x="270" y="198" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">CPU</text>
+<rect x="308" y="189" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b1" x="308" y="189" width="110" height="10" rx="5" fill="#3B82F6"/>
+<text x="436" y="198" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">RAM</text>
+<rect x="474" y="189" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b2" x="474" y="189" width="110" height="10" rx="5" fill="#7C3AED"/>
+<text x="602" y="198" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">Disk</text>
+<rect x="640" y="189" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b3" x="640" y="189" width="110" height="10" rx="5" fill="#10B981"/>
+<rect x="248" y="244" width="520" height="104" rx="12" fill="#FFFFFF" stroke="#E3E8EF" stroke-width="1"/>
+<circle cx="270" cy="270" r="6" fill="#10B981"/>
+<text x="284" y="275" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="16" fill="#01193A" font-weight="700" text-anchor="start">db</text><text x="314" y="275" font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">deploy@10.0.0.6</text>
+<text x="750" y="275" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#10B981" font-weight="700" text-anchor="end">Online</text>
+<text x="270" y="316" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">CPU</text>
+<rect x="308" y="307" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b3" x="308" y="307" width="110" height="10" rx="5" fill="#3B82F6"/>
+<text x="436" y="316" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">RAM</text>
+<rect x="474" y="307" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b1" x="474" y="307" width="110" height="10" rx="5" fill="#7C3AED"/>
+<text x="602" y="316" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">Disk</text>
+<rect x="640" y="307" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b2" x="640" y="307" width="110" height="10" rx="5" fill="#10B981"/>
+<rect x="248" y="362" width="520" height="104" rx="12" fill="#FFFFFF" stroke="#E3E8EF" stroke-width="1"/>
+<text x="284" y="393" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="16" fill="#01193A" font-weight="700" text-anchor="start">cache</text><text x="344" y="393" font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">deploy@10.0.0.7</text>
+<text x="270" y="434" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">CPU</text>
+<rect x="308" y="425" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b2" x="308" y="425" width="110" height="10" rx="5" fill="#3B82F6"/>
+<text x="436" y="434" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">RAM</text>
+<rect x="474" y="425" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<rect class="bar b3" x="474" y="425" width="110" height="10" rx="5" fill="#7C3AED"/>
+<text x="602" y="434" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="start">Disk</text>
+<rect x="640" y="425" width="110" height="10" rx="5" fill="#E8EDF3"/>
+<g class="fixA"><circle cx="270" cy="388" r="6" fill="#E11D48"/><text x="750" y="393" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#E11D48" font-weight="700" text-anchor="end">Disk 92%</text><rect x="640" y="425" width="101" height="10" rx="5" fill="#E11D48"/></g>
+<g class="fixB"><circle cx="270" cy="388" r="6" fill="#10B981"/><text x="750" y="393" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#10B981" font-weight="700" text-anchor="end">Online</text><rect x="640" y="425" width="67" height="10" rx="5" fill="#10B981"/></g>
+<rect x="792" y="76" width="368" height="484" rx="12" fill="#FFFFFF" stroke="#E3E8EF" stroke-width="1"/>
+<rect x="808" y="92" width="22" height="22" rx="6" fill="#7C3AED"/><text x="819" y="107.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#FFFFFF" font-weight="700" text-anchor="middle">✦</text>
+<text x="838" y="108" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="15" fill="#01193A" font-weight="700" text-anchor="start">Asisten AI</text>
+<line x1="792" y1="128" x2="1160" y2="128" stroke="#E3E8EF"/>
+<g class="s1"><rect x="856" y="144" width="288" height="52" rx="12" fill="#EEF1F5"/><text x="870" y="166" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Disk </text><rect x="900" y="153" width="56" height="19" rx="5" fill="#E8F0FE"/><text x="928" y="167" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#3B82F6" font-weight="700" text-anchor="middle">@cache</text><text x="960" y="166" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">hampir penuh,</text><text x="870" y="185" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">tolong cek dan bersihkan.</text></g>
+<g class="s2"><circle class="dot d1" cx="820" cy="222" r="4" fill="#5B6B82"/><circle class="dot d2" cx="832" cy="222" r="4" fill="#5B6B82"/><circle class="dot d3" cx="844" cy="222" r="4" fill="#5B6B82"/></g>
+<g class="s3"><text x="810" y="224" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Mengecek cache: /var/log memakai 18 GB,</text><text x="810" y="243" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">kebanyakan log lama nginx.</text></g>
+<g class="s4"><rect x="808" y="264" width="336" height="132" rx="10" fill="#F7F9FB" stroke="#E3E8EF" stroke-width="1"/><text x="822" y="288" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#F59E0B" font-weight="700" text-anchor="start">Menunggu persetujuan</text><rect x="822" y="300" width="308" height="44" rx="7" fill="#0F172A"/><text x="834" y="318" font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="11.5" fill="#E2E8F0" font-weight="400" text-anchor="start">$ journalctl --vacuum-size=500M</text><text x="834" y="335" font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="11.5" fill="#E2E8F0" font-weight="400" text-anchor="start">$ find /var/log/nginx -mtime +14 -delete</text><g class="s5"><rect x="822" y="356" width="104" height="28" rx="7" fill="#00DEB7"/><text x="874" y="374.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="700" text-anchor="middle">✓ Setujui</text></g><rect x="934" y="356" width="64" height="28" rx="7" fill="#FFFFFF" stroke="#E3E8EF" stroke-width="1"/><text x="966" y="374.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="600" text-anchor="middle">Tolak</text><circle class="click" cx="874" cy="370" r="16" fill="none" stroke="#01193A" stroke-width="2"/></g>
+<g class="s6"><circle cx="818" cy="421" r="7" fill="#10B981"/><text x="818" y="425" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="9.5" fill="#FFFFFF" font-weight="800" text-anchor="middle">✓</text><text x="832" y="426" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="600" text-anchor="start">Selesai. Disk cache turun ke 61%.</text></g>
+<rect x="808" y="502" width="336" height="42" rx="12" fill="#FFFFFF" stroke="#E3E8EF" stroke-width="1"/>
+<text x="822" y="528" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#94A3B8" font-weight="400" text-anchor="start">Tanya atau beri perintah…</text>
+<rect x="1110" y="510" width="26" height="26" rx="7" fill="#01193A"/><text x="1123" y="528" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="14" fill="#00DEB7" font-weight="800" text-anchor="middle">↑</text>
+<g class="toast"><rect x="398" y="464" width="360" height="88" rx="12" fill="#1F2937"/><rect x="414" y="480" width="24" height="24" rx="6" fill="#00DEB7"/><text x="426" y="497" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="14" fill="#01193A" font-weight="800" text-anchor="middle">S</text><text x="448" y="497" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13.5" fill="#FFFFFF" font-weight="700" text-anchor="start">Seasible · cache bermasalah</text><text x="414" y="526" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#D1D5DB" font-weight="400" text-anchor="start">Disk 92% penuh.</text><rect x="528" y="512" width="104" height="24" rx="6" fill="#374151"/><text x="580" y="528.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#FFFFFF" font-weight="600" text-anchor="middle">Diagnosa AI</text><text x="646" y="528.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12" fill="#9CA3AF" font-weight="400" text-anchor="start">· Telegram ✓</text></g>
+</svg>

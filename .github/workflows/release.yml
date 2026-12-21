@@ -139,6 +139,7 @@ jobs:
           cp img/logo.png "$dir/img/"
           cp docs/tutorial/*.svg "$dir/docs/tutorial/"
           cp docs/social-preview.png "$dir/docs/"
+          cp docs/hero.svg "$dir/docs/"
           cp llms.txt "$dir/"
           cd "$dir"
           git add -A
