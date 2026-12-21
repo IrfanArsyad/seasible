@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { updateErrorMessage } from './update-error'
+import { isNoRelease, updateErrorMessage } from './update-error'
 
 describe('updateErrorMessage', () => {
   it('rilis belum ada (404) dijelaskan tanpa dump HTTP', () => {
@@ -9,6 +9,12 @@ describe('updateErrorMessage', () => {
     expect(updateErrorMessage(raw)).toBe(
       'Belum ada rilis yang bisa diunduh di halaman rilis Seasible. Coba lagi nanti.'
     )
+  })
+
+  it('repo atau rilis yang belum ada dianggap tidak ada versi baru', () => {
+    expect(isNoRelease(new Error('HttpError: 404 Not Found'))).toBe(true)
+    expect(isNoRelease(new Error('Unable to find latest version on GitHub'))).toBe(true)
+    expect(isNoRelease(new Error('net::ERR_INTERNET_DISCONNECTED'))).toBe(false)
   })
 
   it('jaringan putus dan rate limit diberi pesan jelas', () => {

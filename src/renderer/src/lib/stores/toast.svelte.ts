@@ -1,15 +1,26 @@
 import { toast as sonner } from 'svelte-sonner'
 
+/**
+ * Toast dengan isi yang sama memakai id yang sama, jadi menggantikan yang masih tampil
+ * (misalnya tombol diklik dua kali), bukan bertumpuk.
+ */
+const idOf = (kind: string, message: string, description?: string): string =>
+  `${kind}:${message}:${description ?? ''}`
+
 /** Notifikasi singkat. Ditampilkan oleh komponen `Toaster` (svelte-sonner). */
 export const toast = {
   success(message: string, description?: string): void {
-    sonner.success(message, { description })
+    sonner.success(message, { description, id: idOf('success', message, description) })
   },
   error(message: string, description?: string): void {
-    sonner.error(message, { description, duration: 7000 })
+    sonner.error(message, {
+      description,
+      duration: 7000,
+      id: idOf('error', message, description)
+    })
   },
   info(message: string, description?: string): void {
-    sonner.info(message, { description })
+    sonner.info(message, { description, id: idOf('info', message, description) })
   },
   /** Peringatan yang bertahan lebih lama, bisa dengan satu tombol aksi. */
   warning(
@@ -17,6 +28,11 @@ export const toast = {
     description: string,
     action?: { label: string; onClick: () => void }
   ): void {
-    sonner.warning(message, { description, duration: 15_000, action })
+    sonner.warning(message, {
+      description,
+      duration: 15_000,
+      action,
+      id: idOf('warning', message, description)
+    })
   }
 }

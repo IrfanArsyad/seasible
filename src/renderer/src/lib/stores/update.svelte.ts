@@ -53,7 +53,11 @@ class UpdateStore {
       const status = await api.app.checkUpdate()
       this.status = status
       if (status.state === 'unsupported') toast.info('Update otomatis hanya untuk versi terpasang.')
-      else if (status.state === 'latest') toast.success(`Seasible ${status.current} sudah terbaru.`)
+      else if (status.state === 'latest')
+        toast.success(
+          `Seasible ${status.current} sudah terbaru.`,
+          'Belum ada versi baru yang diterbitkan.'
+        )
       else if (status.state === 'available' || status.state === 'ready') this.dialogOpen = true
       else if (status.state === 'error') toast.error('Gagal mengecek update', status.error)
     } finally {

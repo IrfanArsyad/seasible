@@ -5,7 +5,7 @@ import electronUpdater from 'electron-updater'
 import { IpcChannels } from '@shared/ipc'
 import type { UpdateStatus } from '@shared/types'
 import { windowEventBus } from './event-bus'
-import { updateErrorMessage } from './update-error'
+import { isNoRelease, updateErrorMessage } from './update-error'
 
 /**
  * Halaman rilis, juga sumber update (lihat `publish` di electron-builder.yml). Repo kode
@@ -85,9 +85,7 @@ class Updater {
     autoUpdater.on('update-downloaded', (info) =>
       this.set({ state: 'ready', version: info.version, percent: 100 })
     )
-    autoUpdater.on('error', (error) =>
-      this.set({ state: 'error', error: updateErrorMessage(error) })
-    )
+    autoUpdater.on('error', (error) => this.failed(error))
     setTimeout(() => void this.check(), FIRST_CHECK_MS)
     setInterval(() => void this.check(), CHECK_EVERY_MS).unref()
   }
@@ -103,7 +101,7 @@ class Updater {
     try {
       await autoUpdater.checkForUpdates()
     } catch (error) {
-      this.set({ state: 'error', error: updateErrorMessage(error) })
+      this.failed(error)
     }
     return this.status
   }
@@ -114,9 +112,7 @@ class Updater {
     if (this.status.state !== 'available') throw new Error('Tidak ada versi baru untuk diunduh.')
     if (this.portable) throw new Error('Versi portable diperbarui manual dari halaman rilis.')
     this.set({ state: 'downloading', percent: 0, error: undefined })
-    autoUpdater
-      .downloadUpdate()
-      .catch((error: unknown) => this.set({ state: 'error', error: updateErrorMessage(error) }))
+    autoUpdater.downloadUpdate().catch((error: unknown) => this.failed(error))
     return this.status
   }
 
@@ -148,6 +144,15 @@ class Updater {
         rmSync(join(root, 'backups', old), { recursive: true, force: true })
     } catch {
       // Cadangan gagal tidak boleh menghalangi update; data asli tetap di tempatnya.
+    }
+  }
+
+  /** Belum ada rilis berarti tidak ada versi baru; selain itu tampilkan alasannya. */
+  private failed(error: unknown): void {
+    if (isNoRelease(error) && this.status.state !== 'downloading') {
+      this.set({ state: 'latest', error: undefined })
+    } else {
+      this.set({ state: 'error', error: updateErrorMessage(error) })
     }
   }
 
