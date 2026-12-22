@@ -235,9 +235,13 @@ class CloudflareStore {
     return result
   }
 
-  async removeRoute(hostname: string): Promise<void> {
+  async removeRoute(route: CloudflareRoute): Promise<void> {
     if (!this.selectedId) return
-    this.routes = await api.cloudflare.removeRoute(this.selectedId, hostname)
+    this.routes = await api.cloudflare.removeRoute(
+      this.selectedId,
+      route.hostname,
+      route.path ?? null
+    )
     this.allRoutes = { ...this.allRoutes, [this.selectedId]: this.routes }
   }
 }

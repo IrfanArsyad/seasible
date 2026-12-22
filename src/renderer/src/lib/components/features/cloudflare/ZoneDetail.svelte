@@ -294,9 +294,10 @@
               </span>
             </div>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
-              {#each routes as route (route.hostname)}
+              {#each routes as route, i (`${route.hostname}|${route.path ?? ''}|${i}`)}
                 <span class="flex min-w-0 items-center gap-2 font-mono text-xs">
                   <span class="truncate text-zinc-200">{route.hostname}</span>
+                  {#if route.path}<span class="shrink-0 text-zinc-500">path {route.path}</span>{/if}
                   <Icon name="arrowRight" size={12} class="shrink-0 text-zinc-600" />
                   <span class="truncate text-zinc-400">{route.service}</span>
                 </span>

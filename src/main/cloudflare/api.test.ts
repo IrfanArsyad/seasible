@@ -39,4 +39,22 @@ describe('CloudflareApi', () => {
     const api = new CloudflareApi('t', fetcher, 'https://cf.test')
     expect(await api.list<number>('/zones', 'zona')).toEqual([1, 2, 3])
   })
+
+  it('endpoint yang mengabaikan page tidak membuat item kembar', async () => {
+    let calls = 0
+    const fetcher = (async () => {
+      calls++
+      return json(200, {
+        success: true,
+        result: [{ id: 'a' }, { id: 'b' }],
+        result_info: { total_pages: 5 }
+      })
+    }) as Fetcher
+    const api = new CloudflareApi('t', fetcher, 'https://cf.test')
+    expect(await api.list<{ id: string }>('/accounts/x/cfd_tunnel', 'tunnel')).toEqual([
+      { id: 'a' },
+      { id: 'b' }
+    ])
+    expect(calls).toBe(2)
+  })
 })

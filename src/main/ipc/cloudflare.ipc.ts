@@ -48,8 +48,12 @@ export function registerCloudflareIpc(cloudflare: CloudflareService): void {
       overwriteDns: input?.overwriteDns === true
     })
   )
-  handle(ch.removeRoute, (id: string, hostname: string) =>
-    cloudflare.removeRoute(String(id ?? ''), String(hostname ?? ''))
+  handle(ch.removeRoute, (id: string, hostname: string, path?: string | null) =>
+    cloudflare.removeRoute(
+      String(id ?? ''),
+      String(hostname ?? ''),
+      typeof path === 'string' ? path : path === null ? null : undefined
+    )
   )
   handle(ch.install, (request: CloudflareInstallRequest) =>
     cloudflare.install({

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CloudflareTunnel } from '@shared/types'
+  import type { CloudflareRoute, CloudflareTunnel } from '@shared/types'
   import { cloudflare } from '../../../stores/cloudflare.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
@@ -109,15 +109,17 @@
     noTlsVerify = false
   }
 
-  async function removeRoute(hostname: string): Promise<void> {
+  async function removeRoute(route: CloudflareRoute): Promise<void> {
+    const shared = cloudflare.routes.filter((r) => r.hostname === route.hostname).length > 1
     const ok = await confirmDialog.ask({
-      title: `Hapus rute ${hostname}?`,
-      message:
-        'Rute dihapus dari tunnel dan record DNS yang mengarah ke tunnel ini ikut dihapus. Aplikasi di server tidak diubah.',
+      title: `Hapus rute ${route.hostname}${route.path ? ` (path ${route.path})` : ''}?`,
+      message: shared
+        ? `Hanya aturan ini yang dihapus. Rute lain untuk ${route.hostname} dan record DNS-nya tetap ada. Aplikasi di server tidak diubah.`
+        : 'Rute dihapus dari tunnel dan record DNS yang mengarah ke tunnel ini ikut dihapus. Aplikasi di server tidak diubah.',
       confirmLabel: 'Hapus rute',
       danger: true
     })
-    if (ok) await attempt(() => cloudflare.removeRoute(hostname), 'Rute dihapus.')
+    if (ok) await attempt(() => cloudflare.removeRoute(route), 'Rute dihapus.')
   }
 
   async function removeTunnel(): Promise<void> {
@@ -223,7 +225,8 @@
   >
     {#if cloudflare.routes.length}
       <div>
-        {#each cloudflare.routes as route (route.hostname)}
+        <!-- Kunci memuat path dan urutan: satu hostname bisa punya beberapa aturan path. -->
+        {#each cloudflare.routes as route, i (`${route.hostname}|${route.path ?? ''}|${i}`)}
           <div class="flex items-center gap-3 border-b border-border px-5 py-3 text-[13px]">
             <Icon name="globe" size={15} class="shrink-0 text-emerald-400" />
             <a
@@ -234,6 +237,11 @@
             >
               {route.hostname}
             </a>
+            {#if route.path}
+              <span class="shrink-0 font-mono text-xs text-zinc-500" title="Pola path aturan ini">
+                path {route.path}
+              </span>
+            {/if}
             <Icon name="arrowRight" size={13} class="shrink-0 text-zinc-600" />
             <span class="truncate font-mono text-xs text-zinc-400">{route.service}</span>
             {#if route.noTlsVerify}<Badge tone="warning">TLS tidak dicek</Badge>{/if}
@@ -243,7 +251,7 @@
               icon="trash"
               tooltip="Hapus rute"
               class="ml-auto"
-              onclick={() => removeRoute(route.hostname)}
+              onclick={() => removeRoute(route)}
             />
           </div>
         {/each}

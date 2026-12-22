@@ -630,14 +630,26 @@ export class CloudflareService {
     return { routes: await this.routes(tunnelId) }
   }
 
-  async removeRoute(tunnelId: string, hostname: string): Promise<CloudflareRoute[]> {
+  /**
+   * Hapus rute. `path` memilih satu aturan bila hostname punya beberapa aturan path; tanpa
+   * `path` semua aturan hostname itu dihapus. Record DNS hanya dihapus bila hostname itu tidak
+   * lagi dipakai aturan lain di tunnel ini.
+   */
+  async removeRoute(
+    tunnelId: string,
+    hostname: string,
+    path?: string | null
+  ): Promise<CloudflareRoute[]> {
     const { api } = await this.client()
     const id = cleanId(tunnelId)
     const name = String(hostname ?? '').trim()
-    await this.saveIngress(id, removeRule(await this.ingress(id), name))
-    const zone = zoneFor(await this.zones(), name)
-    if (zone) await this.deleteTunnelDns(api, zone.id, name, id)
-    return this.routes(id)
+    const ingress = removeRule(await this.ingress(id), name, path)
+    await this.saveIngress(id, ingress)
+    if (!ingress.some((r) => r.hostname === name)) {
+      const zone = zoneFor(await this.zones(), name)
+      if (zone) await this.deleteTunnelDns(api, zone.id, name, id)
+    }
+    return routesOf(ingress)
   }
 
   /** Pasang cloudflared di host target dan sambungkan ke tunnel. Token lewat file vars rahasia. */

@@ -1,4 +1,3 @@
-- Key PuTTY (.ppk) sekarang bisa langsung dipakai untuk login ke server, tanpa konversi manual lewat PuTTYgen. Mendukung .ppk versi 2 dan 3 (RSA, ECDSA, Ed25519, DSA), dengan atau tanpa passphrase.
-- Konversi ke format OpenSSH dilakukan otomatis di memori saat key dipakai; file .ppk asli tidak diubah dan tidak ada salinan yang ditulis ke disk.
-- Menu "Pilih key" punya opsi "Cari file key…" untuk memilih key di folder mana pun (mis. .ppk di Documents atau Downloads).
-- Form tambah/edit host punya tombol "Test koneksi": mencoba login SSH dengan isian form sebelum disimpan, lalu menampilkan nama server, OS, waktu respons, dan apakah akses root (sudo) sudah siap, termasuk mengecek password sudo yang diisi.
+- Perbaikan: halaman Cloudflare tidak lagi error ("each_key_duplicate") bila satu hostname di tunnel punya beberapa aturan dengan path berbeda, misalnya app.domain.com untuk /api/* dan untuk sisanya.
+- Daftar rute tunnel sekarang menampilkan path tiap aturan, dan menghapus satu rute hanya menghapus aturan itu. Record DNS tetap ada selama hostname masih dipakai aturan lain.
+- Daftar dari API Cloudflare dibaca lebih aman: item yang terulang di beberapa halaman tidak lagi muncul dobel.

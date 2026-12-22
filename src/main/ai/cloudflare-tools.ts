@@ -113,10 +113,18 @@ export const CLOUDFLARE_TOOLS = [
     type: 'function',
     function: {
       name: 'cloudflare_route_remove',
-      description: 'Hapus rute hostname dari tunnel beserta CNAME-nya.',
+      description:
+        'Hapus rute hostname dari tunnel. Tanpa path: semua aturan hostname itu dihapus beserta CNAME-nya. Dengan path: hanya aturan path itu; CNAME tetap bila hostname masih dipakai aturan lain.',
       parameters: {
         type: 'object',
-        properties: { tunnel: str, hostname: str },
+        properties: {
+          tunnel: str,
+          hostname: str,
+          path: {
+            ...str,
+            description: 'Opsional. Pola path aturan yang dihapus, persis seperti di daftar rute.'
+          }
+        },
         required: ['tunnel', 'hostname']
       }
     }
@@ -237,7 +245,11 @@ export async function runCloudflareTool(
           id: t.id,
           status: t.status,
           servers: t.connectors.map((c) => c.originIp),
-          routes: routes[i].map((r) => ({ hostname: r.hostname, service: r.service }))
+          routes: routes[i].map((r) => ({
+            hostname: r.hostname,
+            ...(r.path ? { path: r.path } : {}),
+            service: r.service
+          }))
         })),
         ...(blocked.length
           ? {
@@ -381,7 +393,8 @@ export async function runCloudflareTool(
       const hostname = String(args.hostname ?? '')
         .trim()
         .toLowerCase()
-      const label = `Hapus rute ${hostname} dari tunnel ${tunnel.name}`
+      const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
+      const label = `Hapus rute ${hostname}${path ? ` (path ${path})` : ''} dari tunnel ${tunnel.name}`
       const ok = await ctx.approve({
         title: 'AI ingin menghapus rute Cloudflare Tunnel',
         command: label,
@@ -392,7 +405,7 @@ export async function runCloudflareTool(
         ctx.progress(label, 'denied')
         return DENIED
       }
-      const routes = await cf.removeRoute(tunnel.id, hostname)
+      const routes = await cf.removeRoute(tunnel.id, hostname, path)
       ctx.progress(label, 'done')
       return JSON.stringify({ routes })
     }

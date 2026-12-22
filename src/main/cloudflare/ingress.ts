@@ -48,7 +48,8 @@ export function routesOf(ingress: IngressRule[]): CloudflareRoute[] {
     .filter((rule) => rule.hostname)
     .map((rule) => ({
       hostname: rule.hostname!,
-      service: rule.service + (rule.path ? ` (path ${rule.path})` : ''),
+      ...(rule.path ? { path: rule.path } : {}),
+      service: rule.service,
       noTlsVerify: rule.originRequest?.noTLSVerify === true
     }))
 }
@@ -63,8 +64,18 @@ export function upsertRule(ingress: IngressRule[], rule: IngressRule): IngressRu
   return [...rules, catchAllOf(ingress)]
 }
 
-export function removeRule(ingress: IngressRule[], hostname: string): IngressRule[] {
-  const rest = ingress.filter((r) => r.hostname && r.hostname !== hostname)
+/**
+ * Hapus aturan untuk hostname. Tanpa `path` (undefined) semua aturan hostname itu dihapus;
+ * dengan `path` hanya aturan dengan path itu, dan `null` berarti aturan tanpa path.
+ */
+export function removeRule(
+  ingress: IngressRule[],
+  hostname: string,
+  path?: string | null
+): IngressRule[] {
+  const matches = (r: IngressRule): boolean =>
+    r.hostname === hostname && (path === undefined || (r.path || null) === (path || null))
+  const rest = ingress.filter((r) => r.hostname && !matches(r))
   return [...rest, catchAllOf(ingress)]
 }
 

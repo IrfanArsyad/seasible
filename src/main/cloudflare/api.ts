@@ -82,8 +82,14 @@ export class CloudflareApi {
   }
 
   /** Ambil semua halaman dari endpoint daftar. */
+  /**
+   * Ambil semua halaman. Item dengan `id` yang sama hanya diambil sekali, dan pembacaan berhenti
+   * bila satu halaman tidak membawa item baru: ada endpoint yang mengabaikan `page` tetapi tetap
+   * melaporkan banyak halaman, sehingga isi yang sama terulang.
+   */
   async list<T>(path: string, what: string): Promise<T[]> {
     const items: T[] = []
+    const seen = new Set<string>()
     const sep = path.includes('?') ? '&' : '?'
     for (let page = 1; page <= 20; page++) {
       const res = await this.fetcher(`${this.base}${path}${sep}page=${page}&per_page=50`, {
@@ -96,8 +102,17 @@ export class CloudflareApi {
       })
       const data = (await res.json().catch(() => null)) as Envelope<T[]> | null
       if (!res.ok || !data?.success) return this.fail(res.status, data, what)
-      items.push(...data.result)
-      if (!data.result_info || page >= data.result_info.total_pages) break
+      let added = 0
+      for (const item of data.result ?? []) {
+        const id = (item as { id?: unknown })?.id
+        if (typeof id === 'string') {
+          if (seen.has(id)) continue
+          seen.add(id)
+        }
+        items.push(item)
+        added++
+      }
+      if (!added || !data.result_info || page >= data.result_info.total_pages) break
     }
     return items
   }

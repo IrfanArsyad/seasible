@@ -505,7 +505,12 @@ export interface SeasibleApi {
     routes(tunnelId: string): Promise<CloudflareRoute[]>
     /** Tambah atau ubah rute, sekaligus buat record DNS CNAME ke tunnel. */
     addRoute(input: CloudflareRouteInput): Promise<CloudflareRouteResult>
-    removeRoute(tunnelId: string, hostname: string): Promise<CloudflareRoute[]>
+    /** `path`: satu aturan path saja (`null` = aturan tanpa path); kosong = semua aturan hostname. */
+    removeRoute(
+      tunnelId: string,
+      hostname: string,
+      path?: string | null
+    ): Promise<CloudflareRoute[]>
     /** Pasang cloudflared di server dan sambungkan ke tunnel. Hasilnya run biasa. */
     install(request: CloudflareInstallRequest): Promise<RunSummary>
     zone(zoneId: string): Promise<CloudflareZone>

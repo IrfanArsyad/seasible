@@ -1338,6 +1338,11 @@ export interface CloudflareTunnel {
 /** Satu rute public hostname: domain di internet diteruskan ke layanan di server. */
 export interface CloudflareRoute {
   hostname: string
+  /**
+   * Pola path aturan ingress (regex cloudflared), misalnya `/api/*`. Satu hostname boleh punya
+   * beberapa aturan dengan path berbeda, jadi hostname saja tidak unik.
+   */
+  path?: string
   /** Contoh: `http://localhost:3000`. */
   service: string
   /** Lewati verifikasi sertifikat layanan HTTPS lokal (self-signed). */
