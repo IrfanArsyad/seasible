@@ -1,7 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import AiButton from '../features/ai/AiButton.svelte'
-  import ThemeToggle from './ThemeToggle.svelte'
 
   interface Props {
     title: string
@@ -25,10 +23,8 @@
       <h1 class="truncate text-lg font-semibold tracking-tight text-zinc-50">{title}</h1>
       {#if description}<p class="mt-0.5 truncate text-[13px] text-zinc-500">{description}</p>{/if}
     </div>
-    <div class="flex flex-wrap items-center justify-end gap-2">
-      {@render actions?.()}
-      <AiButton />
-      <ThemeToggle />
-    </div>
+    {#if actions}
+      <div class="flex flex-wrap items-center justify-end gap-2">{@render actions()}</div>
+    {/if}
   </div>
 </header>

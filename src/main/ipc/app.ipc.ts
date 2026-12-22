@@ -14,13 +14,36 @@ import { handle } from './handle'
 const THEMES: ThemePreference[] = ['system', 'light', 'dark']
 
 /** Warna latar jendela, sama dengan `--color-background` di app.css. */
-export const WINDOW_BACKGROUND = { dark: '#0a101c', light: '#f5f7fa' }
+export const WINDOW_BACKGROUND = { dark: '#0a0a0a', light: '#ffffff' }
+
+/** Tinggi bilah judul aplikasi; tombol minimize/maximize/close Windows digambar di atasnya. */
+export const TITLE_BAR_HEIGHT = 40
+
+export function titleBarOverlay(dark: boolean): Electron.TitleBarOverlayOptions {
+  return {
+    color: dark ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light,
+    symbolColor: dark ? '#d4d4d4' : '#404040',
+    height: TITLE_BAR_HEIGHT
+  }
+}
+
+/** Samakan warna latar jendela dan tombol jendela dengan tema yang sedang aktif. */
+export function applyWindowTheme(window: BrowserWindow): void {
+  const dark = nativeTheme.shouldUseDarkColors
+  window.setBackgroundColor(dark ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light)
+  if (process.platform !== 'darwin') {
+    try {
+      window.setTitleBarOverlay(titleBarOverlay(dark))
+    } catch {
+      // Jendela tanpa overlay (mis. saat pengujian): cukup warna latarnya.
+    }
+  }
+}
 
 export function registerAppIpc(alerts: AlertService, settings: SettingsService): void {
   handle(IpcChannels.app.setTheme, (theme: ThemePreference) => {
     nativeTheme.themeSource = THEMES.includes(theme) ? theme : 'system'
-    const color = nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light
-    for (const window of BrowserWindow.getAllWindows()) window.setBackgroundColor(color)
+    for (const window of BrowserWindow.getAllWindows()) applyWindowTheme(window)
   })
   handle(IpcChannels.app.updateStatus, () => updater.get())
   handle(IpcChannels.app.checkUpdate, () => updater.check())

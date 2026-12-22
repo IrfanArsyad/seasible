@@ -12,62 +12,65 @@
   --font-mono: 'JetBrains Mono Variable', 'Cascadia Code', Consolas, monospace;
 
   /*
-   * Palet dari logo Seasible: mint #00DEB7 (aksen) dan navy #01193A (dasar).
-   * - Netral diberi rona navy (hue ~220) supaya menyatu dengan logo, bukan abu-abu murni.
-   * - Mint hanya untuk aksi utama, status aktif, dan fokus; selebihnya netral dan tenang.
-   * - Teks di atas mint selalu navy: kontrasnya 10:1, sedangkan putih di atas mint hanya 1,7:1.
+   * Gaya shadcn netral: hitam, putih, dan abu-abu murni dengan garis tipis tanpa bayangan.
+   * - "primary" adalah warna aksi utama: putih di tema gelap, hitam di tema terang.
+   * - Warna hanya untuk ikon, status (online, gagal, peringatan), dan aksen kecil.
+   * - Mint logo (#00DEB7) tetap tersedia sebagai --color-brand untuk logo dan sorotan merek.
    * Nilai di bawah untuk tema gelap; tema terang menimpanya di :root[data-theme='light'].
    */
-  --color-primary-50: #e6fff9;
-  --color-primary-100: #c0fbee;
-  --color-primary-200: #8af5df;
-  --color-primary-300: #4eeccd;
-  --color-primary-400: #1de3bf;
-  --color-primary-500: #00deb7;
-  --color-primary-600: #00b896;
-  --color-primary-700: #00927a;
-  --color-primary-800: #067362;
-  --color-primary-900: #0a5e51;
-  --color-primary-950: #013a33;
-  --color-on-primary: #01193a;
+  --color-primary-50: #ffffff;
+  --color-primary-100: #fafafa;
+  --color-primary-200: #f5f5f5;
+  --color-primary-300: #f0f0f0;
+  --color-primary-400: #fafafa;
+  --color-primary-500: #fafafa;
+  --color-primary-600: #e5e5e5;
+  --color-primary-700: #d4d4d4;
+  --color-primary-800: #a3a3a3;
+  --color-primary-900: #737373;
+  --color-primary-950: #404040;
+  --color-on-primary: #0a0a0a;
+  --color-brand: #00deb7;
+  /* Mint sebagai teks/ikon: versi tua di tema terang supaya tetap terbaca. */
+  --color-brand-text: #1de3bf;
   --color-navy: #01193a;
   /* Putih tetap putih di kedua tema (teks di atas tombol merah, knob switch, dsb). */
   --color-solid-white: #ffffff;
 
-  /* Netral bernuansa navy. Dipakai lewat kelas zinc-* di seluruh aplikasi. */
-  --color-zinc-50: #f5f7fa;
-  --color-zinc-100: #e9edf3;
-  --color-zinc-200: #d5dce6;
-  --color-zinc-300: #b3bfce;
-  --color-zinc-400: #8b99ad;
-  --color-zinc-500: #71819a;
-  --color-zinc-600: #4f5d73;
-  --color-zinc-700: #354258;
-  --color-zinc-800: #222d40;
-  --color-zinc-900: #151e2e;
-  --color-zinc-950: #0b121e;
+  /* Netral murni. Dipakai lewat kelas zinc-* di seluruh aplikasi. */
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f5f5f5;
+  --color-zinc-200: #e5e5e5;
+  --color-zinc-300: #d4d4d4;
+  --color-zinc-400: #a3a3a3;
+  --color-zinc-500: #8a8a8a;
+  --color-zinc-600: #525252;
+  --color-zinc-700: #404040;
+  --color-zinc-800: #262626;
+  --color-zinc-900: #171717;
+  --color-zinc-950: #0a0a0a;
 
   /* Token semantik ala shadcn/ui. */
-  --color-background: #0a101c;
-  --color-sidebar: #080e18;
-  --color-card: #0e1523;
-  --color-popover: #121a2a;
-  --color-muted: #182133;
-  --color-border: rgb(181 199 222 / 0.09);
-  --color-input: rgb(181 199 222 / 0.14);
-  --color-ring: rgb(0 222 183 / 0.45);
+  --color-background: #0a0a0a;
+  --color-sidebar: #0a0a0a;
+  --color-card: #0f0f0f;
+  --color-popover: #141414;
+  --color-muted: #1c1c1c;
+  --color-border: rgb(255 255 255 / 0.08);
+  --color-input: rgb(255 255 255 / 0.12);
+  --color-ring: rgb(255 255 255 / 0.25);
 
   /* Latar canvas workflow dan terminal. */
-  --color-base: #090f1a;
+  --color-base: #0a0a0a;
 
   --shadow-popover: 0 10px 38px -10px rgb(0 0 0 / 0.6), 0 10px 20px -15px rgb(0 0 0 / 0.5);
 
-  /* Latar kolom isian, dan bayangan halus untuk kartu, kontrol, dan tombol utama. */
-  --color-field: rgb(255 255 255 / 0.025);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28);
-  --shadow-card-hover: 0 4px 14px -4px rgb(0 0 0 / 0.45);
-  --shadow-control: 0 1px 2px rgb(0 0 0 / 0.22);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(0 0 0 / 0.35);
+  /* Kartu dan kontrol datar: cukup garis tipis, tanpa bayangan. */
+  --color-field: transparent;
+  --shadow-card: 0 0 #0000;
+  --shadow-card-hover: 0 0 #0000;
+  --shadow-control: 0 0 #0000;
+  --shadow-primary: 0 0 #0000;
 
   --animate-shimmer: shimmer 1.6s linear infinite;
   @keyframes shimmer {
@@ -82,49 +85,57 @@
 
 :root {
   color-scheme: dark;
-  --flow-pattern: #1b2536;
-  --flow-edge: #4f5d73;
-  --flow-edge-running: #8b99ad;
-  --scrollbar: rgb(139 153 173 / 0.35);
-  --scrollbar-hover: rgb(139 153 173 / 0.55);
+  --flow-pattern: #262626;
+  --flow-edge: #525252;
+  --flow-edge-running: #a3a3a3;
+  --scrollbar: rgb(163 163 163 / 0.3);
+  --scrollbar-hover: rgb(163 163 163 / 0.5);
 }
 
 /*
- * Tema terang: latar putih kebiruan, teks navy logo. Skala zinc dibalik (50 = teks paling
- * gelap), dan putih transparan (bg-white/5) menjadi navy transparan, jadi komponen yang sama
- * tampil benar di kedua tema tanpa kelas dark:/light: terpisah.
+ * Tema terang: latar putih, teks hampir hitam. Skala zinc dibalik (50 = teks paling gelap),
+ * dan putih transparan (bg-white/5) menjadi hitam transparan, jadi komponen yang sama tampil
+ * benar di kedua tema tanpa kelas dark:/light: terpisah.
  */
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --color-zinc-50: #01193a;
-  --color-zinc-100: #0b1f3d;
-  --color-zinc-200: #1c2b44;
-  --color-zinc-300: #344259;
-  --color-zinc-400: #4a576c;
-  --color-zinc-500: #5b687c;
-  --color-zinc-600: #8692a4;
-  --color-zinc-700: #b6bfcc;
-  --color-zinc-800: #d7dde6;
-  --color-zinc-900: #e7ebf1;
-  --color-zinc-950: #f1f4f8;
-  --color-white: #01193a;
+  --color-zinc-50: #0a0a0a;
+  --color-zinc-100: #171717;
+  --color-zinc-200: #262626;
+  --color-zinc-300: #404040;
+  --color-zinc-400: #525252;
+  --color-zinc-500: #737373;
+  --color-zinc-600: #a3a3a3;
+  --color-zinc-700: #d4d4d4;
+  --color-zinc-800: #e5e5e5;
+  --color-zinc-900: #f0f0f0;
+  --color-zinc-950: #f5f5f5;
+  --color-white: #0a0a0a;
 
-  --color-background: #f5f7fa;
-  --color-sidebar: #eef1f6;
+  --color-primary-50: #0a0a0a;
+  --color-primary-100: #171717;
+  --color-primary-200: #171717;
+  --color-primary-300: #171717;
+  --color-primary-400: #171717;
+  --color-primary-500: #171717;
+  --color-primary-600: #2e2e2e;
+  --color-primary-700: #404040;
+  --color-primary-800: #525252;
+  --color-primary-900: #737373;
+  --color-primary-950: #a3a3a3;
+  --color-on-primary: #fafafa;
+  --color-brand-text: #00806a;
+
+  --color-background: #ffffff;
+  --color-sidebar: #fafafa;
   --color-card: #ffffff;
   --color-popover: #ffffff;
-  --color-muted: #eceff4;
-  --color-border: rgb(1 25 58 / 0.1);
-  --color-input: rgb(1 25 58 / 0.17);
-  --color-ring: rgb(0 168 138 / 0.5);
-  --color-base: #f0f3f7;
-
-  /* Mint terang tidak terbaca sebagai teks di latar putih; teks aksen memakai mint tua. */
-  --color-primary-100: #004d40;
-  --color-primary-200: #005a4b;
-  --color-primary-300: #00715e;
-  --color-primary-400: #00806a;
+  --color-muted: #f5f5f5;
+  --color-border: rgb(0 0 0 / 0.09);
+  --color-input: rgb(0 0 0 / 0.13);
+  --color-ring: rgb(0 0 0 / 0.18);
+  --color-base: #fafafa;
 
   /* Warna status sebagai teks: versi lebih gelap supaya kontras di latar terang. */
   --color-red-50: oklch(39.6% 0.141 25.723);
@@ -208,17 +219,12 @@
   --color-rose-300: oklch(51.4% 0.222 16.935);
   --color-rose-400: oklch(58.6% 0.253 17.585);
 
-  --shadow-popover: 0 10px 38px -10px rgb(1 25 58 / 0.18), 0 10px 20px -15px rgb(1 25 58 / 0.12);
-  --color-field: #ffffff;
-  --shadow-card: 0 1px 2px rgb(1 25 58 / 0.05);
-  --shadow-card-hover: 0 6px 16px -6px rgb(1 25 58 / 0.14);
-  --shadow-control: 0 1px 2px rgb(1 25 58 / 0.06);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 2px rgb(1 25 58 / 0.16);
-  --flow-pattern: #cfd6e0;
-  --flow-edge: #9aa5b5;
-  --flow-edge-running: #5b687c;
-  --scrollbar: rgb(1 25 58 / 0.2);
-  --scrollbar-hover: rgb(1 25 58 / 0.35);
+  --shadow-popover: 0 10px 38px -10px rgb(0 0 0 / 0.16), 0 10px 20px -15px rgb(0 0 0 / 0.1);
+  --flow-pattern: #d4d4d4;
+  --flow-edge: #a3a3a3;
+  --flow-edge-running: #525252;
+  --scrollbar: rgb(0 0 0 / 0.18);
+  --scrollbar-hover: rgb(0 0 0 / 0.32);
 }
 
 html,
@@ -275,7 +281,7 @@ code {
 }
 
 ::selection {
-  background: rgb(0 222 183 / 0.3);
+  background: rgb(0 222 183 / 0.28);
 }
 
 ::-webkit-scrollbar {
@@ -323,7 +329,7 @@ code {
   --xy-controls-button-background-color-hover: var(--color-muted);
   --xy-controls-button-color: var(--color-zinc-300);
   --xy-controls-button-border-color: var(--color-border);
-  --xy-selection-background-color: rgb(0 222 183 / 0.06);
+  --xy-selection-background-color: rgb(127 127 127 / 0.06);
   --xy-selection-border: 1px dashed var(--color-primary-400);
   background: var(--color-base);
 }

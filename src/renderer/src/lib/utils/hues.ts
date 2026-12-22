@@ -19,7 +19,7 @@ export type Hue =
 
 /** Warna ikon saja (sidebar, daftar). */
 export const HUE_TEXT: Record<Hue, string> = {
-  mint: 'text-primary-400',
+  mint: 'text-brand-text',
   sky: 'text-sky-400',
   blue: 'text-blue-400',
   indigo: 'text-indigo-400',
@@ -36,7 +36,7 @@ export const HUE_TEXT: Record<Hue, string> = {
 
 /** Kotak ikon berwarna lembut. */
 export const HUE_TILE: Record<Hue, string> = {
-  mint: 'bg-primary-500/15 text-primary-400 ring-1 ring-inset ring-primary-500/25',
+  mint: 'bg-brand/15 text-brand-text ring-1 ring-inset ring-brand/25',
   sky: 'bg-sky-500/15 text-sky-400 ring-1 ring-inset ring-sky-500/25',
   blue: 'bg-blue-500/15 text-blue-400 ring-1 ring-inset ring-blue-500/25',
   indigo: 'bg-indigo-500/15 text-indigo-400 ring-1 ring-inset ring-indigo-500/25',

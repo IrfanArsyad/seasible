@@ -1,2 +1,4 @@
-- Memasang versi baru saat versi lama masih berjalan di tray kini langsung berhasil: versi lama menutup diri dan versi baru yang terbuka. Sebelumnya, shortcut versi baru hanya memunculkan jendela versi lama.
-- Termasuk semua perbaikan 0.8.2: masalah server ringkas satu baris, notifikasi tidak bertumpuk, Settings pakai tab, sidebar tanpa logo besar.
+- Tampilan baru yang lebih bersih ala shadcn: warna netral hitam/putih, kartu datar bergaris tipis tanpa bayangan, ikon tetap berwarna.
+- Bilah judul menyatu: logo kecil dan nama di kiri, kotak cari (Ctrl K) di tengah, Tanya AI dan tombol tema di kanan, bersebelahan dengan tombol jendela Windows.
+- Bilah status di bawah: executor, jumlah masalah server, run yang berjalan, status update, dan versi. Sidebar kini hanya berisi menu.
+- Notifikasi pop-up tidak lagi menutupi bilah status.

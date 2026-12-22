@@ -3,14 +3,11 @@
   import Icon from '../ui/Icon.svelte'
   import Tooltip from '../ui/Tooltip.svelte'
 
-  /** `compact` untuk toolbar padat (Workflow); header halaman memakai ukuran normal. */
-  let { compact = false }: { compact?: boolean } = $props()
-
   const dark = $derived(theme.resolved === 'dark')
   const label = $derived(dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap')
 </script>
 
-<!-- Tombol gelap/terang di header setiap halaman. Matahari kuning, bulan biru. -->
+<!-- Tombol gelap/terang di bilah judul. Matahari kuning, bulan biru. -->
 <Tooltip content={label}>
   {#snippet trigger(props)}
     <button
@@ -18,10 +15,7 @@
       type="button"
       onclick={() => theme.toggle()}
       aria-label={label}
-      class={[
-        compact ? 'size-7 rounded-md' : 'size-8 rounded-md',
-        'relative flex shrink-0 items-center justify-center overflow-hidden border border-input bg-field transition-colors outline-none hover:border-white/20 hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring'
-      ]}
+      class="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md transition-colors outline-none hover:bg-white/[0.06] focus-visible:ring-[3px] focus-visible:ring-ring"
     >
       <span
         class={[

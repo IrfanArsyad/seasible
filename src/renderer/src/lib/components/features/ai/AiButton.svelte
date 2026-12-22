@@ -1,22 +1,29 @@
 <script lang="ts">
   import { ai } from '../../../stores/ai.svelte'
   import { router } from '../../../stores/router.svelte'
-  import { Button } from '../../ui'
-
-  /** `compact` untuk toolbar padat (Workflow); header halaman memakai ukuran normal. */
-  let { compact = false }: { compact?: boolean } = $props()
+  import Icon from '../../ui/Icon.svelte'
+  import Tooltip from '../../ui/Tooltip.svelte'
 </script>
 
-<!-- Tombol "Tanya AI" di header setiap halaman. Disembunyikan di halaman Asisten sendiri. -->
+<!-- Tombol panel Asisten AI di bilah judul. Disembunyikan di halaman Asisten sendiri. -->
 {#if router.current !== 'assistant'}
-  <Button
-    size={compact ? 'sm' : 'md'}
-    variant={ai.panelOpen ? 'soft' : 'secondary'}
-    icon="bot"
-    tooltip="Asisten AI (Ctrl+J)"
-    aria-pressed={ai.panelOpen}
-    onclick={() => ai.togglePanel()}
-  >
-    <span class="hidden @2xl:inline">Tanya AI</span>
-  </Button>
+  <Tooltip content="Asisten AI (Ctrl+J)">
+    {#snippet trigger(props)}
+      <button
+        {...props}
+        type="button"
+        aria-pressed={ai.panelOpen}
+        onclick={() => ai.togglePanel()}
+        class={[
+          'flex h-7 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
+          ai.panelOpen
+            ? 'bg-white/[0.08] text-zinc-50'
+            : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
+        ]}
+      >
+        <Icon name="bot" size={15} class="text-violet-400" />
+        Tanya AI
+      </button>
+    {/snippet}
+  </Tooltip>
 {/if}

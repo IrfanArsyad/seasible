@@ -5,8 +5,6 @@
   import { workflows } from '../../../stores/workflows.svelte'
   import { attempt } from '../../../utils/action'
   import { Badge, Button, Switch } from '../../ui'
-  import AiButton from '../ai/AiButton.svelte'
-  import ThemeToggle from '../../layout/ThemeToggle.svelte'
   import YamlPreviewModal from '../provisioning/YamlPreviewModal.svelte'
   import RunStatusBadge from '../runs/RunStatusBadge.svelte'
   import RunChainsModal from './RunChainsModal.svelte'
@@ -152,8 +150,6 @@
   >
     {workflows.running ? 'Berjalan' : 'Jalankan'}
   </Button>
-  <AiButton compact />
-  <ThemeToggle compact />
 </header>
 
 <svelte:window
