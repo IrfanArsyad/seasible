@@ -23,7 +23,12 @@
   style:padding-right="calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%) + 8px)"
 >
   <div class="flex items-center gap-2 pr-1">
-    <img src={logoMark} alt="" class="size-[18px] rounded-[5px] ring-1 ring-border" draggable="false" />
+    <img
+      src={logoMark}
+      alt=""
+      class="size-[18px] rounded-[5px] ring-1 ring-border"
+      draggable="false"
+    />
     <span class="text-[13px] font-semibold tracking-tight text-zinc-50">Seasible</span>
   </div>
   <Tooltip content={layout.collapsed ? 'Lebarkan sidebar (Ctrl+B)' : 'Ciutkan sidebar (Ctrl+B)'}>

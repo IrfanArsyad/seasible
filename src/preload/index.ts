@@ -95,6 +95,7 @@ const api: SeasibleApi = {
   inventory: {
     listHosts: () => invoke(inventory.listHosts),
     saveHost: (input) => invoke(inventory.saveHost, input),
+    testHost: (input) => invoke(inventory.testHost, input),
     deleteHost: (id) => invoke(inventory.deleteHost, id),
     setHostDisabled: (id, disabled) => invoke(inventory.setHostDisabled, id, disabled),
     importHosts: (inputs) => invoke(inventory.importHosts, inputs),
@@ -145,6 +146,7 @@ const api: SeasibleApi = {
   },
   ssh: {
     listKeys: () => invoke(ssh.listKeys),
+    browseKey: () => invoke(ssh.browseKey),
     readConfig: () => invoke(ssh.readConfig)
   },
   settings: {

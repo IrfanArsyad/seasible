@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import type { SshKeyFile } from '@shared/types'
   import { ssh } from '../../../stores/ssh.svelte'
   import { attempt } from '../../../utils/action'
   import { DropdownMenu, Field, Icon, type MenuItem } from '../../ui'
@@ -25,18 +26,33 @@
     void attempt(() => ssh.loadKeys())
   })
 
-  const items: MenuItem[] = $derived(
-    ssh.keys.length
-      ? [
-          { heading: 'Key di folder .ssh' },
-          ...ssh.keys.map((key) => ({
-            label: key.encrypted ? `${key.name} (passphrase)` : key.name,
-            icon: 'key' as const,
-            onselect: () => (value = key.path)
-          }))
-        ]
-      : [{ heading: 'Tidak ada key di folder .ssh' }]
-  )
+  const keyLabel = (key: SshKeyFile): string =>
+    [key.name, key.format === 'ppk' && 'PuTTY', key.encrypted && 'passphrase']
+      .filter(Boolean)
+      .join(' · ')
+
+  const keyItems = (keys: SshKeyFile[]): MenuItem[] =>
+    keys.map((key) => ({
+      label: keyLabel(key),
+      icon: 'key' as const,
+      onselect: () => (value = key.path)
+    }))
+
+  async function browse(): Promise<void> {
+    const key = await attempt(() => ssh.browseKey())
+    if (key) value = key.path
+  }
+
+  const items: MenuItem[] = $derived([
+    ...(ssh.keys.length
+      ? [{ heading: 'Key di folder .ssh' }, ...keyItems(ssh.keys)]
+      : [{ heading: 'Tidak ada key di folder .ssh' }]),
+    ...(ssh.picked.length
+      ? [{ heading: 'Dipilih dari folder lain' }, ...keyItems(ssh.picked)]
+      : []),
+    { separator: true as const },
+    { label: 'Cari file key… (.ppk, .pem)', icon: 'folder' as const, onselect: () => void browse() }
+  ])
 </script>
 
 <Field id={inputId} {label} {hint}>

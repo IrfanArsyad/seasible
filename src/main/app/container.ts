@@ -46,6 +46,7 @@ import { resolveAppPaths } from './paths'
 
 export interface Container {
   inventory: InventoryService
+  connector: HostConnector
   playbooks: PlaybookService
   environments: EnvironmentService
   runs: RunService
@@ -140,6 +141,7 @@ export async function createContainer(): Promise<Container> {
 
   return {
     inventory,
+    connector,
     playbooks,
     environments,
     runs,

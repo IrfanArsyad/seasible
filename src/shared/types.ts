@@ -119,6 +119,25 @@ export interface SshKeyFile {
   name: string
   /** Dilindungi passphrase. */
   encrypted: boolean
+  /** `ppk`: key PuTTY, otomatis dikonversi ke OpenSSH saat dipakai. */
+  format?: 'ppk'
+}
+
+/** Hasil uji login SSH dari form host, sebelum host disimpan. */
+export interface HostTestResult {
+  ok: boolean
+  /** Ringkasan: berhasil, atau alasan gagal yang bisa ditindaklanjuti. */
+  message: string
+  /** Jenis masalah bila gagal, untuk menyorot kolom yang perlu diperbaiki. */
+  issue?: HostIssue
+  /** Lama koneksi sampai login berhasil, milidetik. */
+  latencyMs?: number
+  hostname?: string
+  os?: string
+  user?: string
+  sudo?: SudoAccess
+  /** Hasil uji password sudo yang diisi: true cocok, false salah, kosong bila tidak diuji. */
+  sudoPasswordOk?: boolean
 }
 
 /** Satu entri `Host` dari ~/.ssh/config yang sudah digabung dengan blok wildcard. */

@@ -1,9 +1,34 @@
+import { existsSync } from 'node:fs'
+import { app, BrowserWindow, dialog } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { SshService } from '../services/ssh.service'
+import { inspectKeyFile } from '../ssh/key-files'
+import { localSshDir } from '../ssh/local-paths'
 import { handle } from './handle'
 
 export function registerSshIpc(ssh: SshService): void {
   const ch = IpcChannels.ssh
   handle(ch.listKeys, () => ssh.listKeys())
   handle(ch.readConfig, () => ssh.readConfig())
+  handle(ch.browseKey, async () => {
+    const window = BrowserWindow.getFocusedWindow()
+    const sshDir = localSshDir()
+    const options = {
+      title: 'Pilih private key',
+      defaultPath: existsSync(sshDir) ? sshDir : app.getPath('documents'),
+      // Key OpenSSH biasanya tanpa ekstensi (id_ed25519), jadi "Semua file" jadi bawaan.
+      filters: [
+        { name: 'Semua file', extensions: ['*'] },
+        { name: 'Key PuTTY (.ppk)', extensions: ['ppk'] },
+        { name: 'Key PEM (.pem, .key)', extensions: ['pem', 'key'] }
+      ],
+      properties: ['openFile' as const, 'showHiddenFiles' as const]
+    }
+    const picked = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+    const path = picked.filePaths[0]
+    if (picked.canceled || !path) return null
+    return inspectKeyFile(path)
+  })
 }

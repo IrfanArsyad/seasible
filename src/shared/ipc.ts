@@ -54,6 +54,7 @@ import type {
   Host,
   HostImportResult,
   HostInput,
+  HostTestResult,
   HostInspect,
   HostMetrics,
   InspectSection,
@@ -90,6 +91,7 @@ export const IpcChannels = {
   inventory: {
     listHosts: 'inventory:list-hosts',
     saveHost: 'inventory:save-host',
+    testHost: 'inventory:test-host',
     deleteHost: 'inventory:delete-host',
     setHostDisabled: 'inventory:set-host-disabled',
     importHosts: 'inventory:import-hosts',
@@ -142,6 +144,7 @@ export const IpcChannels = {
   },
   ssh: {
     listKeys: 'ssh:list-keys',
+    browseKey: 'ssh:browse-key',
     readConfig: 'ssh:read-config'
   },
   settings: {
@@ -298,6 +301,8 @@ export interface SeasibleApi {
   inventory: {
     listHosts(): Promise<Host[]>
     saveHost(input: HostInput): Promise<Host>
+    /** Coba login SSH dengan isian form host (belum disimpan). */
+    testHost(input: HostInput): Promise<HostTestResult>
     deleteHost(id: string): Promise<void>
     /** Aktifkan atau nonaktifkan host tanpa mengubah data lainnya. */
     setHostDisabled(id: string, disabled: boolean): Promise<Host>
@@ -360,6 +365,8 @@ export interface SeasibleApi {
   ssh: {
     /** Private key di folder .ssh milik user komputer ini. */
     listKeys(): Promise<SshKeyFile[]>
+    /** Pilih file private key di mana saja (termasuk .ppk PuTTY). Batal: null. */
+    browseKey(): Promise<SshKeyFile | null>
     /** Entri host dari ~/.ssh/config komputer ini. */
     readConfig(): Promise<SshConfigHost[]>
   }

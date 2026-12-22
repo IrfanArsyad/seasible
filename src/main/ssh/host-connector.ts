@@ -1,9 +1,10 @@
 import type { Client } from 'ssh2'
-import type { Host } from '@shared/types'
+import type { Host, HostInput, HostTestResult } from '@shared/types'
 import type { InventoryService } from '../services/inventory.service'
 import type { SettingsService } from '../services/settings.service'
 import { pickDefaultKeys } from '@shared/ssh-keys'
 import { connectSsh, hostConnectConfig, lockedDefaultKey } from './connect'
+import { testHostInput } from './host-test'
 import { issueOf } from './issue'
 import { listPrivateKeys } from './key-files'
 import type { HostKeyVerifier } from './known-hosts'
@@ -38,6 +39,52 @@ export class HostConnector {
     // Error setelah terhubung (misalnya koneksi putus) tidak boleh membuat main process crash.
     client.on('error', () => undefined)
     return client
+  }
+
+  /**
+   * Uji login dengan isian form host sebelum disimpan. Kolom rahasia yang dikosongkan saat
+   * mengedit host memakai nilai tersimpan, sama seperti saat disimpan nanti; `null` berarti
+   * rahasia itu sedang dihapus.
+   */
+  async test(input: HostInput): Promise<HostTestResult> {
+    const existing = input.id
+      ? (await this.inventory.listHosts()).find((h) => h.id === input.id)
+      : undefined
+    const method = input.authMethod ?? 'key'
+    const keyPath = method === 'password' ? '' : (input.privateKeyPath?.trim() ?? '')
+    const stored = async (
+      value: string | null | undefined,
+      has: boolean | undefined,
+      read: (id: string) => Promise<string | null>
+    ): Promise<string | null> =>
+      value || (value !== null && existing && has ? read(existing.id) : null)
+
+    const passphrase = keyPath
+      ? await stored(
+          input.passphrase,
+          existing?.hasPassphrase && existing.privateKeyPath === keyPath,
+          (id) => this.inventory.passphraseFor(id)
+        )
+      : null
+    const password =
+      method === 'key'
+        ? null
+        : await stored(input.password, existing?.hasPassword, (id) =>
+            this.inventory.passwordFor(id)
+          )
+    const sudoPassword =
+      input.sudoFromLogin && password
+        ? password
+        : await stored(input.sudoPassword, existing?.hasSudoPassword, (id) =>
+            this.inventory.sudoPasswordFor(id)
+          )
+
+    const settings = await this.settings.getSettings()
+    return testHostInput(
+      input,
+      { passphrase, password, sudoPassword },
+      settings.ansible.hostKeyChecking ? this.verifier : null
+    )
   }
 
   /**

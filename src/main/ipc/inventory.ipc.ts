@@ -1,10 +1,12 @@
 import { IpcChannels } from '@shared/ipc'
 import type { GroupInput, HostInput } from '@shared/types'
 import type { InventoryService } from '../services/inventory.service'
+import type { HostConnector } from '../ssh/host-connector'
 import { handle } from './handle'
 
-export function registerInventoryIpc(inventory: InventoryService): void {
+export function registerInventoryIpc(inventory: InventoryService, connector: HostConnector): void {
   const ch = IpcChannels.inventory
+  handle(ch.testHost, (input: HostInput) => connector.test(input))
   handle(ch.listHosts, () => inventory.listHosts())
   handle(ch.saveHost, (input: HostInput) => inventory.saveHost(input))
   handle(ch.deleteHost, (id: string) => inventory.deleteHost(id))

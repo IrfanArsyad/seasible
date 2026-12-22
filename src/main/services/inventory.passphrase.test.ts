@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pickDefaultKeys } from '@shared/ssh-keys'
 import type { SecretStore } from '../security/secret-store'
-import { listPrivateKeys, readPrivateKey } from '../ssh/key-files'
+import { inspectKeyFile, listPrivateKeys, readPrivateKey, verifyPassphrase } from '../ssh/key-files'
 import { JsonStore } from '../storage/json-store'
 import { SshService } from './ssh.service'
 import { emptyInventory, InventoryService, type InventoryData } from './inventory.service'
@@ -143,10 +143,41 @@ describe.skipIf(!hasKeygen)('passphrase key default', () => {
 })
 
 describe('format key', () => {
-  it('key PuTTY diberi petunjuk konversi', async () => {
-    const path = join(sshDir, 'server.ppk')
-    writeFileSync(path, 'PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\n')
-    await expect(readPrivateKey(path)).rejects.toThrow(/PuTTYgen/)
+  it('key PuTTY (.ppk) dikenali dan otomatis dikonversi ke OpenSSH', async () => {
+    const fixture = (name: string): string =>
+      readFileSync(join(import.meta.dirname, '../ssh/__fixtures__', name), 'utf8')
+    const locked = join(sshDir, 'server.ppk')
+    const plain = join(sshDir, 'plain.ppk')
+    writeFileSync(locked, fixture('ppk_rsa_enc.ppk'))
+    writeFileSync(plain, fixture('ppk_rsa.ppk'))
+
+    const keys = await listPrivateKeys()
+    expect(keys.find((k) => k.name === 'server.ppk')).toMatchObject({
+      encrypted: true,
+      format: 'ppk'
+    })
+    expect(keys.find((k) => k.name === 'plain.ppk')).toMatchObject({
+      encrypted: false,
+      format: 'ppk'
+    })
+
+    expect(await readPrivateKey(plain)).toMatch(/^-----BEGIN OPENSSH PRIVATE KEY-----\n/)
+    await expect(readPrivateKey(locked)).rejects.toThrow(/memakai passphrase/)
+    await expect(readPrivateKey(locked, 'salah')).rejects.toThrow(/salah/)
+    expect(await readPrivateKey(locked, 'node.js')).toMatch(
+      /^-----BEGIN OPENSSH PRIVATE KEY-----\n/
+    )
+    await expect(verifyPassphrase(locked, 'salah')).rejects.toThrow(/salah/)
+    await expect(verifyPassphrase(locked, 'node.js')).resolves.toBeUndefined()
+  })
+
+  it('file yang dipilih lewat dialog diperiksa', async () => {
+    const pub = join(sshDir, 'server.pub')
+    writeFileSync(pub, 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0 user@pc\n')
+    await expect(inspectKeyFile(pub)).rejects.toThrow(/public key/)
+    const note = join(sshDir, 'catatan.txt')
+    writeFileSync(note, 'bukan key')
+    await expect(inspectKeyFile(note)).rejects.toThrow(/bukan private key/)
   })
 
   it('urutan key default: tanpa passphrase didahulukan', () => {

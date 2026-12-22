@@ -17,7 +17,7 @@ import { registerTerminalIpc } from './terminal.ipc'
 import { registerWorkflowIpc } from './workflows.ipc'
 
 export function registerIpc(container: Container): void {
-  registerInventoryIpc(container.inventory)
+  registerInventoryIpc(container.inventory, container.connector)
   registerPlaybookIpc(container.playbooks, container.environments)
   registerRunIpc(container.runs)
   registerProvisioningIpc(container.provisioning)

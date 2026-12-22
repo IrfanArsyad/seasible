@@ -1,4 +1,11 @@
-import type { Group, GroupInput, Host, HostImportResult, HostInput } from '@shared/types'
+import type {
+  Group,
+  GroupInput,
+  Host,
+  HostImportResult,
+  HostInput,
+  HostTestResult
+} from '@shared/types'
 import { api } from '../api/client'
 
 class InventoryStore {
@@ -30,6 +37,10 @@ class InventoryStore {
     const host = await api.inventory.saveHost($state.snapshot(input) as HostInput)
     await this.load()
     return host
+  }
+
+  testHost(input: HostInput): Promise<HostTestResult> {
+    return api.inventory.testHost($state.snapshot(input) as HostInput)
   }
 
   async importHosts(inputs: HostInput[]): Promise<HostImportResult> {

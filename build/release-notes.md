@@ -1,4 +1,4 @@
-- Asisten AI sekarang bisa menjalankan query SQL langsung ke MySQL/MariaDB dan PostgreSQL di server: cek tabel, hitung baris, verifikasi hasil restore.
-- Login database dibereskan di server sendiri (root lewat socket, /etc/mysql/debian.cnf, environment container Docker, atau DB_* dari file .env aplikasi). Password database tidak pernah terlihat oleh AI.
-- SELECT/SHOW/DESCRIBE berjalan langsung tanpa kartu izin, dikunci di transaksi read-only sehingga dijamin tidak mengubah data.
-- Query yang mengubah data dan impor dump (.sql / .sql.gz) menunggu persetujuan Anda; DROP, TRUNCATE, dan DELETE/UPDATE tanpa WHERE ditandai berisiko.
+- Key PuTTY (.ppk) sekarang bisa langsung dipakai untuk login ke server, tanpa konversi manual lewat PuTTYgen. Mendukung .ppk versi 2 dan 3 (RSA, ECDSA, Ed25519, DSA), dengan atau tanpa passphrase.
+- Konversi ke format OpenSSH dilakukan otomatis di memori saat key dipakai; file .ppk asli tidak diubah dan tidak ada salinan yang ditulis ke disk.
+- Menu "Pilih key" punya opsi "Cari file key…" untuk memilih key di folder mana pun (mis. .ppk di Documents atau Downloads).
+- Form tambah/edit host punya tombol "Test koneksi": mencoba login SSH dengan isian form sebelum disimpan, lalu menampilkan nama server, OS, waktu respons, dan apakah akses root (sudo) sudah siap, termasuk mengecek password sudo yang diisi.

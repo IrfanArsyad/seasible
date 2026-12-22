@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { pickDefaultKeys } from '@shared/ssh-keys'
   import { slide } from 'svelte/transition'
-  import type { Host, HostAuthMethod, HostInput } from '@shared/types'
+  import type { Host, HostAuthMethod, HostInput, HostTestResult } from '@shared/types'
   import { inventory } from '../../../stores/inventory.svelte'
   import { monitoring } from '../../../stores/monitoring.svelte'
   import { ssh } from '../../../stores/ssh.svelte'
@@ -153,12 +153,9 @@
   const sudoLinked = $derived(usesPassword && !useSu && sudoFromLogin)
   const keyFile = $derived(keyPath.split(/[\\/]/).pop())
 
-  async function submit(event: SubmitEvent): Promise<void> {
-    event.preventDefault()
-    saveTried = true
-    if (passwordMissing) return
-    saving = true
-    const input: HostInput = {
+  /** Isian form dalam bentuk yang dikirim ke main process, untuk simpan maupun uji koneksi. */
+  function buildInput(): HostInput {
+    return {
       ...form,
       privateKeyPath: usesKey ? form.privateKeyPath : '',
       passphrase: !showPassphrase ? undefined : passphrase || (clearPassphrase ? null : undefined),
@@ -170,6 +167,76 @@
           ? undefined
           : sudoPassword || (clearSudo ? null : undefined)
     }
+  }
+
+  /** Hasil uji koneksi terakhir, berlaku selama isian login tidak berubah. */
+  let test = $state<{ result: HostTestResult; signature: string } | null>(null)
+  let testing = $state(false)
+  let testBox = $state<HTMLDivElement>()
+  const signature = $derived(
+    JSON.stringify([
+      form.address.trim(),
+      form.port,
+      form.user.trim(),
+      authMethod,
+      usesKey ? keyPath : '',
+      passphrase,
+      password,
+      sudoPassword,
+      sudoLinked,
+      form.becomeMethod,
+      clearPassphrase,
+      clearPassword,
+      clearSudo
+    ])
+  )
+  const testResult = $derived(test?.signature === signature ? test.result : null)
+  /** Login berhasil tetapi akses root belum beres. */
+  const testWarns = $derived(
+    testResult?.ok === true &&
+      (testResult.sudoPasswordOk === false ||
+        testResult.sudo === 'none' ||
+        (testResult.sudo === 'password' && testResult.sudoPasswordOk === undefined) ||
+        (useSu && !sudoPassword && !sudoStored))
+  )
+  const testDetails = $derived(
+    testResult?.ok
+      ? [
+          testResult.hostname,
+          testResult.os,
+          testResult.latencyMs !== undefined ? `${testResult.latencyMs} ms` : ''
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
+  )
+
+  async function testConnection(): Promise<void> {
+    if (!form.address.trim()) {
+      test = {
+        signature,
+        result: { ok: false, issue: 'network', message: 'Isi alamat host dulu.' }
+      }
+    } else {
+      testing = true
+      const at = signature
+      const result = await attempt(() => inventory.testHost(buildInput()))
+      testing = false
+      if (result) test = { result, signature: at }
+    }
+    await tick()
+    revealTest()
+  }
+
+  /** Tampilkan hasil uji di area form yang bisa digulir; dipanggil lagi setelah animasi muncul. */
+  const revealTest = (): void => testBox?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+
+  async function submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault()
+    saveTried = true
+    if (passwordMissing) return
+    saving = true
+    const input = buildInput()
     const saved = await attempt(
       () => inventory.saveHost(input),
       host ? 'Host diperbarui.' : 'Host ditambahkan.'
@@ -261,7 +328,7 @@
             label="Private key (opsional)"
             bind:value={form.privateKeyPath}
             placeholder="Kosongkan untuk key di control node"
-            hint="Key di komputer ini. Saat run, key diunggah sementara ke control node lalu dihapus."
+            hint="Key di komputer ini, format OpenSSH atau PuTTY (.ppk). Saat run, key diunggah sementara ke control node lalu dihapus."
           />
         </div>
       {/if}
@@ -351,6 +418,22 @@
           {/if}
         </div>
       {/if}
+
+      {#if testResult}
+        <div bind:this={testBox} transition:slide={{ duration: 160 }} onintroend={revealTest}>
+          <Alert
+            tone={!testResult.ok ? 'danger' : testWarns ? 'warning' : 'success'}
+            icon={testResult.ok ? 'plug' : undefined}
+            title={testResult.ok ? testResult.message : 'Gagal terhubung'}
+          >
+            {#if testResult.ok}
+              {#if testDetails}<span class="font-mono text-xs">{testDetails}</span>{/if}
+            {:else}
+              {testResult.message}
+            {/if}
+          </Alert>
+        </div>
+      {/if}
     </FormSection>
 
     <FormSection title="Lainnya" icon="layers">
@@ -373,6 +456,16 @@
   </form>
 
   {#snippet footer()}
+    <Button
+      icon="plug"
+      class="mr-auto"
+      loading={testing}
+      disabled={saving}
+      onclick={testConnection}
+      tooltip="Coba login SSH dengan isian form ini tanpa menyimpan"
+    >
+      Test koneksi
+    </Button>
     <Button variant="ghost" onclick={onclose}>Batal</Button>
     <Button variant="primary" type="submit" form="host-form" icon="save" loading={saving}>
       Simpan

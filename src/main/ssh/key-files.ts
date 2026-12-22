@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { SshKeyFile } from '@shared/types'
 import { SshIssueError } from './issue'
 import { decryptPrivateKey, WrongPassphraseError } from './key-decrypt'
 import { expandLocalPath, localSshDir } from './local-paths'
+import { convertPpk, isPuttyKey, ppkIsEncrypted } from './ppk'
 
 const NOT_KEYS = /^(known_hosts.*|authorized_keys.*|config|environment)$|\.pub$/
 const MAX_KEY_SIZE = 32 * 1024
@@ -18,11 +20,12 @@ function looksLikePrivateKey(content: string): boolean {
   return text.startsWith('-----BEGIN') && text.includes('PRIVATE KEY-----')
 }
 
-const isPuttyKey = (content: string): boolean =>
-  cleanKeyText(content).startsWith('PuTTY-User-Key-File')
+/** Private key yang bisa dipakai: format OpenSSH/PEM, atau PuTTY (.ppk) yang dikonversi. */
+const isKeyFile = (content: string): boolean => looksLikePrivateKey(content) || isPuttyKey(content)
 
-/** Deteksi passphrase untuk format PEM lama maupun format OpenSSH baru. */
+/** Deteksi passphrase untuk format PEM lama, format OpenSSH baru, dan PuTTY (.ppk). */
 export function isEncryptedKey(content: string): boolean {
+  if (isPuttyKey(content)) return ppkIsEncrypted(content)
   if (content.includes('ENCRYPTED')) return true
 
   const body = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]+?)-----END/.exec(content)?.[1]
@@ -36,6 +39,26 @@ export function isEncryptedKey(content: string): boolean {
   const length = data.readUInt32BE(magic.length)
   const cipher = data.toString('latin1', magic.length + 4, magic.length + 4 + length)
   return cipher !== 'none'
+}
+
+function describeKey(path: string, name: string, content: string): SshKeyFile | null {
+  if (!isKeyFile(content)) return null
+  const putty = isPuttyKey(content)
+  return {
+    path,
+    name,
+    encrypted: isEncryptedKey(content),
+    ...(putty ? { format: 'ppk' as const } : {})
+  }
+}
+
+/**
+ * Periksa file key yang dipilih lewat dialog. Error bila file bukan private key, supaya
+ * salah pilih (mis. file .pub) langsung ketahuan.
+ */
+export async function inspectKeyFile(path: string): Promise<SshKeyFile> {
+  const { fullPath, content } = await readKeyFile(path)
+  return describeKey(fullPath, basename(fullPath), content)!
 }
 
 /** Daftar private key di ~/.ssh. File yang bukan key dilewati tanpa error. */
@@ -57,8 +80,7 @@ export async function listPrivateKeys(): Promise<SshKeyFile[]> {
           const info = await stat(path)
           if (!info.isFile() || info.size > MAX_KEY_SIZE) return null
           const content = await readFile(path, 'utf8')
-          if (!looksLikePrivateKey(content)) return null
-          return { path, name, encrypted: isEncryptedKey(content) }
+          return describeKey(path, name, content)
         } catch {
           return null
         }
@@ -103,14 +125,32 @@ async function readKeyFile(path: string): Promise<{ fullPath: string; content: s
   } catch (error) {
     throw new Error(`Private key tidak bisa dibaca: ${fullPath}`, { cause: error })
   }
-  if (isPuttyKey(content)) {
-    throw new Error(
-      `Key ${basename(fullPath)} berformat PuTTY (.ppk). Buka PuTTYgen, Load key ini, pilih Conversions › Export OpenSSH key, lalu pakai file hasilnya.`
-    )
-  }
-  if (!looksLikePrivateKey(content))
-    throw new Error(`File ${basename(fullPath)} bukan private key.`)
+  if (/^ssh-\S+ AAAA/.test(cleanKeyText(content)))
+    throw new Error(`File ${basename(fullPath)} adalah public key. Pilih file private key-nya.`)
+  if (!isKeyFile(content)) throw new Error(`File ${basename(fullPath)} bukan private key.`)
   return { fullPath, content: cleanKeyText(content) }
+}
+
+const ppkCache = new Map<string, string>()
+
+/**
+ * Konversi .ppk ke OpenSSH. Argon2 pada .ppk versi 3 sengaja lambat, jadi hasilnya diingat
+ * selama isi file dan passphrase sama (kuncinya hash, bukan passphrase itu sendiri).
+ */
+async function ppkToOpenSsh(
+  fullPath: string,
+  content: string,
+  passphrase: string | null | undefined
+): Promise<string> {
+  const id = createHash('sha256')
+    .update(`${fullPath.toLowerCase()}\0${passphrase ?? ''}\0${content}`)
+    .digest('hex')
+  const cached = ppkCache.get(id)
+  if (cached) return cached
+  const text = await convertPpk(content, passphrase)
+  if (ppkCache.size >= 32) ppkCache.clear()
+  ppkCache.set(id, text)
+  return text
 }
 
 /** Pastikan passphrase membuka key. Dipanggil saat host disimpan. */
@@ -122,7 +162,8 @@ export async function verifyPassphrase(path: string, passphrase: string): Promis
     )
   }
   try {
-    decryptPrivateKey(content, passphrase)
+    if (isPuttyKey(content)) await ppkToOpenSsh(fullPath, content, passphrase)
+    else decryptPrivateKey(content, passphrase)
   } catch (error) {
     if (error instanceof WrongPassphraseError) {
       throw new Error(`Passphrase untuk key ${basename(fullPath)} salah.`, { cause: error })
@@ -151,7 +192,9 @@ export async function readPrivateKey(
       throw new SshIssueError('passphrase', `Key ${name} memakai passphrase. ${fixHint}`)
     }
     try {
-      content = decryptPrivateKey(raw, passphrase)
+      content = isPuttyKey(raw)
+        ? await ppkToOpenSsh(fullPath, raw, passphrase)
+        : decryptPrivateKey(raw, passphrase)
     } catch (error) {
       if (error instanceof WrongPassphraseError) {
         throw new SshIssueError('passphrase', `Passphrase untuk key ${name} salah. ${fixHint}`, {
@@ -160,6 +203,8 @@ export async function readPrivateKey(
       }
       throw error
     }
+  } else if (isPuttyKey(raw)) {
+    content = await ppkToOpenSsh(fullPath, raw, null)
   }
 
   const normalized = content.replace(/\r\n/g, '\n')
