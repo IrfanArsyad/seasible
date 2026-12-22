@@ -52,7 +52,7 @@
         </span>
         <span class="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
           <span
-            class="block h-full rounded-full bg-primary-500 transition-[width]"
+            class="block h-full rounded-full bg-sky-500 transition-[width]"
             style:width="{status?.percent ?? 0}%"
           ></span>
         </span>

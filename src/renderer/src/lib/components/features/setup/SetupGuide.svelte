@@ -411,7 +411,7 @@
           aria-valuenow={completed}
         >
           <span
-            class="block h-full rounded-full bg-primary-500 transition-[width] duration-500"
+            class="block h-full rounded-full bg-emerald-500 transition-[width] duration-500"
             style:width="{(completed / STEPS.length) * 100}%"
           ></span>
         </span>

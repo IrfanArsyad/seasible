@@ -231,7 +231,7 @@
           <div
             class={[
               'h-full transition-all duration-500',
-              job.status === 'failed' ? 'bg-red-400' : 'bg-primary-500'
+              job.status === 'failed' ? 'bg-red-400' : 'bg-sky-500'
             ]}
             style:width={`${Math.round((doneSteps / Math.max(1, job.steps.length)) * 100)}%`}
           ></div>

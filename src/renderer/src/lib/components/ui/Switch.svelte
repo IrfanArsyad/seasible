@@ -33,10 +33,10 @@
       onchange={(e) => onchange?.(e.currentTarget.checked)}
     />
     <span
-      class="h-[18px] w-8 rounded-full border border-transparent bg-zinc-700 shadow-xs transition-colors duration-200 peer-checked:bg-primary-500 peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring"
+      class="h-[18px] w-8 rounded-full border border-transparent bg-zinc-600 shadow-xs transition-colors duration-200 peer-checked:bg-emerald-500 peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring"
     ></span>
     <span
-      class="absolute top-[3px] left-[3px] size-3 rounded-full bg-solid-white shadow-sm transition-[transform,background-color] peer-checked:bg-on-primary duration-200 ease-[cubic-bezier(.4,1.6,.6,1)] peer-checked:translate-x-3.5"
+      class="absolute top-[3px] left-[3px] size-3 rounded-full bg-solid-white shadow-sm transition-[transform,background-color] duration-200 ease-[cubic-bezier(.4,1.6,.6,1)] peer-checked:translate-x-3.5"
     ></span>
   </span>
   <span class={['flex min-w-0 flex-col gap-0.5', hideLabel && 'sr-only']}>

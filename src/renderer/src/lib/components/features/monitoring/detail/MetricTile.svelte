@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon, Sparkline, type IconName, type SparkPoint } from '../../../ui'
+  import { Icon, Sparkline, type IconName, type SparkHue, type SparkPoint } from '../../../ui'
 
   /**
    * Satu angka utama dengan keterangan, bar tipis, dan grafik riwayat (opsional).
@@ -15,9 +15,31 @@
     percent?: number | null
     points?: SparkPoint[]
     format?: (value: number) => string
+    /** Warna grafik riwayat; sama dengan warna ikon. */
+    hue?: SparkHue
+    /** Batas atas grafik; default 100 (persen). */
+    max?: number
+    /** Seri kedua, mis. unggah di samping unduh. */
+    secondary?: SparkPoint[]
+    secondaryHue?: SparkHue
+    names?: [string, string]
   }
 
-  let { label, icon, tint, value, detail, percent, points, format }: Props = $props()
+  let {
+    label,
+    icon,
+    tint,
+    value,
+    detail,
+    percent,
+    points,
+    format,
+    hue,
+    max,
+    secondary,
+    secondaryHue,
+    names
+  }: Props = $props()
 
   const level = $derived(
     percent == null ? 'none' : percent >= 90 ? 'critical' : percent >= 75 ? 'warn' : 'ok'
@@ -52,6 +74,17 @@
     </div>
   {/if}
   {#if points}
-    <Sparkline label={`Riwayat ${label}`} {points} height={40} {format} />
+    <Sparkline
+      label={`Riwayat ${label}`}
+      {points}
+      height={44}
+      {format}
+      {hue}
+      {max}
+      {secondary}
+      {secondaryHue}
+      {names}
+      stats
+    />
   {/if}
 </div>

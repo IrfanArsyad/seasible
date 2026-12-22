@@ -115,7 +115,7 @@
             {cpu == null ? '–' : `${Math.round(cpu)}%`}
           </span>
         </div>
-        <Sparkline label={`CPU ${host.name}`} points={history?.cpu ?? []} height={30} />
+        <Sparkline label={`CPU ${host.name}`} points={history?.cpu ?? []} height={30} hue="sky" />
       </div>
       <div class="min-w-0">
         <div class="flex items-baseline justify-between gap-2">
@@ -126,7 +126,12 @@
             {ram == null ? '–' : `${Math.round(ram)}%`}
           </span>
         </div>
-        <Sparkline label={`RAM ${host.name}`} points={history?.memory ?? []} height={30} />
+        <Sparkline
+          label={`RAM ${host.name}`}
+          points={history?.memory ?? []}
+          height={30}
+          hue="violet"
+        />
       </div>
       <div class="col-span-2 flex flex-col gap-1.5">
         <Meter

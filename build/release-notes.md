@@ -1,3 +1,4 @@
-- Perbaikan tampilan mode gelap: tombol geser (Aktif/Nonaktif, Check mode, dan pengaturan) kembali terlihat jelas.
-- Bar Disk/RAM yang normal kembali hijau supaya status server mudah dibaca.
-- Termasuk fitur 0.8.5: Asisten AI membuat dokumen MD/PDF yang bisa dibagikan ke WhatsApp dan Telegram Desktop.
+- Grafik monitoring kembali berwarna dan lebih detail: CPU biru, RAM ungu, Load hijau, Jaringan (unduh dan unggah dalam satu grafik), dan Swap merah muda.
+- Setiap grafik di detail server kini punya garis bantu serta ringkasan min, rata-rata, maks, dan rentang waktu. Arahkan kursor untuk melihat nilai per waktu.
+- Load, Jaringan, dan Swap sekarang punya grafik riwayat, tidak hanya angka.
+- Toggle aktif berwarna hijau supaya jelas di mode terang maupun gelap; tautan dan aksen kecil kembali memakai mint Seasible, tombol utama tetap hitam/putih.

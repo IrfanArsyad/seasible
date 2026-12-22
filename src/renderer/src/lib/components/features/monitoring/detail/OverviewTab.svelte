@@ -27,6 +27,12 @@
   const swapUsed = $derived(
     metrics.memory ? metrics.memory.swapTotalKb - metrics.memory.swapFreeKb : 0
   )
+  /** Batas atas grafik yang skalanya bukan persen: sedikit di atas nilai tertinggi. */
+  const ceiling = (...series: { v: number | null }[][]): number =>
+    Math.max(...series.flat().map((p) => p.v ?? 0), 0) * 1.2 || 1
+  const loadMax = $derived(Math.max(ceiling(history?.load ?? []), metrics.cores ?? 1))
+  const netMax = $derived(ceiling(history?.rx ?? [], history?.tx ?? []))
+
   const loadPercent = $derived(
     metrics.load && metrics.cores ? (metrics.load[0] / metrics.cores) * 100 : null
   )
@@ -95,6 +101,7 @@
       label="CPU"
       icon="zap"
       tint="text-sky-400"
+      hue="sky"
       value={metrics.cpuPercent == null ? '–' : `${Math.round(metrics.cpuPercent)}%`}
       detail={metrics.cores ? `${metrics.cores} core` : undefined}
       percent={metrics.cpuPercent}
@@ -104,6 +111,7 @@
       label="RAM"
       icon="database"
       tint="text-violet-400"
+      hue="violet"
       value={ram == null ? '–' : `${Math.round(ram)}%`}
       detail={metrics.memory
         ? `${formatKb(metrics.memory.totalKb - metrics.memory.availableKb)} / ${formatKb(metrics.memory.totalKb)}`
@@ -115,6 +123,7 @@
       label={`Disk ${root?.mount ?? ''}`}
       icon="drive"
       tint="text-amber-400"
+      hue="amber"
       value={root ? `${Math.round(diskPercent(root))}%` : '–'}
       detail={root ? `${formatKb(root.usedKb)} / ${formatKb(root.totalKb)}` : undefined}
       percent={root ? diskPercent(root) : null}
@@ -123,28 +132,41 @@
       label="Load"
       icon="activity"
       tint="text-emerald-400"
+      hue="emerald"
       value={metrics.load ? metrics.load[0].toFixed(2) : '–'}
       detail={metrics.load
         ? `5m ${metrics.load[1].toFixed(2)} · 15m ${metrics.load[2].toFixed(2)}`
         : undefined}
       percent={loadPercent}
+      points={history?.load ?? []}
+      max={loadMax}
+      format={(v) => v.toFixed(2)}
     />
     <MetricTile
       label="Jaringan"
       icon="network"
       tint="text-cyan-400"
+      hue="cyan"
       value={`↓ ${formatRate(metrics.network?.rxRate)}`}
       detail={`↑ ${formatRate(metrics.network?.txRate)}`}
+      points={history?.rx ?? []}
+      secondary={history?.tx ?? []}
+      secondaryHue="amber"
+      names={['↓', '↑']}
+      max={netMax}
+      format={(v) => formatRate(v)}
     />
     <MetricTile
       label="Swap"
       icon="layers"
       tint="text-pink-400"
+      hue="pink"
       value={metrics.memory?.swapTotalKb ? formatKb(swapUsed) : 'Tidak ada'}
       detail={metrics.memory?.swapTotalKb
         ? `dari ${formatKb(metrics.memory.swapTotalKb)}`
         : undefined}
       percent={metrics.memory?.swapTotalKb ? (swapUsed / metrics.memory.swapTotalKb) * 100 : null}
+      points={metrics.memory?.swapTotalKb ? (history?.swap ?? []) : undefined}
     />
   </section>
 

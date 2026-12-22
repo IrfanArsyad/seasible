@@ -20,7 +20,7 @@
     danger: 'border-red-500/25 bg-red-500/10 text-red-300',
     warning: 'border-amber-500/25 bg-amber-500/10 text-amber-300',
     info: 'border-sky-500/25 bg-sky-500/10 text-sky-300',
-    primary: 'border-primary-500/25 bg-primary-500/10 text-primary-300'
+    primary: 'border-brand/30 bg-brand/10 text-brand-text'
   }
 </script>
 

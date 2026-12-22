@@ -18,7 +18,16 @@ export const INTERVAL_OPTIONS = [
 export interface HostHistory {
   cpu: SparkPoint[]
   memory: SparkPoint[]
+  /** Load average 1 menit. */
+  load: SparkPoint[]
+  /** Laju unduh dan unggah jaringan (byte/detik). */
+  rx: SparkPoint[]
+  tx: SparkPoint[]
+  /** Persen swap terpakai. */
+  swap: SparkPoint[]
 }
+
+const EMPTY_HISTORY: HostHistory = { cpu: [], memory: [], load: [], rx: [], tx: [], swap: [] }
 
 /** Persen RAM terpakai (total dikurangi yang tersedia). */
 export function memoryPercent(m: HostMetrics): number | null {
@@ -185,11 +194,21 @@ class MonitoringStore {
     this.metrics.set(m.hostId, m)
     this.lastUpdated = Date.now()
     const t = new Date(m.collectedAt).getTime()
-    const prev = this.history.get(m.hostId) ?? { cpu: [], memory: [] }
+    const prev = this.history.get(m.hostId) ?? EMPTY_HISTORY
     const online = m.status === 'online'
+    const add = (series: SparkPoint[], v: number | null | undefined): SparkPoint[] =>
+      [...series, { t, v: online ? (v ?? null) : null }].slice(-HISTORY)
+    const swapTotal = m.memory?.swapTotalKb ?? 0
     this.history.set(m.hostId, {
-      cpu: [...prev.cpu, { t, v: online ? (m.cpuPercent ?? null) : null }].slice(-HISTORY),
-      memory: [...prev.memory, { t, v: online ? memoryPercent(m) : null }].slice(-HISTORY)
+      cpu: add(prev.cpu, m.cpuPercent),
+      memory: add(prev.memory, memoryPercent(m)),
+      load: add(prev.load, m.load?.[0]),
+      rx: add(prev.rx, m.network?.rxRate),
+      tx: add(prev.tx, m.network?.txRate),
+      swap: add(
+        prev.swap,
+        swapTotal ? ((swapTotal - (m.memory?.swapFreeKb ?? 0)) / swapTotal) * 100 : null
+      )
     })
   }
 

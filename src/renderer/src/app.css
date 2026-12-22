@@ -18,11 +18,13 @@
    * - Mint logo (#00DEB7) tetap tersedia sebagai --color-brand untuk logo dan sorotan merek.
    * Nilai di bawah untuk tema gelap; tema terang menimpanya di :root[data-theme='light'].
    */
-  --color-primary-50: #ffffff;
-  --color-primary-100: #fafafa;
-  --color-primary-200: #f5f5f5;
-  --color-primary-300: #f0f0f0;
-  --color-primary-400: #fafafa;
+  /* 100-400: teks aksen (tautan, chip aktif, tombol soft) memakai mint logo supaya informatif. */
+  --color-primary-50: #e6fff9;
+  --color-primary-100: #c0fbee;
+  --color-primary-200: #8af5df;
+  --color-primary-300: #4eeccd;
+  --color-primary-400: #1de3bf;
+  /* 500-600: tombol utama netral (putih di tema gelap). */
   --color-primary-500: #fafafa;
   --color-primary-600: #e5e5e5;
   --color-primary-700: #d4d4d4;
@@ -113,11 +115,12 @@
   --color-zinc-950: #f5f5f5;
   --color-white: #0a0a0a;
 
-  --color-primary-50: #0a0a0a;
-  --color-primary-100: #171717;
-  --color-primary-200: #171717;
-  --color-primary-300: #171717;
-  --color-primary-400: #171717;
+  /* Mint tua sebagai teks aksen supaya terbaca di latar putih; tombol utama hitam. */
+  --color-primary-50: #003d33;
+  --color-primary-100: #004d40;
+  --color-primary-200: #005a4b;
+  --color-primary-300: #00715e;
+  --color-primary-400: #00806a;
   --color-primary-500: #171717;
   --color-primary-600: #2e2e2e;
   --color-primary-700: #404040;

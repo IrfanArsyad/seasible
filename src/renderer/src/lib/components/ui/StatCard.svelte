@@ -18,7 +18,7 @@
 
   const tones: Record<Tone, string> = {
     neutral: 'text-zinc-400 bg-white/[0.04] ring-white/[0.06]',
-    primary: 'text-primary-300 bg-primary-500/10 ring-primary-500/20',
+    primary: 'text-brand-text bg-brand/10 ring-brand/25',
     sky: 'text-sky-300 bg-sky-500/10 ring-sky-500/20',
     violet: 'text-violet-300 bg-violet-500/10 ring-violet-500/20',
     emerald: 'text-emerald-300 bg-emerald-500/10 ring-emerald-500/20',

@@ -4,6 +4,19 @@
     t: number
     v: number | null
   }
+
+  /** Warna grafik per jenis metrik, supaya CPU, RAM, dan lainnya mudah dibedakan. */
+  export type SparkHue = 'sky' | 'violet' | 'amber' | 'emerald' | 'cyan' | 'pink' | 'rose'
+
+  const HUES: Record<SparkHue, { line: string; area: string; dot: string }> = {
+    sky: { line: 'stroke-sky-400', area: 'fill-sky-400/12', dot: 'fill-sky-400' },
+    violet: { line: 'stroke-violet-400', area: 'fill-violet-400/12', dot: 'fill-violet-400' },
+    amber: { line: 'stroke-amber-400', area: 'fill-amber-400/12', dot: 'fill-amber-400' },
+    emerald: { line: 'stroke-emerald-400', area: 'fill-emerald-400/12', dot: 'fill-emerald-400' },
+    cyan: { line: 'stroke-cyan-400', area: 'fill-cyan-400/12', dot: 'fill-cyan-400' },
+    pink: { line: 'stroke-pink-400', area: 'fill-pink-400/12', dot: 'fill-pink-400' },
+    rose: { line: 'stroke-rose-400', area: 'fill-rose-400/12', dot: 'fill-rose-400' }
+  }
 </script>
 
 <script lang="ts">
@@ -14,6 +27,16 @@
     height?: number
     label: string
     format?: (value: number) => string
+    hue?: SparkHue
+    /** Tampilkan ringkasan min, rata-rata, dan maks di bawah grafik. */
+    stats?: boolean
+    /** Garis bantu horizontal tipis (25/50/75% dari maks). */
+    grid?: boolean
+    /** Seri kedua tanpa area, mis. unggah di samping unduh. Memakai `secondaryHue`. */
+    secondary?: SparkPoint[]
+    secondaryHue?: SparkHue
+    /** Nama kedua seri untuk tooltip, mis. ['unduh', 'unggah']. */
+    names?: [string, string]
   }
 
   let {
@@ -21,8 +44,18 @@
     max = 100,
     height = 36,
     label,
-    format = (v) => `${Math.round(v)}%`
+    format = (v) => `${Math.round(v)}%`,
+    hue = 'sky',
+    stats = false,
+    grid = true,
+    secondary = [],
+    secondaryHue = 'amber',
+    names
   }: Props = $props()
+
+  const colors = $derived(HUES[hue])
+  const colors2 = $derived(HUES[secondaryHue])
+  const valid2 = $derived(secondary.filter((p): p is { t: number; v: number } => p.v != null))
 
   let width = $state(0)
   let hover = $state<number | null>(null)
@@ -45,7 +78,27 @@
       : ''
   )
   const area = $derived(line ? `${line}L${width},${height}L0,${height}Z` : '')
+  const line2 = $derived(
+    span && valid2.length > 1
+      ? valid2
+          .filter((p) => p.t >= span.from)
+          .map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`)
+          .join('')
+      : ''
+  )
   const active = $derived(hover == null ? null : valid[hover])
+  /** Nilai seri kedua pada waktu yang sama dengan titik yang disorot. */
+  const active2 = $derived(active ? valid2.find((p) => p.t === active.t) : undefined)
+  const summary = $derived.by(() => {
+    if (!valid.length) return null
+    const values = valid.map((p) => p.v)
+    return {
+      min: Math.min(...values),
+      max: Math.max(...values),
+      avg: values.reduce((a, b) => a + b, 0) / values.length,
+      minutes: span ? Math.max(1, Math.round((span.to - span.from) / 60_000)) : 0
+    }
+  })
 
   function move(event: PointerEvent): void {
     if (!span || !valid.length) return
@@ -77,11 +130,34 @@
       onpointermove={move}
       onpointerleave={() => (hover = null)}
     >
-      <path d={area} class="fill-primary-500/10" />
+      {#if grid}
+        {#each [0.25, 0.5, 0.75] as level (level)}
+          <line
+            x1="0"
+            x2={width}
+            y1={y(max * level)}
+            y2={y(max * level)}
+            class="stroke-white/[0.06]"
+            stroke-width="1"
+            stroke-dasharray="2 3"
+          />
+        {/each}
+      {/if}
+      <path d={area} class={colors.area} />
+      {#if line2}
+        <path
+          d={line2}
+          fill="none"
+          class={colors2.line}
+          stroke-width="1.5"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+      {/if}
       <path
         d={line}
         fill="none"
-        class="stroke-primary-400"
+        class={colors.line}
         stroke-width="2"
         stroke-linejoin="round"
         stroke-linecap="round"
@@ -100,7 +176,7 @@
           cx={x(active.t)}
           cy={y(active.v)}
           r="4"
-          class="fill-primary-400 stroke-card"
+          class={[colors.dot, 'stroke-card']}
           stroke-width="2"
         />
       {/if}
@@ -113,7 +189,12 @@
         style:left={`${Math.min(Math.max(x(active.t), 40), width - 40)}px`}
         style:transform="translateX(-50%)"
       >
+        {#if names}<span class="text-zinc-500">{names[0]}</span>{/if}
         <span class="font-semibold tabular-nums">{format(active.v)}</span>
+        {#if active2}
+          <span class="text-zinc-500">· {names?.[1] ?? ''}</span>
+          <span class="font-semibold tabular-nums">{format(active2.v)}</span>
+        {/if}
         <span class="text-zinc-500">· {time(active.t)}</span>
       </div>
     {/if}
@@ -121,3 +202,11 @@
     <div class="flex h-full items-center text-[11px] text-zinc-600">Mengumpulkan data…</div>
   {/if}
 </div>
+{#if stats && summary && span}
+  <p class="mt-1 flex flex-wrap gap-x-2.5 text-[10.5px] text-zinc-500 tabular-nums">
+    <span>min <b class="font-medium text-zinc-300">{format(summary.min)}</b></span>
+    <span>rata² <b class="font-medium text-zinc-300">{format(summary.avg)}</b></span>
+    <span>maks <b class="font-medium text-zinc-300">{format(summary.max)}</b></span>
+    <span class="ml-auto">{summary.minutes} menit terakhir</span>
+  </p>
+{/if}
