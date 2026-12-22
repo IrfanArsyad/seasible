@@ -1,14 +1,25 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { basename, posix } from 'node:path'
-import { Transform } from 'node:stream'
-import type { Client } from 'ssh2'
-import type { Host } from '@shared/types'
-import { pipeRoot, pushRoot, runRoot, sq } from '../clone/remote'
-import { forbiddenLocalPath, localPath } from './local-files'
-import type { InventoryService } from '../services/inventory.service'
-import type { HostConnector } from '../ssh/host-connector'
+import { posix } from 'node:path'
+import { pipeRoot, sq } from '../clone/remote'
+import {
+  CRITICAL_FILE,
+  cleanPath,
+  DENIED,
+  findHost,
+  formatBytes,
+  GUNZIP,
+  GZIP,
+  MAX_WRITE,
+  open,
+  OWNER,
+  type ServerToolContext,
+  type Side,
+  sh,
+  SYSTEM_AREA,
+  SYSTEM_ROOTS
+} from './server-shared'
+import { uploadLocalFile } from './upload'
+
+export { formatBytes, type ServerToolContext } from './server-shared'
 import { forbiddenPath, redactSecrets } from './diagnostics'
 import { lineDiff } from './line-diff'
 
@@ -56,7 +67,7 @@ export const SERVER_TOOLS = [
     function: {
       name: 'upload_local_file',
       description:
-        'Unggah satu file dari komputer pengguna (Windows, misalnya D:\\backup\\db.sql.gz) ke server, berapa pun ukurannya. Dikirim langsung lewat SSH sebagai root, dicek ukuran dan SHA-256-nya; file setengah jadi tidak pernah tertinggal. Butuh persetujuan pengguna. Cari dulu path-nya dengan list_local_files bila belum pasti. Untuk folder, minta pengguna mengompresnya jadi .zip/.tar.gz dulu.',
+        'Unggah satu file dari komputer pengguna (Windows, misalnya D:\\backup\\db.sql.gz) ke server, berapa pun ukurannya. Dikirim ala torrent lewat SSH sebagai root: potongan 8 MB dikirim paralel dan dicek SHA-256-nya satu per satu, koneksi putus disambung ulang otomatis, dan bila tetap berhenti, panggil lagi dengan argumen yang sama untuk melanjutkan (potongan yang sudah ada tidak dikirim ulang). File tujuan baru muncul setelah SHA-256 seluruh file cocok. Butuh persetujuan pengguna. Cari dulu path-nya dengan list_local_files bila belum pasti. Untuk folder, minta pengguna mengompresnya jadi .zip/.tar.gz dulu.',
       parameters: {
         type: 'object',
         properties: {
@@ -109,98 +120,6 @@ export const SERVER_TOOLS = [
     }
   }
 ] as const
-
-export interface ServerToolContext {
-  inventory: InventoryService
-  connector: HostConnector
-  signal: AbortSignal
-  /** Kartu izin; true bila disetujui. `reason` kosong = boleh otomatis di mode Otomatis. */
-  approve(request: {
-    title: string
-    command: string
-    target: string
-    asRoot: boolean
-    reason: string
-  }): Promise<boolean>
-  progress(summary: string, status: 'running' | 'done' | 'error' | 'denied'): void
-  /** Folder di komputer ini yang tidak boleh diunggah (data rahasia Seasible). */
-  privateDirs?: string[]
-}
-
-const DENIED = 'Pengguna MENOLAK aksi ini. Jangan ulangi; tanyakan atau tawarkan alternatif.'
-const GZIP = '(command -v pigz >/dev/null 2>&1 && pigz -1 || gzip -1)'
-const GUNZIP = '(command -v pigz >/dev/null 2>&1 && pigz -dc || gzip -dc)'
-const MAX_WRITE = 512 * 1024
-const OWNER = /^[a-z_][\w.-]*(:[a-z_][\w.-]*)?$/i
-/** Folder sistem yang tidak boleh jadi tujuan salinan secara utuh. */
-const SYSTEM_ROOTS =
-  /^\/(bin|sbin|lib|lib32|lib64|libx32|usr|boot|proc|sys|dev|run|etc|var|opt|home|root|srv|tmp)?$/
-const SYSTEM_AREA = /^\/(etc|usr|boot|bin|sbin|lib\w*|var\/lib)\//
-const CRITICAL_FILE =
-  /^\/etc\/(ssh\/|sudoers|fstab$|crypttab$|network\/|netplan\/|hosts$|resolv\.conf$|pam\.d\/|security\/|default\/grub$)|^\/boot\/|authorized_keys$/
-
-export const formatBytes = (bytes: number): string => {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit++
-  }
-  return `${value.toFixed(value < 10 && unit ? 1 : 0)} ${units[unit]}`
-}
-
-function cleanPath(raw: unknown): string {
-  const value = String(raw ?? '').trim()
-  if (!value.startsWith('/') || /[\0\n\r]/.test(value))
-    throw new Error(`Path harus absolut, misalnya /home/app. Diterima: "${value}".`)
-  const path = posix.normalize(value)
-  return path.length > 1 ? path.replace(/\/+$/, '') : path
-}
-
-interface Side {
-  host: Host
-  client: Client
-  password: string | null
-}
-
-async function findHost(inventory: InventoryService, raw: unknown): Promise<Host> {
-  const name = String(raw ?? '').trim()
-  const hosts = await inventory.listHosts()
-  const host = hosts.find((h) => h.name === name)
-  if (!host)
-    throw new Error(
-      `Host "${name}" tidak ada di inventory. Yang ada: ${hosts.map((h) => h.name).join(', ') || '(kosong)'}`
-    )
-  if (host.disabled) throw new Error(`Host ${host.name} sedang nonaktif di Inventory.`)
-  if (host.becomeMethod === 'su' && host.user !== 'root')
-    throw new Error(
-      `${host.name} memakai su untuk root; tool ini butuh login root atau sudo. Pakai run_command.`
-    )
-  return host
-}
-
-async function open(ctx: ServerToolContext, host: Host): Promise<Side> {
-  const [client, password] = await Promise.all([
-    ctx.connector.connect(host),
-    ctx.inventory.sudoPasswordFor(host.id)
-  ])
-  return { host, client, password }
-}
-
-function sh(
-  side: Side,
-  command: string,
-  ctx: ServerToolContext,
-  options: { input?: string; full?: boolean } = {}
-): ReturnType<typeof runRoot> {
-  return runRoot(side.client, command, side.password, {
-    timeoutMs: 180_000,
-    signal: ctx.signal,
-    input: options.input,
-    fullStdout: options.full
-  })
-}
 
 export async function runServerTool(
   name: string,
@@ -364,162 +283,6 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
     throw error
   } finally {
     for (const side of sides) side.client.end()
-  }
-}
-
-/* ---------- upload_local_file ---------- */
-
-async function uploadLocalFile(
-  args: Record<string, unknown>,
-  ctx: ServerToolContext
-): Promise<string> {
-  const local = localPath(args.local_path)
-  const forbidden = forbiddenLocalPath(local, ctx.privateDirs ?? [])
-  if (forbidden) return `File ${local} tidak diunggah lewat asisten karena ${forbidden}.`
-  const info = await stat(local).catch(() => null)
-  if (!info) return `File ${local} tidak ada di komputer ini. Cek dengan list_local_files.`
-  if (info.isDirectory())
-    return `${local} adalah folder. Kompres dulu jadi satu file (.zip atau .tar.gz), lalu unggah file itu.`
-  if (!info.isFile()) return `${local} bukan file biasa.`
-
-  const host = await findHost(ctx.inventory, args.host)
-  const rawRemote = String(args.remote_path ?? '').trim()
-  const wantsDir = /\/$/.test(rawRemote)
-  const remote = cleanPath(rawRemote)
-  if (/^\/(proc|sys|dev|run)(\/|$)/.test(remote)) return `Tujuan ${remote} bukan lokasi file biasa.`
-  const overwrite = args.overwrite === true
-  const mode = String(args.mode ?? '').trim()
-  if (mode && !/^[0-7]{3,4}$/.test(mode)) return `Mode "${mode}" tidak valid. Contoh: 0640.`
-  const owner = String(args.owner ?? '').trim()
-  if (owner && !OWNER.test(owner)) return `Owner "${owner}" tidak valid. Contoh: www-data:www-data.`
-
-  const name = basename(local)
-  const size = info.size
-  let summary = `Unggah ${name} → ${host.name}`
-  ctx.progress(`Memeriksa ${host.name}:${remote}`, 'running')
-  const side = await open(ctx, host)
-  try {
-    // Tentukan path akhir, cek file lama dan ruang disk sebelum meminta izin.
-    const probe = await sh(
-      side,
-      [
-        `T=${sq(remote)}`,
-        wantsDir ? 'D=1' : '[ -d "$T" ] && D=1 || D=0',
-        `if [ "$D" = 1 ]; then F="$T/"${sq(name)}; else F="$T"; fi`,
-        'echo "$F"',
-        'if [ -d "$F" ]; then echo dir; elif [ -e "$F" ]; then echo "file $(stat -c %s "$F")"; else echo none; fi',
-        'p=$(dirname "$F"); while [ ! -e "$p" ]; do p=$(dirname "$p"); done',
-        `df -Pk "$p" | awk 'NR==2{print $4}'`
-      ].join('\n'),
-      ctx
-    )
-    const [finalPath = remote, state = 'none', freeRaw = '0'] = probe.stdout.trim().split('\n')
-    summary = `Unggah ${name} → ${host.name}:${finalPath}`
-    if (state === 'dir') {
-      ctx.progress(summary, 'error')
-      return `${finalPath} di ${host.name} adalah folder. Pakai path file atau folder lain.`
-    }
-    const existing = state.startsWith('file') ? Number(state.split(' ')[1] ?? 0) : null
-    if (existing !== null && !overwrite) {
-      ctx.progress(summary, 'error')
-      return `${finalPath} sudah ada di ${host.name} (${formatBytes(existing)}). Tidak ditimpa. Pakai nama lain, atau ulangi dengan overwrite: true bila pengguna memang ingin menggantinya.`
-    }
-    const freeBytes = (Number(freeRaw) || 0) * 1024
-    if (freeBytes && size > freeBytes * 0.95) {
-      ctx.progress(`Disk ${host.name} tidak cukup`, 'error')
-      return `Disk ${host.name} tidak cukup: file ${formatBytes(size)}, tersedia ${formatBytes(freeBytes)}.`
-    }
-
-    const reasons: string[] = []
-    if (existing !== null) reasons.push(`menimpa file yang sudah ada (${formatBytes(existing)})`)
-    if (SYSTEM_AREA.test(finalPath) || CRITICAL_FILE.test(finalPath))
-      reasons.push('menulis ke folder sistem')
-    const allowed = await ctx.approve({
-      title: 'Unggah file dari komputer ini ke',
-      command: [
-        `dari    ${local} (${formatBytes(size)})`,
-        `ke      ${host.name}:${finalPath}${existing !== null ? ' (ditimpa)' : ''}`,
-        [mode && `mode ${mode}`, owner && `pemilik ${owner}`].filter(Boolean).join(', ')
-      ]
-        .filter(Boolean)
-        .join('\n'),
-      target: host.name,
-      asRoot: true,
-      reason: reasons.join(' dan ')
-    })
-    if (!allowed) {
-      ctx.progress(summary, 'denied')
-      return DENIED
-    }
-
-    // Tulis ke file sementara; pindahkan ke tujuan hanya bila ukurannya pas (tidak terputus).
-    const script = [
-      `f=${sq(finalPath)}`,
-      'd=$(dirname "$f"); mkdir -p "$d" || exit 1',
-      'tmp=$(mktemp "$d/.seasible-upload.XXXXXX") || exit 1',
-      'cat > "$tmp" || { rm -f "$tmp"; exit 1; }',
-      `if [ "$(stat -c %s "$tmp")" != ${size} ]; then rm -f "$tmp"; echo "@@short" >&2; exit 1; fi`,
-      `chmod ${mode || '0644'} "$tmp"`,
-      owner ? `chown ${sq(owner)} "$tmp" || { rm -f "$tmp"; exit 1; }` : '',
-      'mv -f "$tmp" "$f" || { rm -f "$tmp"; exit 1; }',
-      'echo "@@sha $(sha256sum "$f" 2>/dev/null | cut -d" " -f1)"',
-      'ls -la "$f"'
-    ]
-      .filter(Boolean)
-      .join('\n')
-
-    const hash = createHash('sha256')
-    const hasher = new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        hash.update(chunk)
-        callback(null, chunk)
-      }
-    })
-    const input = createReadStream(local).on('error', (error) => hasher.destroy(error))
-    input.pipe(hasher)
-    const started = Date.now()
-    const percent = (bytes: number): string =>
-      size
-        ? ` · ${formatBytes(bytes)} / ${formatBytes(size)} (${Math.floor((bytes / size) * 100)}%)`
-        : ''
-    ctx.progress(`${summary}${percent(0)}`, 'running')
-    const result = await pushRoot(
-      { client: side.client, command: script, password: side.password },
-      hasher,
-      {
-        signal: ctx.signal,
-        onBytes: (bytes) => ctx.progress(`${summary}${percent(bytes)}`, 'running')
-      }
-    )
-    const localSha = hash.digest('hex')
-    const remoteSha = /@@sha ([0-9a-f]{64})/.exec(result.target.stdout)?.[1]
-    const ok = result.target.code === 0 && result.bytes === size
-    const verified = ok && (!remoteSha || remoteSha === localSha)
-    ctx.progress(`${summary} · ${formatBytes(size)}`, verified ? 'done' : 'error')
-    if (!ok) {
-      const why = result.target.stderr.includes('@@short')
-        ? 'unggahan terputus sebelum selesai; file sementara sudah dihapus'
-        : redactSecrets(result.target.stderr.slice(-1500)) || `kode keluar ${result.target.code}`
-      return `Gagal mengunggah ${name}: ${why}.`
-    }
-    if (!verified)
-      return `File terunggah tetapi SHA-256 berbeda (lokal ${localSha}, server ${remoteSha}). Jangan pakai file ini; unggah ulang.`
-    const seconds = Math.max(1, (Date.now() - started) / 1000)
-    return JSON.stringify({
-      ok: true,
-      path: finalPath,
-      size: formatBytes(size),
-      sha256: localSha,
-      sha256_checked: Boolean(remoteSha),
-      replaced: existing !== null,
-      speed: `${formatBytes(size / seconds)}/detik`,
-      file: result.target.stdout.split('\n').find((l) => l.startsWith('-'))
-    })
-  } catch (error) {
-    ctx.progress(summary, 'error')
-    throw error
-  } finally {
-    side.client.end()
   }
 }
 

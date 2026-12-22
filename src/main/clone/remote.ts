@@ -218,6 +218,9 @@ export async function pipeRoot(
   return result
 }
 
+/** Koneksi masih terbuka tetapi data berhenti bergerak terlalu lama. */
+export class StalledError extends Error {}
+
 /**
  * Alirkan data dari komputer ini (misalnya file lokal) ke stdin perintah root di server.
  * Tekanan balik dihormati, jadi file puluhan GB tidak memenuhi memori.
@@ -225,17 +228,24 @@ export async function pipeRoot(
 export async function pushRoot(
   to: { client: Client; command: string; password: string | null },
   input: Readable,
-  options: { signal?: AbortSignal; onBytes?: (bytes: number) => void } = {}
+  options: {
+    signal?: AbortSignal
+    onBytes?: (bytes: number) => void
+    /** Anggap koneksi macet bila tidak ada data bergerak selama ini (ms). */
+    idleMs?: number
+  } = {}
 ): Promise<{ bytes: number; target: RootResult }> {
   const target = await openExec(to.client, rootShell(to.command))
   const result = await new Promise<{ bytes: number; target: RootResult }>((resolve, reject) => {
     let bytes = 0
     let lastReport = 0
     let failed = false
+    let idle: NodeJS.Timeout | undefined
     const res: RootResult = { code: -1, stdout: '', stderr: '' }
     const fail = (error: Error): void => {
       if (failed) return
       failed = true
+      if (idle) clearTimeout(idle)
       input.destroy()
       target.close()
       reject(error)
@@ -244,15 +254,31 @@ export async function pushRoot(
     if (options.signal?.aborted) return abort()
     options.signal?.addEventListener('abort', abort, { once: true })
 
+    const alive = (): void => {
+      if (!options.idleMs) return
+      if (idle) clearTimeout(idle)
+      idle = setTimeout(
+        () => fail(new StalledError('Koneksi macet: tidak ada data bergerak.')),
+        options.idleMs
+      )
+    }
+    alive()
+
     target.stderr.on('data', (chunk: Buffer) => {
+      alive()
       res.stderr = tail(res.stderr + chunk.toString('utf8'))
     })
     target.on('data', (chunk: Buffer) => {
+      alive()
       res.stdout = tail(res.stdout + chunk.toString('utf8'))
     })
     target.on('exit', (code: number | null) => (res.code = code ?? -1))
-    target.on('drain', () => input.resume())
+    target.on('drain', () => {
+      alive()
+      input.resume()
+    })
     target.on('close', () => {
+      if (idle) clearTimeout(idle)
       options.signal?.removeEventListener('abort', abort)
       input.destroy()
       if (!failed) resolve({ bytes, target: res })
@@ -262,6 +288,7 @@ export async function pushRoot(
     input.on('data', (chunk: Buffer | string) => {
       const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
       bytes += buffer.length
+      alive()
       if (!target.write(buffer)) input.pause()
       const now = Date.now()
       if (now - lastReport > 500) {

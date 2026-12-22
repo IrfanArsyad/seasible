@@ -1,5 +1,4 @@
-- Asisten AI sekarang bisa mengambil file dari komputer Anda dan mengunggahnya ke server. Contoh: "tolong upload D:\lokasi-backup\db_new.sql.gz ke server New_Surfgold di /srv/backups/mysql".
-- Asisten bisa melihat isi drive dan folder (C:\, D:\, Downloads, Desktop) untuk mencari filenya, tanpa membaca isi file.
-- Setiap unggahan menunggu izin Anda di kartu persetujuan (dari mana, ke mana, ukurannya). File yang sudah ada tidak ditimpa tanpa diminta, dan ruang disk server dicek lebih dulu.
-- Progres unggahan tampil di chat. Hasilnya dicek ukuran dan SHA-256-nya; bila putus atau dibatalkan, tidak ada file setengah jadi yang tertinggal.
-- Kunci SSH dan data rahasia Seasible tidak pernah bisa diunggah lewat asisten.
+- Unggah file dari komputer ke server sekarang tahan koneksi putus, ala torrent: file dipecah jadi potongan 8 MB yang dikirim beberapa sekaligus, dan tiap potongan dicek SHA-256-nya di server.
+- Potongan yang rusak di jalan dikirim ulang sendiri. Bila koneksi putus atau macet, aplikasi menyambung ulang otomatis (hingga 8 kali berturut-turut) dan hanya mengirim potongan yang belum ada.
+- Unggahan yang dibatalkan atau berhenti bisa dilanjutkan: minta asisten mengunggah file yang sama lagi, dan unggahan melanjutkan dari potongan terakhir, tidak dari nol.
+- File tujuan baru muncul setelah SHA-256 seluruh file cocok dengan file asli, jadi tidak ada file rusak atau setengah jadi di server.
