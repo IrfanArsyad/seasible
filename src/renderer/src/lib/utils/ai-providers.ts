@@ -41,12 +41,7 @@ export const AI_PROVIDER_LABEL: Record<AiProvider, string> = {
   router: '9router'
 }
 
-export const CLAUDE_MODELS = [
-  { value: '', label: 'Default Claude Code', description: 'Ikuti pengaturan CLI' },
-  { value: 'opus', label: 'Opus', description: 'Paling cerdas' },
-  { value: 'sonnet', label: 'Sonnet', description: 'Cepat dan seimbang' },
-  { value: 'haiku', label: 'Haiku', description: 'Paling cepat, hemat kuota' }
-]
+export { CLAUDE_MODELS, claudeModelLabel } from '@shared/ai-models'
 
 /** Asisten siap dipakai: provider CLI cukup dipilih, provider API butuh model. */
 export function aiConfigured(ai: AiSettings | undefined): boolean {

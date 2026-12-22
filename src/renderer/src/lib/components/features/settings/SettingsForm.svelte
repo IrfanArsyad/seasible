@@ -40,6 +40,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import type {
+    AiModelOption,
     AiProvider,
     ExecutorKind,
     SettingsInput,
@@ -52,7 +53,7 @@
   import { theme, THEME_LABELS } from '../../../stores/theme.svelte'
   import { toast } from '../../../stores/toast.svelte'
   import { attempt } from '../../../utils/action'
-  import { AI_PROVIDERS, CLAUDE_MODELS } from '../../../utils/ai-providers'
+  import { AI_PROVIDERS, CLAUDE_MODELS, claudeModelLabel } from '../../../utils/ai-providers'
   import { HUE_TILE } from '../../../utils/hues'
   import { Button, Card, Icon, Input, SecretInput, Select, Switch, Tabs } from '../../ui'
   import SshKeyPicker from '../ssh/SshKeyPicker.svelte'
@@ -128,6 +129,26 @@
     }))
   )
 
+  /** Model Claude; alias lama dari versi sebelumnya tetap muncul supaya tidak hilang. */
+  const claudeOptions = $derived(
+    CLAUDE_MODELS.some((m) => m.value === form.ai.claudeModel) || !form.ai.claudeModel
+      ? CLAUDE_MODELS
+      : [
+          { value: form.ai.claudeModel, label: claudeModelLabel(form.ai.claudeModel) },
+          ...CLAUDE_MODELS
+        ]
+  )
+
+  /** Model yang ditawarkan Codex CLI di komputer ini (dibaca dari cache Codex). */
+  let codexOptions = $state<AiModelOption[]>([])
+
+  async function loadCodexModels(fill = true): Promise<void> {
+    const list = await api.ai.models().catch(() => null)
+    if (list?.provider !== 'codex') return
+    codexOptions = list.models
+    if (fill && !form.ai.codexModel && list.current) form.ai.codexModel = list.current
+  }
+
   /** Simpan dulu (alamat dan key), lalu cek koneksi dan ambil daftar model. */
   async function testAi(): Promise<void> {
     aiTesting = true
@@ -141,6 +162,8 @@
         if (form.ai.provider === 'router') {
           aiModels = result.models
           if (!form.ai.model && result.models.length) form.ai.model = result.models[0]
+        } else if (form.ai.provider === 'codex') {
+          await loadCodexModels()
         }
       }
     }
@@ -221,6 +244,7 @@
 
   onMount(async () => {
     void attempt(() => inventory.load())
+    if (form.ai.provider === 'codex') void loadCodexModels(false)
     if (isWindows) distros = (await attempt(() => settings.listWslDistros())) ?? []
   })
 
@@ -424,7 +448,7 @@
           <div class="flex items-end gap-2">
             <Select
               label="Model"
-              options={CLAUDE_MODELS}
+              options={claudeOptions}
               bind:value={form.ai.claudeModel}
               class="flex-1"
             />
@@ -436,13 +460,25 @@
             berjalan di folder kosong dengan sandbox baca-saja.
           </p>
           <div class="flex items-end gap-2">
-            <Input
-              label="Model"
-              placeholder="Kosongkan untuk default Codex"
-              mono
-              bind:value={form.ai.codexModel}
-              class="flex-1"
-            />
+            {#if codexOptions.length}
+              <Select
+                label="Model"
+                options={codexOptions.some((m) => m.value === form.ai.codexModel) ||
+                !form.ai.codexModel
+                  ? codexOptions
+                  : [{ value: form.ai.codexModel, label: form.ai.codexModel }, ...codexOptions]}
+                bind:value={form.ai.codexModel}
+                class="flex-1"
+              />
+            {:else}
+              <Input
+                label="Model"
+                placeholder="Misalnya gpt-6.3-astra"
+                mono
+                bind:value={form.ai.codexModel}
+                class="flex-1"
+              />
+            {/if}
             <Button icon="plug" loading={aiTesting} onclick={testAi}>Cek Codex</Button>
           </div>
         {:else}

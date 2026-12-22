@@ -887,7 +887,7 @@
             <button
               {...props}
               type="button"
-              class="flex size-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-50"
+              class="flex size-7 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-50"
               aria-label="Lampirkan gambar"
               disabled={!configured || ai.attachments.length >= MAX_ATTACHMENTS}
               onclick={() => fileInput?.click()}
@@ -901,7 +901,7 @@
             <button
               {...props}
               type="button"
-              class="flex size-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-50"
+              class="flex size-7 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-50"
               aria-label="Sebut server"
               disabled={!configured}
               onmousedown={(e) => e.preventDefault()}

@@ -174,6 +174,7 @@ const api: SeasibleApi = {
     cancel: (chatId) => invoke(ai.cancel, chatId),
     approve: (approvalId, allowed, autoAfter) => invoke(ai.approve, approvalId, allowed, autoAfter),
     test: () => invoke(ai.test),
+    models: () => invoke(ai.models),
     historyList: () => invoke(ai.historyList),
     historyGet: (id) => invoke(ai.historyGet, id),
     historySave: (record) => invoke(ai.historySave, record),

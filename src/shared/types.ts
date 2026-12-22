@@ -650,6 +650,22 @@ export interface AiTestResult {
   fix?: string
 }
 
+export interface AiModelOption {
+  value: string
+  label: string
+  description?: string
+}
+
+/** Model yang bisa dipilih untuk provider aktif, untuk pemilih model di kotak chat. */
+export interface AiModelList {
+  provider: AiProvider
+  models: AiModelOption[]
+  /** Model yang benar-benar dipakai sekarang. Kosong bila belum ada yang dipilih. */
+  current: string
+  /** Alasan daftar kosong, misalnya 9router belum berjalan. */
+  error?: string
+}
+
 /* ---------- Terminal SSH dan tunnel ---------- */
 
 export interface TerminalSize {

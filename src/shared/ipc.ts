@@ -25,6 +25,7 @@ import type {
   AiEvent,
   AiMessage,
   AiTestResult,
+  AiModelList,
   CloneAgentStatus,
   CloneJob,
   ClonePlan,
@@ -170,6 +171,7 @@ export const IpcChannels = {
     cancel: 'ai:cancel',
     approve: 'ai:approve',
     test: 'ai:test',
+    models: 'ai:models',
     historyList: 'ai:history-list',
     historyGet: 'ai:history-get',
     historySave: 'ai:history-save',
@@ -416,6 +418,8 @@ export interface SeasibleApi {
     approve(approvalId: string, allowed: boolean, autoAfter?: boolean): Promise<void>
     /** Cek alamat API AI dan ambil daftar model. */
     test(): Promise<AiTestResult>
+    /** Model yang bisa dipilih untuk provider aktif. */
+    models(): Promise<AiModelList>
     /** Riwayat percakapan, terbaru dulu. */
     historyList(): Promise<AiChatSummary[]>
     historyGet(id: string): Promise<AiChatRecord | null>

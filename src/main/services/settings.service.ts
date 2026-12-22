@@ -7,6 +7,7 @@ import type {
   SshAuthMethod,
   TelegramSettings
 } from '@shared/types'
+import { DEFAULT_CLAUDE_MODEL } from '../ai/models'
 import type { SecretStore } from '../security/secret-store'
 import { keyIsEncrypted } from '../ssh/key-files'
 import type { JsonStore } from '../storage/json-store'
@@ -34,7 +35,7 @@ export const defaultSettings = (): Settings => ({
     provider: 'router',
     baseUrl: 'http://localhost:20128/v1',
     model: '',
-    claudeModel: '',
+    claudeModel: DEFAULT_CLAUDE_MODEL,
     codexModel: ''
   },
   alerts: {
@@ -55,7 +56,8 @@ function withDefaults(stored: Partial<Settings>): Settings {
     ssh: { ...d.ssh, ...stored.ssh },
     wsl: { ...d.wsl, ...stored.wsl },
     ansible: { ...d.ansible, ...stored.ansible },
-    ai: { ...d.ai, ...stored.ai },
+    // Versi lama menyimpan model Claude kosong (default CLI): sekarang selalu ada model terpilih.
+    ai: { ...d.ai, ...stored.ai, claudeModel: stored.ai?.claudeModel || d.ai.claudeModel },
     alerts: {
       ...d.alerts,
       ...stored.alerts,
@@ -141,7 +143,7 @@ function normalizeAi(ai: Settings['ai']): Settings['ai'] {
     provider,
     baseUrl: url || defaultSettings().ai.baseUrl,
     model: String(ai.model ?? '').trim(),
-    claudeModel,
+    claudeModel: claudeModel || DEFAULT_CLAUDE_MODEL,
     codexModel
   }
 }

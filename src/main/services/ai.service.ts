@@ -9,6 +9,7 @@ import type {
   AiApprovalMode,
   AiEvent,
   AiMessage,
+  AiModelList,
   AiSettings,
   AiTestResult,
   AiToolCall,
@@ -19,6 +20,7 @@ import type {
 import { describeWorkflow, layoutWorkflow, type WorkflowPlan } from '@shared/workflow-layout'
 import { checkCli, completeWithClaude, completeWithCodex, SessionLostError } from '../ai/cli'
 import { cleanMessages, numberImages } from '../ai/images'
+import { CLAUDE_MODELS, codexModels } from '../ai/models'
 import { renderTranscript, toolInstructions, ToolCallStream } from '../ai/text-tools'
 import { signature, withImageParts, withPageContext } from '../ai/messages'
 import { playbookProblem } from '../ai/playbook-check'
@@ -168,6 +170,32 @@ export class AiService {
         message: `Tidak bisa menghubungi ${baseUrl}: ${toMessage(error)}. Pastikan 9router sudah berjalan.`,
         models: []
       }
+    }
+  }
+
+  /** Model yang bisa dipilih untuk provider aktif, beserta model yang sedang dipakai. */
+  async models(): Promise<AiModelList> {
+    const ai = (await this.deps.settings.getSettings()).ai
+    if (ai.provider === 'claude') {
+      return { provider: 'claude', models: CLAUDE_MODELS, current: ai.claudeModel }
+    }
+    if (ai.provider === 'codex') {
+      const models = await codexModels()
+      return {
+        provider: 'codex',
+        models,
+        current: ai.codexModel || models[0]?.value || '',
+        error: models.length
+          ? undefined
+          : 'Daftar model Codex belum ada. Jalankan Codex sekali atau ketik nama modelnya.'
+      }
+    }
+    const result = await this.test()
+    return {
+      provider: 'router',
+      models: result.models.map((id) => ({ value: id, label: id })),
+      current: ai.model,
+      error: result.ok ? undefined : result.message
     }
   }
 
@@ -462,7 +490,11 @@ export class AiService {
     }
     try {
       if (claude) await completeWithClaude({ ...input, model: ai.claudeModel, session })
-      else await completeWithCodex({ ...input, model: ai.codexModel })
+      else {
+        // Model Codex kosong (pengaturan lama): pakai model teratas yang ditawarkan Codex sendiri.
+        const model = ai.codexModel || (await codexModels())[0]?.value || ''
+        await completeWithCodex({ ...input, model })
+      }
     } catch (error) {
       // Sesi hilang (misalnya dibersihkan): ulangi sekali dengan sesi baru dan transkrip penuh.
       if (error instanceof SessionLostError && !stream.result().content)

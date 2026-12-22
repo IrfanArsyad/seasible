@@ -1,2 +1,3 @@
-- Kotak tulis Asisten AI di panel samping kini rapi satu baris: mode cukup ikon, jumlah token ringkas (mis. "4,5 jt"), dan nama model tidak lagi terpotong.
-- Termasuk semua perbaikan 0.8.9: halaman Cloudflare tidak lagi membekukan aplikasi, halaman yang error bisa dimuat ulang sendiri, dan editor playbook berwarna dengan panduan.
+- Pilih model AI langsung dari kotak chat: Claude (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2), ChatGPT/Codex (daftar model dibaca dari Codex di komputer Anda), atau model 9router. Bisa dicari, dan nama model lain bisa diketik sendiri.
+- Tidak ada lagi "default": asisten selalu memakai model yang terlihat dan bisa Anda ganti kapan saja. Pengaturan lama otomatis memakai Claude Opus 5.5.
+- Panel Asisten AI bisa ditarik dari tepi kirinya untuk diperlebar atau dipersempit. Lebarnya diingat; klik dua kali pegangan untuk kembali ke lebar awal. Panel yang lebar memakai tampilan chat penuh.

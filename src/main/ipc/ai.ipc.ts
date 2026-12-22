@@ -36,6 +36,7 @@ export function registerAiIpc(
     ai.approve(String(approvalId), Boolean(allowed), autoAfter === true)
   )
   handle(ch.test, () => ai.test())
+  handle(ch.models, () => ai.models())
   handle(ch.historyList, () => chats.list())
   handle(ch.historyGet, (id: string) => chats.get(String(id)))
   handle(ch.historySave, (record: AiChatRecord) => {
