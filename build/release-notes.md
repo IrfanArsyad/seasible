@@ -1,3 +1,2 @@
-- Perbaikan: halaman Cloudflare tidak lagi error ("each_key_duplicate") bila satu hostname di tunnel punya beberapa aturan dengan path berbeda, misalnya app.domain.com untuk /api/* dan untuk sisanya.
-- Daftar rute tunnel sekarang menampilkan path tiap aturan, dan menghapus satu rute hanya menghapus aturan itu. Record DNS tetap ada selama hostname masih dipakai aturan lain.
-- Daftar dari API Cloudflare dibaca lebih aman: item yang terulang di beberapa halaman tidak lagi muncul dobel.
+- Asisten AI sekarang menjawab dalam bahasa yang Anda pakai: tulis dalam bahasa Inggris, jawabannya juga bahasa Inggris. Bawaannya tetap bahasa Indonesia.
+- README kini tersedia dalam bahasa Inggris (README.md) dan bahasa Indonesia (README.id.md), lengkap dengan fitur terbaru dan FAQ.

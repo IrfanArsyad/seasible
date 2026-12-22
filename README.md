@@ -1,277 +1,298 @@
 <p align="center">
-  <img src="img/logo.png" alt="Logo Seasible" width="96" height="96">
+  <img src="img/logo.png" alt="Seasible logo" width="96" height="96">
 </p>
 
-<h1 align="center">Seasible: Ansible GUI untuk Windows</h1>
+<h1 align="center">Seasible: Ansible GUI for Windows</h1>
 
 <p align="center">
-  Kelola, pantau, dan otomasi server Linux dari Windows tanpa menghafal perintah.<br>
-  Aplikasi desktop untuk Ansible, monitoring SSH, database, dan Asisten AI DevOps.
-</p>
-
-<p align="center">
-  <img alt="Platform Windows" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
-  <img alt="Ansible" src="https://img.shields.io/badge/Ansible-GUI-EE0000">
-  <img alt="Server Linux lewat SSH" src="https://img.shields.io/badge/server-Linux%20via%20SSH-01193A">
-  <img alt="Electron dan Svelte" src="https://img.shields.io/badge/Electron-Svelte%205-00DEB7">
+  Manage, monitor, and automate Linux servers from Windows without memorizing commands.<br>
+  A desktop app for Ansible, SSH server monitoring, databases, and an AI DevOps assistant.
 </p>
 
 <p align="center">
-  <img src="docs/hero.svg" alt="Animasi Seasible: notifikasi disk server penuh, Asisten AI mengecek penyebabnya, perintah disetujui, lalu server kembali normal" width="100%">
+  <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a>
 </p>
 
-**Seasible** adalah aplikasi desktop Windows untuk mengelola server Linux dengan [Ansible](https://www.ansible.com/) lewat tampilan grafis. Seasible menambahkan server dari `~/.ssh/config`, memantau CPU, RAM, dan disk langsung lewat SSH, memasang paket dan firewall dengan sekali centang, mengelola database PostgreSQL dan MySQL, serta menyusun workflow otomasi di canvas. Asisten AI-nya bisa mengecek dan memperbaiki server dengan bahasa biasa, dan setiap perubahan menunggu persetujuan Anda. Dibuat oleh [studiolab.id](https://studiolab.id).
+<p align="center">
+  <img alt="Platform: Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
+  <img alt="Ansible GUI" src="https://img.shields.io/badge/Ansible-GUI-EE0000">
+  <img alt="Linux servers over SSH" src="https://img.shields.io/badge/server-Linux%20via%20SSH-01193A">
+  <img alt="Electron and Svelte" src="https://img.shields.io/badge/Electron-Svelte%205-00DEB7">
+</p>
 
-## Unduh
+<p align="center">
+  <img src="docs/hero.svg" alt="Seasible animation: a full-disk alert arrives, the AI assistant finds the cause, the fix is approved, and the server is healthy again" width="100%">
+</p>
 
-Ambil installer Windows terbaru di [halaman Releases](../../releases/latest):
+**Seasible** is a Windows desktop app for managing Linux servers with [Ansible](https://www.ansible.com/) through a graphical interface. It imports servers from `~/.ssh/config`, monitors CPU, RAM, and disk directly over SSH, installs packages and firewall rules with a checkbox, manages PostgreSQL and MySQL databases, and builds automation workflows on a visual canvas. Its AI assistant checks and fixes servers from plain-language requests, and every change waits for your approval. Made by [studiolab.id](https://studiolab.id).
 
-- `seasible-<versi>-setup.exe`: installer. Versi baru diberitahukan lewat notifikasi dan dipasang setelah Anda setuju.
-- `seasible-<versi>-portable.exe`: langsung jalan tanpa instalasi.
+> The app interface is in Indonesian. This README, the FAQ, and the AI assistant work in English too: you can chat with the assistant in English.
 
-Windows SmartScreen mungkin memperingatkan karena installer belum bertanda tangan digital. Klik **More info**, lalu **Run anyway**.
+## Download
 
-## Untuk siapa
+Get the latest Windows build from the [Releases page](../../releases/latest):
 
-- **Developer dan tim kecil** yang punya beberapa VPS dan ingin deploy, update, dan memantaunya tanpa membuka banyak terminal.
-- **Sysadmin pengguna Windows** yang ingin memakai Ansible tanpa menyiapkan WSL atau mesin Linux sendiri.
-- **Pemula DevOps** yang ingin belajar Ansible: setiap aksi di aplikasi bisa dilihat playbook YAML-nya.
+- `seasible-<version>-setup.exe`: installer. New versions are announced with a notification and installed after you agree.
+- `seasible-<version>-portable.exe`: runs without installation.
 
-## Fitur utama
+Windows SmartScreen may warn you because the installer is not code-signed yet. Click **More info**, then **Run anyway**.
 
-| Fitur | Yang bisa dilakukan |
+## Who it is for
+
+- **Developers and small teams** with a few VPS who want to deploy, update, and monitor them without juggling terminals.
+- **Windows-based sysadmins** who want to use Ansible without setting up WSL or a Linux workstation.
+- **DevOps beginners** learning Ansible: every action in the app shows the YAML playbook behind it.
+
+## Features
+
+| Feature | What you can do |
 | --- | --- |
-| **Asisten AI** | Tanya atau beri perintah dalam bahasa biasa (sebut server dengan `@`). AI mengecek log, service, dan konfigurasi, lalu mengusulkan perbaikan yang Anda setujui dulu. Memakai Claude Code, Codex, atau API yang kompatibel OpenAI. |
-| **Monitoring server** | CPU, RAM, disk, jaringan, proses teratas, dan service systemd yang gagal, langsung lewat SSH tanpa agent. |
-| **Notifikasi** | Server mati, disk atau RAM hampir penuh, dan service gagal diberitahukan lewat notifikasi Windows dan Telegram, dengan tombol Diagnosa AI. |
-| **Inventory** | Import `~/.ssh/config`, private key dengan passphrase, password sudo per host, semua tersimpan terenkripsi. |
-| **Paket & Firewall** | Pasang Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban, dan lainnya dengan sekali centang. |
-| **Database** | Buat, hapus, dan atur hak akses user serta database PostgreSQL dan MySQL/MariaDB. |
-| **Workflow** | Susun langkah otomasi di canvas bergaya n8n, lalu jalankan ke banyak server sekaligus. |
-| **Playbooks & Runs** | Tulis playbook sendiri, jalankan dengan log realtime, dan simpan riwayatnya. |
-| **Terminal & Perintah** | Terminal SSH dan perintah ad-hoc ke beberapa server sekaligus. |
-| **Clone server** | Salin konfigurasi, aplikasi, dan database dari satu server ke server lain. |
-| **Cloudflare** | Kelola DNS dan Cloudflare Tunnel dari aplikasi yang sama. |
-| **Tray & auto-start** | Tetap memantau di latar walau jendela ditutup, dan aktif sendiri saat Windows menyala. |
+| **AI assistant** | Ask or instruct in plain language (mention servers with `@`). The AI reads logs, services, and configuration, then proposes fixes that you approve first. Uses Claude Code, Codex, or any OpenAI-compatible API, with a model picker. |
+| **SQL from the assistant** | The assistant runs SQL queries and imports `.sql`/`.sql.gz` dumps on MySQL/MariaDB and PostgreSQL. Database logins are resolved on the server, so the AI never sees database passwords. Read-only queries run inside a read-only transaction. |
+| **Upload local files** | Ask the assistant to send a file from your Windows drive (for example `D:\backup\db.sql.gz`) to a server. Uploads use verified 8 MiB chunks, reconnect automatically, and resume after a dropped connection. |
+| **Server monitoring** | CPU, RAM, disk, network, top processes, and failed systemd services, directly over SSH with no agent. |
+| **Alerts** | Server down, disk or RAM almost full, and failed services, delivered as Windows notifications and to Telegram, with an AI Diagnose button. |
+| **Inventory** | Import `~/.ssh/config`. OpenSSH and PuTTY `.ppk` private keys, key passphrases, and per-host sudo passwords, all stored encrypted. **Test connection** checks login and root access before you save a host. |
+| **Packages & firewall** | Install Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban, and more with one checkbox. |
+| **Databases** | Create, drop, and grant access to PostgreSQL and MySQL/MariaDB users and databases. |
+| **Workflows** | Build automation steps on an n8n-style canvas and run them on many servers at once. |
+| **Playbooks & runs** | Write your own playbooks, run them with realtime logs, and keep the history. |
+| **Terminal & commands** | SSH terminal and ad-hoc commands to several servers at once. |
+| **Clone server** | Copy configuration, applications, and databases from one server to another. |
+| **Cloudflare** | Manage DNS, SSL settings, cache, and Cloudflare Tunnel routes from the same app. |
+| **Tray & auto-start** | Keeps monitoring in the background when the window is closed and starts with Windows. |
 
-## Pertanyaan umum (FAQ)
+## FAQ
 
-**Apakah Ansible bisa dijalankan dari Windows?**
-Ansible sendiri tidak berjalan di Windows. Seasible menjalankannya di server Linux yang Anda pilih sebagai control node, atau di WSL, lalu menampilkan hasilnya di Windows. Fitur monitoring, terminal, dan Asisten AI tidak butuh Ansible sama sekali.
+**Can I run Ansible from Windows?**
+Ansible itself does not run on Windows. Seasible runs it on a Linux server you choose as the control node, or in WSL, and shows the results in a Windows app. Monitoring, the terminal, and the AI assistant do not need Ansible at all.
 
-**Apakah perlu memasang agent di server?**
-Tidak. Seasible hanya memakai SSH, sama seperti Ansible. Server cukup punya akses SSH dan Python 3 untuk menjalankan playbook.
+**Can I use Ansible on Windows without WSL?**
+Yes. Pick any Linux server you already manage as the control node and Seasible runs `ansible-playbook` there over SSH. If Ansible is missing, the **Install Ansible** button sets it up with apt, dnf, yum, apk, pacman, or zypper.
 
-**Server apa saja yang didukung?**
-Server Linux apa pun yang bisa diakses lewat SSH untuk monitoring, terminal, perintah, dan Asisten AI. Resep Paket & Firewall dan Database dirancang untuk Ubuntu dan Debian. Pemasang Ansible di control node mendukung apt, dnf, yum, apk, pacman, dan zypper.
+**Do I need to install an agent on my servers?**
+No. Seasible only uses SSH, just like Ansible. Servers need SSH access, plus Python 3 to run playbooks.
 
-**Apa bedanya dengan AWX, Ansible Tower, atau Semaphore?**
-AWX, Ansible Tower, dan Semaphore adalah aplikasi web yang perlu dipasang di server. Seasible adalah aplikasi desktop: cukup dipasang di Windows, langsung terhubung ke server lewat SSH, dan juga memantau server serta punya Asisten AI.
+**Which servers are supported?**
+Any Linux server reachable over SSH for monitoring, terminal, commands, and the AI assistant. The Packages & Firewall and Database recipes target Ubuntu and Debian.
 
-**Apakah password dan private key aman?**
-Password, passphrase, dan token disimpan terenkripsi oleh Windows (DPAPI) dan tidak pernah ditampilkan lagi. Saat run, key dibuka di komputer ini dan salinan sementaranya dihapus setelah selesai. Passphrase tidak pernah dikirim ke server.
+**Does Seasible support PuTTY `.ppk` keys?**
+Yes. PuTTY keys version 2 and 3 (RSA, ECDSA, Ed25519, DSA), with or without a passphrase, are converted to OpenSSH format in memory when used. No PuTTYgen step is needed and the original file is never changed.
 
-**Apakah Asisten AI wajib?**
-Tidak. Semua fitur lain berjalan tanpa AI. Asisten AI aktif bila Anda menghubungkan Claude Code, Codex, atau API yang kompatibel OpenAI di Settings.
+**How is Seasible different from AWX, Ansible Tower, or Semaphore?**
+AWX, Ansible Tower, and Semaphore are web applications you install on a server. Seasible is a desktop app: install it on Windows and it connects to your servers directly over SSH. It also includes monitoring, alerts, and an AI assistant.
 
-**Bagaimana cara update?**
-Seasible mengecek versi baru saat dibuka dan setiap 6 jam, memberi tahu lewat notifikasi, lalu memasangnya setelah Anda setuju. Data dicadangkan otomatis sebelum update.
+**Is there a free Ansible GUI for Windows?**
+Seasible is free to download from GitHub Releases and runs on Windows 10 and 11.
 
-## English
+**Can an AI assistant manage my Linux servers safely?**
+In Seasible, anything that changes a server waits for your approval on an approval card. You can choose Manual mode (approve every command) or Automatic mode (routine checks run without asking, risky changes still wait). Passwords, keys, and tokens are masked before any output reaches the AI.
 
-**Seasible is a Windows desktop GUI for Ansible.** It lets you manage, monitor, and automate Linux servers from Windows without memorizing commands: import hosts from `~/.ssh/config`, monitor CPU/RAM/disk over SSH with no agent, install packages and firewall rules on Ubuntu/Debian with checkboxes, manage PostgreSQL and MySQL databases, build automation workflows on an n8n-style canvas, and ask an AI DevOps assistant (Claude Code, Codex, or any OpenAI-compatible API) to diagnose and fix servers, with every change waiting for your approval. Alerts reach you through Windows notifications and Telegram. Download `seasible-<version>-setup.exe` from Releases. The interface is in Indonesian.
+**Are my passwords and private keys safe?**
+Passwords, passphrases, and tokens are encrypted by Windows (DPAPI) and never shown again. During a run the key is unlocked on your computer, and the temporary copy is deleted afterwards. Passphrases are never sent to servers.
 
-## Untuk pengembang
+**Is the AI assistant required?**
+No. Every other feature works without AI. The assistant turns on when you connect Claude Code, Codex, or an OpenAI-compatible API in Settings.
 
-Bagian di bawah ini menjelaskan cara kerja dan struktur kode Seasible.
+**Is the interface available in English?**
+The interface is in Indonesian. The AI assistant answers in the language you write in, so you can work with it in English.
 
-### Menerbitkan versi baru
+**How do updates work?**
+Seasible checks for a new version on start and every 6 hours, notifies you, and installs it after you agree. Your data is backed up automatically before updating.
 
-1. Naikkan `version` di `package.json`, misalnya `0.3.0`.
-2. Commit, lalu buat dan push tag yang sama: `git tag v0.3.0 && git push origin main --tags`.
-3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases, lengkap dengan `setup.exe` dan `portable.exe`. Aplikasi yang sudah terpasang membaca update otomatis dari Releases repo ini.
+## For developers
 
-## Cara kerja eksekusi
+The rest of this README explains how Seasible works and how the code is organized.
 
-Ansible tidak bisa berjalan langsung di Windows. Seasible menjalankannya lewat salah satu executor berikut:
+### Publishing a new version
 
-| Mode          | Cara kerja                                                                                                                                                 | Syarat                                         |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| SSH (default) | Terhubung ke satu control node Linux, mengunggah inventory dan playbook ke folder sementara, menjalankan `ansible-playbook`, lalu membersihkan folder itu. | Server Linux dengan paket `ansible` terpasang. |
-| WSL           | Sama, tetapi dijalankan di distro WSL pada komputer ini.                                                                                                   | WSL dengan Ansible terpasang.                  |
+1. Bump `version` in `package.json`, for example `0.3.0`.
+2. Commit, then create and push the matching tag: `git tag v0.3.0 && git push origin main --tags`.
+3. GitHub Actions (`.github/workflows/release.yml`) builds the installer and publishes it on Releases with `setup.exe` and `portable.exe`. Installed apps pick up the update from this repository's Releases.
 
-### Memakai file SSH dari Windows
+## How execution works
 
-- **Import SSH config.** Tombol `Import SSH config` di halaman Inventory membaca `~/.ssh/config` di komputer ini. Wildcard, `!negasi`, dan `Include` didukung. File tidak pernah diubah. `ProxyJump` belum ikut diimport.
-- **Private key per host.** Setiap host boleh memakai key dari folder `.ssh` Windows. Saat run, key diunggah ke `<folder-run>/keys/` di control node dengan izin 600, dirujuk lewat `ansible_ssh_private_key_file`, lalu dihapus bersama folder run. Baris CRLF otomatis diubah ke LF.
-- **Password sudo per host.** Untuk user non-root yang sudo-nya meminta password. Disimpan terenkripsi seperti passphrase dan tidak bisa ditampilkan lagi. Saat run, password ditulis ke `<folder-run>/host_vars/<host>.yml` (izin 600, dihapus bersama folder run) sebagai `ansible_become_password` dengan tag `!unsafe`, jadi tidak pernah masuk inventory, command line, atau log.
-- **Key ber-passphrase.** Isi kolom _Passphrase key_ di form host. Passphrase dicek saat disimpan, lalu disimpan terenkripsi di `data/secrets.json` dan tidak bisa ditampilkan atau disalin lagi, hanya diganti atau dihapus. Saat run, key dibuka di komputer ini dan salinan tanpa passphrase diunggah seperti key biasa, jadi passphrase tidak pernah dikirim ke control node. Format OpenSSH (cipher AES) dan PEM lama didukung. Passphrase ikut terhapus bila key host diganti. Saat import SSH config, key ber-passphrase ditandai ikon gembok dan passphrase-nya cukup diisi sekali per key untuk semua host yang memakainya.
+Ansible cannot run on Windows directly. Seasible runs it through one of these executors:
 
-### Langkah awal
+| Mode          | How it works                                                                                                                                  | Requirement                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| SSH (default) | Connects to one Linux control node, uploads the inventory and playbook to a temporary folder, runs `ansible-playbook`, then removes the folder. | A Linux server with the `ansible` package.      |
+| WSL           | The same, but runs in a WSL distro on this computer.                                                                                          | WSL with Ansible installed.                     |
 
-Dashboard menampilkan panduan **Mulai pakai Seasible** sampai semua langkah selesai. Setiap langkah punya tombol yang langsung mengerjakannya:
+### Using SSH files from Windows
 
-1. **Tambahkan server**: import `~/.ssh/config` Windows atau tambah manual.
-2. **Buka private key**: key ber-passphrase yang passphrase-nya belum disimpan ditandai _Isi passphrase_. Tombolnya membuka form host tepat di kolom passphrase. Passphrase yang diisi untuk satu host otomatis dipakai host lain dengan file key yang sama.
-3. **Hubungi server**: Seasible mencoba SSH ke setiap host. Bila gagal, ada tombol perbaikan sesuai penyebabnya (isi passphrase, periksa user dan key, lupakan fingerprint lama, atau coba lagi).
-4. **Siapkan akses root**: Monitoring mengecek sekali per koneksi apakah user bisa menjadi root (`sudo -n true`, tidak pernah meminta password). Bila sudo meminta password, tombol _Isi password sudo_ membuka form host di kolom itu.
-5. **Pilih control node**: pilih salah satu server lalu klik **Jadikan control node**. Alamat, user, key, dan passphrase-nya disalin, lalu koneksi langsung dites.
-6. **Pastikan Ansible terpasang**: bila belum ada, klik **Pasang Ansible** (apt, dnf, yum, apk, pacman, atau zypper). Memakai root, sudo tanpa password, atau password sudo host inventory yang dipakai sebagai control node.
-7. **Jalankan playbook pertama**: ping semua host.
+- **Import SSH config.** The `Import SSH config` button on the Inventory page reads `~/.ssh/config` on this computer. Wildcards, `!negation`, and `Include` are supported. The file is never modified. `ProxyJump` is not imported yet.
+- **Private key per host.** Each host can use a key from the Windows `.ssh` folder or any other folder, in OpenSSH, PEM, or PuTTY `.ppk` format. During a run the key is uploaded to `<run-folder>/keys/` on the control node with mode 600, referenced through `ansible_ssh_private_key_file`, and removed with the run folder. CRLF line endings are converted to LF.
+- **Sudo password per host.** For non-root users whose sudo asks for a password. Stored encrypted like a passphrase and never shown again. During a run it is written to `<run-folder>/host_vars/<host>.yml` (mode 600, removed with the run folder) as `ansible_become_password` tagged `!unsafe`, so it never appears in the inventory, command line, or logs.
+- **Passphrase-protected keys.** Fill in _Key passphrase_ in the host form. The passphrase is verified on save, stored encrypted in `data/secrets.json`, and can only be replaced or removed, never displayed. During a run the key is unlocked on this computer and an unencrypted copy is uploaded like a normal key, so the passphrase never reaches the control node. OpenSSH (AES ciphers), legacy PEM, and PuTTY `.ppk` v2/v3 are supported. When importing SSH config, locked keys are marked with a padlock and each passphrase only needs to be entered once for all hosts using that key.
+- **Test connection.** The host form can try the SSH login with the unsaved values and reports the server name, OS, latency, and whether root access via sudo is ready.
 
-Setiap run yang selesai menampilkan hasil per host dari PLAY RECAP. Host yang gagal diberi penyebab dan petunjuknya: tidak terjangkau dari control node, login ditolak, sudo butuh password, atau Python tidak ada, lengkap dengan tombol perbaikan bila ada.
+### Getting started
 
-Selama control node belum siap, run ditolak dengan pesan yang jelas dan tidak masuk riwayat. Run yang gagal karena pengaturan menampilkan tombol menuju tempat memperbaikinya. Pengaturan manual tetap tersedia di Settings (_Pakai host dari inventory_).
+The Dashboard shows a **Getting started** guide until every step is done. Each step has a button that does it:
 
-Host key server dicek setiap koneksi SSH, baik ke control node maupun saat monitoring: dicocokkan dengan `~/.ssh/known_hosts` Windows (termasuk nama yang di-hash), lalu diingat di `data/known-hosts.json` pada koneksi pertama. Bila host key berubah, koneksi ditolak. Matikan _Host key checking_ di Settings hanya untuk lab.
+1. **Add servers**: import the Windows `~/.ssh/config` or add them manually.
+2. **Unlock private keys**: keys with an unsaved passphrase are marked _Enter passphrase_. The button opens the host form at the passphrase field. A passphrase entered for one host is reused by other hosts with the same key file.
+3. **Reach the servers**: Seasible tries SSH to every host. On failure there is a fix button matching the cause (enter passphrase, check user and key, forget the old fingerprint, or retry).
+4. **Prepare root access**: Monitoring checks once per connection whether the user can become root (`sudo -n true`, which never prompts). If sudo needs a password, _Enter sudo password_ opens the host form at that field.
+5. **Choose a control node**: pick a server and click **Use as control node**. Its address, user, key, and passphrase are copied and the connection is tested.
+6. **Make sure Ansible is installed**: if not, click **Install Ansible** (apt, dnf, yum, apk, pacman, or zypper). It uses root, passwordless sudo, or the sudo password of the inventory host used as control node.
+7. **Run the first playbook**: ping all hosts.
 
-Resep di menu Paket & Firewall memakai koleksi `community.general` dan `community.postgresql`. Pasang paket `ansible` lengkap di control node, bukan hanya `ansible-core`.
+Every finished run shows a per-host result from PLAY RECAP. Failed hosts get a cause and a hint: unreachable from the control node, login refused, sudo needs a password, or Python missing, with a fix button where possible.
+
+While the control node is not ready, runs are refused with a clear message and are not added to the history. Runs that fail because of settings show a button leading to where to fix them. Manual settings remain available in Settings (_Use a host from inventory_).
+
+Server host keys are checked on every SSH connection, both to the control node and during monitoring: they are matched against the Windows `~/.ssh/known_hosts` (including hashed names), then remembered in `data/known-hosts.json` on first connection. If a host key changes, the connection is refused. Turn off _Host key checking_ in Settings only for labs.
+
+The Packages & Firewall recipes use the `community.general` and `community.postgresql` collections. Install the full `ansible` package on the control node, not only `ansible-core`.
 
 ```bash
-# Ubuntu/Debian di control node
+# Ubuntu/Debian on the control node
 sudo apt update && sudo apt install -y ansible
 ```
 
-## Workflow (canvas)
+## Workflows (canvas)
 
-Halaman Workflow adalah editor node bergaya n8n. Setiap langkah adalah node, dan sambungan antar-node menentukan urutan eksekusi.
+The Workflow page is an n8n-style node editor. Each step is a node, and the connections between nodes set the execution order.
 
-- **Server** adalah titik awal. Isi kolom _Target_ dengan nama host, group, atau pola Ansible. Kosongkan untuk semua host.
-- **Langkah** diambil dari panel kiri: semua resep Paket & Firewall ditambah node _Aksi_ (Command, Tulis file, Git clone/pull, Service, Paket apt, Reboot).
-- Klik item di panel untuk menambahkannya. Node baru otomatis tersambung dari node yang sedang dipilih. Item juga bisa diseret ke posisi tertentu di canvas.
-- Klik node untuk mengubah opsinya di panel kanan. Tekan `Delete` atau `Backspace` untuk menghapus node atau sambungan.
-- Tombol _YAML_ menampilkan playbook hasil kompilasi. _Jalankan_ mengeksekusinya. Selama berjalan, setiap node menampilkan status: berjalan, sukses, gagal, atau dilewati.
+- **Server** is the starting point. Set _Target_ to a host name, group, or Ansible pattern. Leave it empty for all hosts.
+- **Steps** come from the left panel: every Packages & Firewall recipe plus _Action_ nodes (Command, Write file, Git clone/pull, Service, apt package, Reboot).
+- Click a panel item to add it. New nodes connect automatically from the selected node. Items can also be dragged onto the canvas.
+- Click a node to edit its options in the right panel. Press `Delete` or `Backspace` to remove a node or connection.
+- _YAML_ shows the compiled playbook. _Run_ executes it. While running, each node shows its status: running, success, failed, or skipped.
 
-**Aturan kompilasi** (`src/main/workflow/compiler.ts`):
+**Compilation rules** (`src/main/workflow/compiler.ts`):
 
-1. Setiap node Server menjadi satu play dengan `hosts` sesuai target.
-2. Node yang terjangkau dari Server tersebut menjadi task, diurutkan secara topologis. Cabang yang sejajar diurutkan dari posisi atas ke bawah.
-3. Node yang tidak tersambung ke Server, sambungan melingkar, dan sambungan yang masuk ke node Server ditolak dengan pesan yang jelas.
-4. Nama play dan task diberi awalan `[id-node]`. Renderer membaca awalan itu dari output Ansible untuk menentukan status tiap node.
+1. Each Server node becomes one play with `hosts` set to its target.
+2. Nodes reachable from that Server become tasks, ordered topologically. Parallel branches are ordered top to bottom.
+3. Nodes not connected to a Server, cycles, and connections into a Server node are rejected with a clear message.
+4. Play and task names are prefixed with `[node-id]`. The renderer reads that prefix from Ansible output to set each node's status.
 
 ## Monitoring
 
-Halaman Monitoring terhubung langsung dari komputer ini ke setiap host lewat SSH, memakai user dan private key host (atau ssh-agent Windows dan key default `id_ed25519`/`id_rsa` bila host tidak memakai key). Seasible menjalankan skrip `sh` yang hanya membaca `/proc`, `df`, `ps`, dan `systemctl --failed`, tanpa mengubah apa pun.
+The Monitoring page connects from this computer to each host over SSH, using the host's user and private key (or the Windows ssh-agent and the default `id_ed25519`/`id_rsa` keys when the host has no key). Seasible runs an `sh` script that only reads `/proc`, `df`, `ps`, and `systemctl --failed`, without changing anything.
 
-- Setiap host diperbarui sendiri (default tiap 5 detik, bisa diubah atau dijeda), jadi host yang mati tidak menahan yang lain. Host offline dicoba ulang tiap 30 detik.
-- Koneksi dibiarkan terbuka di antara pembaruan dan ditutup otomatis satu menit setelah halaman ditinggalkan.
-- Persen CPU dihitung dari selisih `/proc/stat`; laju jaringan dari `/proc/net/dev` tanpa interface virtual (docker, veth, bridge).
-- Ambang warna: kuning mulai 75%, merah mulai 90%. Host dengan disk atau RAM di atas 90% atau service gagal ditandai _Perlu perhatian_.
-- Dashboard menampilkan ringkasan status semua host.
+- Each host refreshes on its own (every 5 seconds by default, adjustable or pausable), so a dead host never blocks the others. Offline hosts are retried every 30 seconds.
+- Connections stay open between refreshes and close automatically one minute after you leave the page.
+- CPU percent comes from `/proc/stat` deltas; network rates from `/proc/net/dev`, excluding virtual interfaces (docker, veth, bridge).
+- Color thresholds: yellow from 75%, red from 90%. Hosts with disk or RAM above 90% or a failed service are marked _Needs attention_.
+- The Dashboard shows a status summary of all hosts.
 
-## Database
+## Databases
 
-Halaman Database mengelola user dan database **PostgreSQL** serta **MySQL/MariaDB** yang sudah terpasang di server.
+The Database page manages users and databases of **PostgreSQL** and **MySQL/MariaDB** already installed on your servers.
 
-1. Pilih target (host, group, atau semua host), lalu klik _Muat dari server_. Seasible menjalankan playbook baca saja yang mengambil daftar user dan database dari setiap host. Tidak ada yang diubah.
-2. Dari tabel, Anda bisa membuat user (sekaligus database miliknya), membuat database, memberi akses penuh atau hanya baca, mengganti password, dan menghapus user atau database.
-3. Setiap operasi dijalankan sebagai run Ansible. Progres dan log tampil di panel samping, dan data dimuat ulang otomatis bila sukses.
+1. Pick a target (host, group, or all hosts), then click _Load from server_. Seasible runs a read-only playbook that lists users and databases on each host. Nothing is changed.
+2. From the table you can create users (with their own database), create databases, grant full or read-only access, change passwords, and drop users or databases.
+3. Each operation runs as an Ansible run. Progress and logs appear in a side panel, and data reloads automatically on success.
 
-Catatan keamanan:
+Security notes:
 
-- Password tidak disimpan di Seasible. Password hanya ditulis ke `vars/database.yml` di folder run sementara (izin 600, ditandai `!unsafe`), dipakai dengan `no_log: true`, lalu dihapus bersama folder run.
-- User dan database bawaan sistem (`postgres`, `root`, `mysql`, `template0`, dan lain-lain) ditandai _sistem_ dan tidak bisa diubah atau dihapus dari aplikasi.
-- PostgreSQL diakses sebagai user `postgres` lewat `become`. MySQL/MariaDB diakses sebagai root lewat unix socket (`/run/mysqld/mysqld.sock`), sesuai bawaan Ubuntu/Debian.
-- Bila target berisi lebih dari satu host, operasi dijalankan ke **semua** host di target.
+- Passwords are not stored by Seasible. They are only written to `vars/database.yml` in the temporary run folder (mode 600, tagged `!unsafe`), used with `no_log: true`, and removed with the run folder.
+- Built-in system users and databases (`postgres`, `root`, `mysql`, `template0`, and others) are marked _system_ and cannot be changed or dropped from the app.
+- PostgreSQL is accessed as the `postgres` user through `become`. MySQL/MariaDB is accessed as root over the unix socket (`/run/mysqld/mysqld.sock`), the Ubuntu/Debian default.
+- When a target contains more than one host, the operation runs on **all** hosts in the target.
 
-## Tampilan
+## Interface
 
-- Gaya mengikuti shadcn/ui: palet netral zinc, warna utama biru laut, dan primitif aksesibel dari [bits-ui](https://bits-ui.com) (dialog, select, dropdown, tooltip, command).
-- Animasi buka-tutup memakai `tw-animate-css`, dan notifikasi memakai `svelte-sonner`. Animasi dimatikan bila Windows diatur untuk mengurangi gerakan.
-- Sidebar otomatis menciut menjadi ikon bila jendela lebih sempit dari 1180 px. `Ctrl+B` menciutkan atau melebarkannya, dan `Ctrl+K` membuka pencarian perintah.
-- Di halaman Workflow, panel node dan panel pengaturan melayang di atas canvas. Di layar sempit hanya satu panel yang tampil.
+- Styled after shadcn/ui: a neutral zinc palette with accessible primitives from [bits-ui](https://bits-ui.com) (dialog, select, dropdown, tooltip, command).
+- Open/close animations use `tw-animate-css` and toasts use `svelte-sonner`. Animations are disabled when Windows is set to reduce motion.
+- The sidebar collapses to icons when the window is narrower than 1180 px. `Ctrl+B` toggles it and `Ctrl+K` opens the command palette.
+- On the Workflow page, the node panel and settings panel float over the canvas. On narrow screens only one panel is shown.
 
-## Menjalankan
+## Running locally
 
 ```bash
 npm install
-npm run dev          # mode pengembangan dengan hot reload
-npm run typecheck    # cek tipe main dan renderer
+npm run dev          # development mode with hot reload
+npm run typecheck    # type-check main and renderer
 npm run lint
-npm run build:win    # buat installer Windows
+npm test             # unit tests (Vitest)
+npm run build:win    # build the Windows installer
 ```
 
-## Struktur folder
+## Folder structure
 
 ```
 src/
-├── shared/                  # Dipakai main, preload, dan renderer. Tanpa Electron/Node.
-│   ├── types.ts             # Model domain
-│   ├── ipc.ts               # Nama channel + kontrak SeasibleApi
-│   ├── validation.ts        # Aturan penamaan bersama
+├── shared/                  # Used by main, preload, and renderer. No Electron/Node.
+│   ├── types.ts             # Domain model
+│   ├── ipc.ts               # Channel names + SeasibleApi contract
+│   ├── validation.ts        # Shared naming rules
 │   └── errors.ts
-├── main/                    # Proses utama Electron (Node.js)
+├── main/                    # Electron main process (Node.js)
 │   ├── index.ts             # Entry point
-│   ├── app/                 # Rakitan dependency, window, path, event bus
-│   ├── ipc/                 # Handler IPC per domain. Tipis, hanya meneruskan ke service
-│   ├── services/            # Logika bisnis: inventory, playbook, run, settings, provisioning
-│   ├── ansible/             # Executor (SSH, WSL), penyusun perintah, render inventory
-│   ├── provisioning/        # Katalog resep dan composer playbook
-│   │   └── recipes/         # Satu file per kategori resep
-│   ├── workflow/            # Compiler graph canvas menjadi playbook
-│   ├── database/            # Validasi, playbook, dan parser hasil baca user/database
-│   ├── monitoring/          # Skrip pengumpul metrik dan parser-nya
-│   ├── ssh/                 # ~/.ssh/config, private key, koneksi SSH, verifikasi host key
-│   ├── storage/             # JsonStore: file JSON dengan tulis atomik
-│   └── security/            # Penyimpanan rahasia terenkripsi (safeStorage)
-├── preload/                 # Mengekspos window.api sesuai kontrak SeasibleApi
-└── renderer/src/            # Tampilan Svelte
+│   ├── app/                 # Dependency wiring, window, paths, event bus
+│   ├── ipc/                 # IPC handlers per domain. Thin, they only call services
+│   ├── services/            # Business logic: inventory, playbooks, runs, settings, provisioning
+│   ├── ansible/             # Executors (SSH, WSL), command builder, inventory rendering
+│   ├── provisioning/        # Recipe catalog and playbook composer
+│   │   └── recipes/         # One file per recipe category
+│   ├── workflow/            # Compiles the canvas graph into a playbook
+│   ├── database/            # Validation, playbooks, and parsers for users/databases
+│   ├── monitoring/          # Metrics collector script and its parser
+│   ├── ai/                  # AI assistant: prompts, tools (server, SQL, upload, Cloudflare)
+│   ├── ssh/                 # ~/.ssh/config, private keys (incl. PuTTY .ppk), SSH connections, host keys
+│   ├── storage/             # JsonStore: JSON files with atomic writes
+│   └── security/            # Encrypted secret storage (safeStorage)
+├── preload/                 # Exposes window.api per the SeasibleApi contract
+└── renderer/src/            # Svelte UI
     ├── App.svelte
-    ├── pages/               # Satu file per halaman. Hanya menyusun komponen
+    ├── pages/               # One file per page. Composition only
     └── lib/
-        ├── api/             # Akses tunggal ke window.api
-        ├── stores/          # State global (runes Svelte 5)
-        ├── utils/           # Format, parser ANSI, tracker status workflow, visual resep
+        ├── api/             # Single access point to window.api
+        ├── stores/          # Global state (Svelte 5 runes)
+        ├── utils/           # Formatting, ANSI parser, workflow status tracker, recipe visuals
         └── components/
-            ├── ui/          # Komponen generik ala shadcn/ui (bits-ui), reusable
-            ├── layout/      # Shell aplikasi, sidebar, command palette, kerangka halaman
-            └── features/    # Komponen per domain
+            ├── ui/          # Generic shadcn/ui-style components (bits-ui), reusable
+            ├── layout/      # App shell, sidebar, command palette, page frame
+            └── features/    # Components per domain
 ```
 
-## Aturan arsitektur
+## Architecture rules
 
-1. **Komponen `ui/` itu generik.** Isinya hanya props, event, dan snippet. Tidak boleh mengimpor store domain atau `api`.
-2. **Komponen `features/` menghubungkan UI dengan data.** Boleh memakai store dan komponen `ui/`.
-3. **Halaman hanya menyusun.** Logika berat ditempatkan di store atau komponen feature.
-4. **Renderer tidak memanggil `window.api` langsung.** Selalu lewat store, yang memakai `lib/api/client.ts`.
-5. **Kirim state ke IPC dengan `$state.snapshot`.** Proxy Svelte tidak bisa dikirim lewat IPC.
-6. **Nama channel IPC hanya ditulis di `shared/ipc.ts`.**
-7. **Handler IPC tipis.** Validasi dan logika ada di service.
-8. **Service bergantung pada interface.** Contohnya `Executor`, `SecretStore`, dan `EventBus`. Semua dirakit di `main/app/container.ts`.
-9. **Validasi dilakukan di main process.** Validasi di form hanya untuk kenyamanan pengguna.
+1. **`ui/` components are generic.** Only props, events, and snippets. They must not import domain stores or `api`.
+2. **`features/` components connect UI and data.** They may use stores and `ui/` components.
+3. **Pages only compose.** Heavy logic lives in stores or feature components.
+4. **The renderer never calls `window.api` directly.** Always through a store, which uses `lib/api/client.ts`.
+5. **Send state over IPC with `$state.snapshot`.** Svelte proxies cannot cross IPC.
+6. **IPC channel names are only written in `shared/ipc.ts`.**
+7. **IPC handlers are thin.** Validation and logic live in services.
+8. **Services depend on interfaces,** such as `Executor`, `SecretStore`, and `EventBus`. Everything is wired in `main/app/container.ts`.
+9. **Validation happens in the main process.** Form validation is only for convenience.
 
-## Cara menambah
+## How to extend
 
-**Paket baru di katalog.** Buat objek `Recipe` di file kategori yang sesuai di `src/main/provisioning/recipes/`, lalu daftarkan di `recipes/index.ts`. Tampilan form-nya dibuat otomatis dari `meta.options`.
+**A new package in the catalog.** Create a `Recipe` object in the matching category file under `src/main/provisioning/recipes/`, then register it in `recipes/index.ts`. Its form is generated from `meta.options`.
 
-**Node workflow baru.** Setiap resep otomatis muncul di panel Workflow. Untuk aksi umum, tambahkan resep berkategori `actions` di `recipes/actions.ts`. Ikon dan warnanya diatur di `renderer/src/lib/utils/recipe-visuals.ts`.
+**A new workflow node.** Every recipe appears in the Workflow panel automatically. For a general action, add a recipe with category `actions` in `recipes/actions.ts`. Its icon and color are set in `renderer/src/lib/utils/recipe-visuals.ts`.
 
-**Executor baru,** misalnya Docker. Buat class turunan `ShellExecutor` di `src/main/ansible/`, lalu tambahkan cabangnya di `executor-factory.ts` dan tipe `ExecutorKind`.
+**A new executor,** for example Docker. Create a class extending `ShellExecutor` in `src/main/ansible/`, then add its branch to `executor-factory.ts` and the `ExecutorKind` type.
 
-**Endpoint IPC baru.**
+**A new IPC endpoint.**
 
-1. Tambah nama channel dan method di `shared/ipc.ts`.
-2. Tambah handler di `main/ipc/`.
-3. Tambah pemanggilnya di `preload/index.ts`.
-4. Pakai dari store di renderer.
+1. Add the channel name and method in `shared/ipc.ts`.
+2. Add a handler in `main/ipc/`.
+3. Add the caller in `preload/index.ts`.
+4. Use it from a store in the renderer.
 
-## Lokasi data
+## Data location
 
-Semua data disimpan di folder data aplikasi. Di Windows lokasinya `%APPDATA%\Seasible`. Saat pertama dibuka, data dari nama lama (`%APPDATA%\gosible`) disalin otomatis ke sini. Folder lama tidak dihapus.
+All data is stored in the app data folder: `%APPDATA%\Seasible` on Windows. On first start, data from the old name (`%APPDATA%\gosible`) is copied here automatically. The old folder is not deleted.
 
-| Path                    | Isi                                           |
-| ----------------------- | --------------------------------------------- |
-| `data/inventory.json`   | Host dan group                                |
-| `data/settings.json`    | Pengaturan executor                           |
-| `data/secrets.json`     | Password atau passphrase SSH, terenkripsi     |
-| `data/known-hosts.json` | Fingerprint host SSH yang sudah dikenal       |
-| `data/workflows.json`   | Workflow canvas: node, sambungan, dan opsinya |
-| `data/runs.json`        | Riwayat run, maksimal 200                     |
-| `logs/runs/*.log`       | Output setiap run                             |
-| `workspace/playbooks/`  | File playbook                                 |
+| Path                    | Contents                                       |
+| ----------------------- | ---------------------------------------------- |
+| `data/inventory.json`   | Hosts and groups                               |
+| `data/settings.json`    | Executor and app settings                      |
+| `data/secrets.json`     | SSH passwords and passphrases, encrypted       |
+| `data/known-hosts.json` | Known SSH host fingerprints                    |
+| `data/workflows.json`   | Canvas workflows: nodes, connections, options  |
+| `data/runs.json`        | Run history, up to 200                         |
+| `logs/runs/*.log`       | Output of each run                             |
+| `workspace/playbooks/`  | Playbook files                                 |
 
-## Rencana berikutnya
+## Roadmap
 
-- Ansible Vault untuk password di resep database.
-- Ad-hoc command ke host tertentu.
-- Penjadwalan run.
+- Ansible Vault for passwords in database recipes.
+- Scheduled runs.

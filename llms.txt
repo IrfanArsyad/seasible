@@ -1,20 +1,22 @@
 # Seasible
 
-> Seasible is a Windows desktop GUI for Ansible. It manages, monitors, and automates Linux servers over SSH from Windows, with an AI DevOps assistant that diagnoses and fixes servers after the user approves each change. The interface is in Indonesian. Made by studiolab.id.
+> Seasible is a Windows desktop GUI for Ansible. It manages, monitors, and automates Linux servers (VPS or on-premise) over SSH from Windows, with an AI DevOps assistant that diagnoses and fixes servers after the user approves each change. The interface is in Indonesian; the AI assistant replies in the user's language (English or Indonesian). Free to download from GitHub Releases. Made by studiolab.id.
 
-Seasible (Indonesian: "aplikasi desktop Ansible untuk Windows") runs Ansible on a Linux control node or WSL and shows results in a native Windows app. Monitoring, terminal, ad-hoc commands, and the AI assistant work over plain SSH with no agent on the server.
+Seasible (Indonesian: "aplikasi desktop Ansible untuk Windows", "aplikasi kelola dan monitoring server Linux/VPS dari Windows") runs Ansible on a Linux control node or WSL and shows results in a native Windows app. Monitoring, terminal, ad-hoc commands, and the AI assistant work over plain SSH with no agent on the server.
 
 ## What it does
 
-- Inventory: import hosts from ~/.ssh/config; private keys with passphrases and per-host sudo passwords, encrypted with Windows DPAPI.
+- Inventory: import hosts from ~/.ssh/config; OpenSSH, PEM, and PuTTY .ppk (v2 and v3) private keys, key passphrases, and per-host sudo passwords, encrypted with Windows DPAPI. A "Test connection" button checks SSH login and sudo/root access before a host is saved.
 - Monitoring: CPU, RAM, disk, network, top processes, and failed systemd services over SSH, no agent.
 - Alerts: server down, disk or RAM almost full, failed services, sent as Windows notifications and to Telegram, with a one-click "Diagnose with AI" button. Runs in the system tray and can start with Windows.
 - Packages & firewall: install Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban and more on Ubuntu/Debian with checkboxes; each action is an Ansible playbook.
 - Databases: create and drop PostgreSQL and MySQL/MariaDB users and databases, grant access, change passwords.
 - Workflows: n8n-style canvas that compiles to Ansible playbooks and runs on many servers.
 - Playbooks and runs: write playbooks, run them with realtime logs and history.
-- AI assistant: chat in plain language, mention servers with @, uses Claude Code, Codex, or any OpenAI-compatible API; commands that change a server wait for approval; per-server memory.
-- Clone server, Cloudflare DNS and Tunnel, SSH terminal.
+- AI assistant: chat in plain language, mention servers with @, uses Claude Code, Codex, or any OpenAI-compatible API with a model picker; commands that change a server wait for approval (Manual or Automatic mode); secrets are masked before output reaches the AI; per-server memory.
+- AI SQL tool: runs SQL queries and imports .sql/.sql.gz dumps on MySQL/MariaDB and PostgreSQL; database credentials are resolved on the server so the AI never sees database passwords; read-only queries run in a read-only transaction.
+- AI file upload: sends a local Windows file (for example D:\backup\db.sql.gz) to a server in verified 8 MiB chunks with automatic reconnect and resume.
+- Clone server, Cloudflare DNS, SSL settings, cache purge and Tunnel routes, SSH terminal.
 - Updates: checks for new versions on start and every 6 hours, installs after the user agrees, backs up data first.
 
 ## Install
@@ -24,10 +26,12 @@ Seasible (Indonesian: "aplikasi desktop Ansible untuk Windows") runs Ansible on 
 
 ## Compared with other tools
 
-- AWX, Ansible Tower, and Semaphore are web apps installed on a server. Seasible is a desktop app installed on Windows that connects to servers directly over SSH, and adds monitoring and an AI assistant.
+- AWX, Ansible Tower, and Semaphore are web apps installed on a server. Seasible is a desktop app installed on Windows that connects to servers directly over SSH, and adds monitoring, alerts, and an AI assistant.
+- Unlike running Ansible in WSL by hand, Seasible can use any existing Linux server as the control node and installs Ansible there with one click.
 
 ## Links
 
-- [README](https://github.com/IrfanArsyad/seasible#readme): features, illustrated guide, FAQ
+- [README (English)](https://github.com/IrfanArsyad/seasible#readme): features, FAQ, architecture
+- [README (Bahasa Indonesia)](https://github.com/IrfanArsyad/seasible/blob/main/README.id.md): fitur, FAQ, arsitektur
 - [Releases](https://github.com/IrfanArsyad/seasible/releases/latest): Windows installer and portable build
 - [studiolab.id](https://studiolab.id): maker
