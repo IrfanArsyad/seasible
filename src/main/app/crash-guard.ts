@@ -14,6 +14,17 @@ const REPEAT_WINDOW_MS = 5_000
  * Error dicatat ke `logs/main.log` lalu diberitahukan ke jendela sebagai notifikasi.
  * Panggil sekali, sebelum `app.whenReady()`.
  */
+/** Catat error dari jendela aplikasi (renderer) ke logs/main.log, untuk diagnosa. */
+export function logRendererError(detail: string): void {
+  try {
+    const logFile = join(app.getPath('userData'), 'logs', 'main.log')
+    mkdirSync(join(logFile, '..'), { recursive: true })
+    appendFileSync(logFile, `[${new Date().toISOString()}] renderer: ${detail.slice(0, 4000)}\n`)
+  } catch {
+    // Log gagal ditulis tidak boleh memicu error baru.
+  }
+}
+
 export function installCrashGuard(): void {
   const logFile = join(app.getPath('userData'), 'logs', 'main.log')
   const lastShown = new Map<string, number>()

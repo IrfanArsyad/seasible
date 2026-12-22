@@ -1,5 +1,5 @@
-- Setiap jawaban Asisten AI kini bisa dijadikan file PDF atau Markdown lewat tombol "Jadikan file", lalu dibagikan ke WhatsApp atau Telegram Desktop. Asisten juga selalu memakai kartu file yang bisa dibagikan bila diminta membuat dokumen.
-- 15 contoh playbook siap pakai, bukan hanya ping: info server, cek disk, update server, buat user sudo, amankan SSH, pasang Nginx, pasang Docker, firewall UFW, swap file, zona waktu, restart service, backup folder, deploy dari Git, dan bersihkan disk. Semua lolos syntax-check Ansible dan aman dijalankan berulang.
-- Semua modal dan panel detail punya tombol Tutup yang jelas, tidak hanya tombol Esc.
-- Dropdown berisi banyak pilihan (server, playbook, environment, dan lainnya) kini bisa dicari dengan mengetik; panah dan Enter untuk memilih.
-- Perintah siap pakai di halaman Perintah menjadi kotak cari bersaran dengan 30+ perintah per kategori (sistem, disk, jaringan, log, Docker, keamanan, web).
+- Perbaikan halaman Cloudflare yang sering error dan membuat aplikasi tidak bisa diklik. Penyebabnya record DNS tanpa isi teks (mis. SRV, CAA, HTTPS); kini semua jenis record tampil dengan benar.
+- Bila satu halaman mengalami error, hanya halaman itu yang terdampak: muncul kartu dengan tombol "Muat ulang halaman", sidebar dan halaman lain tetap bisa dipakai, dan detailnya tercatat di logs/main.log.
+- Aplikasi tidak lagi "beku" bila modal tertutup secara tidak wajar: kunci klik dilepas otomatis.
+- Editor playbook baru: warna sintaks YAML (kunci, string, angka, komentar, modul Ansible, judul task, variabel Jinja), garis bantu indentasi, lipat blok, cari (Ctrl+F), saran otomatis modul dan kata kunci, serta garis merah langsung di baris yang salah.
+- Panel Panduan di samping editor: struktur playbook, 20 modul dan pola populer yang bisa disisipkan sekali klik, variabel/Jinja, dan tips.

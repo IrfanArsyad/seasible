@@ -280,7 +280,9 @@ export const IpcChannels = {
     configPreview: 'app:config-preview',
     configImport: 'app:config-import',
     telegramTest: 'app:telegram-test',
-    telegramChats: 'app:telegram-chats'
+    telegramChats: 'app:telegram-chats',
+    /** Renderer -> main: catat error tampilan ke logs/main.log. */
+    logError: 'app:log-error'
   }
 } as const
 
@@ -531,6 +533,8 @@ export interface SeasibleApi {
   app: {
     /** Error tak terduga di main process. Aplikasi tetap berjalan; detailnya ada di logs/main.log. */
     onError(listener: (message: string) => void): Unsubscribe
+    /** Catat error tampilan (renderer) ke logs/main.log supaya bisa didiagnosa. */
+    logError(detail: string): Promise<void>
     /** Samakan title bar dan latar jendela dengan tema aplikasi. */
     setTheme(theme: ThemePreference): Promise<void>
     updateStatus(): Promise<UpdateStatus>

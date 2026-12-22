@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PlaybookGuide from '../lib/components/features/playbooks/PlaybookGuide.svelte'
+  import { ansibleEditor } from '../lib/editor/ansible'
   import { onMount, untrack } from 'svelte'
   import { extractSecrets, findHardcodedSecrets, redactHardcodedSecrets } from '@shared/env-vars'
   import Page from '../lib/components/layout/Page.svelte'
@@ -180,6 +182,15 @@
     runs.prefill({ playbook: selected })
     router.go('runs')
   }
+
+  /** Fitur editor khusus Ansible: warna modul/Jinja, saran otomatis, dan cek error. */
+  const ansibleExtensions = ansibleEditor()
+  let editor = $state<CodeEditor | null>(null)
+  let guideOpen = $state(localStorage.getItem('seasible.playbook-guide') !== '0')
+  function setGuide(open: boolean): void {
+    guideOpen = open
+    localStorage.setItem('seasible.playbook-guide', open ? '1' : '0')
+  }
 </script>
 
 <Page title="Playbooks" description="Tulis dan kelola playbook Ansible." layout="fill">
@@ -191,7 +202,7 @@
     </Button>
   {/snippet}
 
-  <div class="grid min-h-0 flex-1 grid-cols-[260px_1fr] gap-6">
+  <div class="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)] gap-4">
     <Card padded={false} class="overflow-y-auto">
       <PlaybookList items={playbooks.items} {selected} onselect={open} />
     </Card>
@@ -216,6 +227,15 @@
                 Rename
               </Button>
               <Button size="sm" variant="ghost" icon="trash" onclick={remove}>Hapus</Button>
+              <Button
+                size="sm"
+                variant={guideOpen ? 'soft' : 'ghost'}
+                icon="book"
+                aria-pressed={guideOpen}
+                onclick={() => setGuide(!guideOpen)}
+              >
+                Panduan
+              </Button>
               <Button size="sm" icon="play" onclick={runSelected}>Jalankan</Button>
               <Button
                 size="sm"
@@ -267,8 +287,21 @@
               {/snippet}
             </Alert>
           {/if}
-          <div class="min-h-0 flex-1 p-3">
-            <CodeEditor bind:value={content} onsave={save} />
+          <div class="flex min-h-0 flex-1">
+            <div class="min-h-0 min-w-0 flex-1 p-3">
+              <CodeEditor
+                bind:this={editor}
+                bind:value={content}
+                onsave={save}
+                extensions={ansibleExtensions}
+              />
+            </div>
+            {#if guideOpen}
+              <PlaybookGuide
+                oninsert={(text) => editor?.insertBlock(text)}
+                onclose={() => setGuide(false)}
+              />
+            {/if}
           </div>
         </div>
       {:else}

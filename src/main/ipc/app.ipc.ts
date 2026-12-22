@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, nativeTheme } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { ThemePreference } from '@shared/types'
 import { applyBundle, buildBundle, parseBundle, summarize } from '../app/config-bundle'
+import { logRendererError } from '../app/crash-guard'
 import { updater } from '../app/updater'
 import { findChats, sendTelegram } from '../monitoring/telegram'
 import type { AlertService } from '../services/alert.service'
@@ -41,6 +42,7 @@ export function applyWindowTheme(window: BrowserWindow): void {
 }
 
 export function registerAppIpc(alerts: AlertService, settings: SettingsService): void {
+  handle(IpcChannels.app.logError, (detail: string) => logRendererError(String(detail ?? '')))
   handle(IpcChannels.app.setTheme, (theme: ThemePreference) => {
     nativeTheme.themeSource = THEMES.includes(theme) ? theme : 'system'
     for (const window of BrowserWindow.getAllWindows()) applyWindowTheme(window)

@@ -15,6 +15,8 @@
   import { terminals } from './lib/stores/terminal.svelte'
   import { updates } from './lib/stores/update.svelte'
   import UpdateDialog from './lib/components/layout/UpdateDialog.svelte'
+  import PageError from './lib/components/layout/PageError.svelte'
+  import { logError } from './lib/utils/error-log'
 
   type PageModule = { default: Component }
 
@@ -86,7 +88,16 @@
   {#key router.current}
     <div class="h-full" in:fly={{ y: 6, duration: 220, opacity: 0 }}>
       {#if CurrentPage}
-        <CurrentPage />
+        <!--
+          Error di satu halaman hanya merusak halaman itu: sidebar dan halaman lain tetap
+          bisa diklik, dan detailnya tercatat di logs/main.log.
+        -->
+        <svelte:boundary onerror={(error) => logError(`halaman ${router.current}`, error)}>
+          <CurrentPage />
+          {#snippet failed(error, reset)}
+            <PageError {error} {reset} />
+          {/snippet}
+        </svelte:boundary>
       {:else if loadError}
         <div class="flex h-full items-center justify-center p-6 text-sm text-red-400">
           Halaman gagal dimuat: {loadError}

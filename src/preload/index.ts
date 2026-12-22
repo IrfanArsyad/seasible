@@ -208,6 +208,7 @@ const api: SeasibleApi = {
   },
   app: {
     onError: (listener) => subscribe(app.error, listener),
+    logError: (detail) => invoke(app.logError, detail),
     setTheme: (theme) => invoke(app.setTheme, theme),
     updateStatus: () => invoke(app.updateStatus),
     checkUpdate: () => invoke(app.checkUpdate),

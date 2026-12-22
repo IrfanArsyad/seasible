@@ -35,7 +35,8 @@
 
   const suffix = $derived(`.${zone.name}`)
   /** Semua tunnel beserta rute yang memakai domain ini. */
-  const inZone = (host: string): boolean => host === zone.name || host.endsWith(`.${zone.name}`)
+  const inZone = (host: string | undefined): boolean =>
+    !!host && (host === zone.name || host.endsWith(`.${zone.name}`))
   const zoneTunnels = $derived(
     cloudflare.tunnels
       .map((t) => ({
@@ -82,7 +83,7 @@
   })
 
   function shortName(name: string): string {
-    if (name === zone.name) return '@'
+    if (!name || name === zone.name) return name ? '@' : ''
     return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name
   }
 
@@ -94,7 +95,8 @@
     if (host) return { icon: 'server', label: host.name }
     const tunnel = cloudflare.tunnels.find((t) => record.content === `${t.id}.cfargotunnel.com`)
     if (tunnel) return { icon: 'cloud', label: `tunnel ${tunnel.name}` }
-    if (record.content.endsWith('.cfargotunnel.com')) return { icon: 'cloud', label: 'tunnel' }
+    if ((record.content ?? '').endsWith('.cfargotunnel.com'))
+      return { icon: 'cloud', label: 'tunnel' }
     return null
   }
 
@@ -134,7 +136,7 @@
   }
 
   async function remove(record: CloudflareDnsRecord): Promise<void> {
-    const tunnel = record.content.endsWith('.cfargotunnel.com')
+    const tunnel = (record.content ?? '').endsWith('.cfargotunnel.com')
     const ok = await confirmDialog.ask({
       title: 'Hapus record DNS?',
       message: `${record.type} ${record.name} → ${record.content} dihapus dari Cloudflare. ${

@@ -38,7 +38,7 @@
     }
   ])
   const zoneList = $derived(
-    cloudflare.zones.filter((z) => z.name.includes(zoneQuery.trim().toLowerCase()))
+    cloudflare.zones.filter((z) => (z.name ?? '').includes(zoneQuery.trim().toLowerCase()))
   )
 
   const connected = $derived(cloudflare.status?.connected ?? false)

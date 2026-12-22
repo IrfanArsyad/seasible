@@ -64,9 +64,11 @@ interface ApiTunnel {
 
 interface ApiDnsRecord {
   id: string
-  type: string
-  name: string
-  content: string
+  type?: string
+  name?: string
+  /** Tidak ada pada sebagian jenis record (SRV, CAA, HTTPS, dsb.); isinya di `data`. */
+  content?: string
+  data?: Record<string, unknown> | null
   proxied?: boolean
   proxiable?: boolean
   ttl?: number
@@ -92,12 +94,25 @@ const SSL_MODES = ['off', 'flexible', 'full', 'strict'] as const
 const SETTINGS_HINT =
   'Token belum punya izin Zone › Zone Settings › Edit, jadi SSL dan HTTPS tidak bisa dibaca atau diubah. Tambahkan izin itu di token bila ingin mengaturnya dari sini.'
 
-function toRecord(r: ApiDnsRecord): CloudflareDnsRecord {
+/**
+ * Isi record sebagai teks. Record terstruktur (SRV, CAA, HTTPS, LOC, dsb.) kadang tidak punya
+ * `content`, hanya `data`; tampilan selalu menerima string supaya tidak crash.
+ */
+function recordContent(r: ApiDnsRecord): string {
+  if (typeof r.content === 'string') return r.content
+  if (r.data && typeof r.data === 'object')
+    return Object.values(r.data)
+      .filter((v) => v !== null && v !== undefined && typeof v !== 'object')
+      .join(' ')
+  return ''
+}
+
+export function toRecord(r: ApiDnsRecord): CloudflareDnsRecord {
   return {
-    id: r.id,
-    type: r.type,
-    name: r.name,
-    content: r.content,
+    id: String(r.id ?? ''),
+    type: String(r.type ?? ''),
+    name: String(r.name ?? ''),
+    content: recordContent(r),
     proxied: Boolean(r.proxied),
     proxiable: Boolean(r.proxiable),
     ttl: r.ttl ?? 1,
@@ -579,7 +594,7 @@ export class CloudflareService {
       const first = conflicting[0]
       return {
         routes: await this.routes(tunnelId),
-        dnsConflict: { type: first.type, content: first.content }
+        dnsConflict: { type: first.type ?? '', content: recordContent(first) }
       }
     }
 
@@ -732,7 +747,7 @@ export class CloudflareService {
         `/zones/${zoneId}/dns_records?name=${encodeURIComponent(hostname)}`,
         'membaca DNS (Zone › DNS › Read)'
       )
-      .then((records) => records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type)))
+      .then((records) => records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type ?? '')))
   }
 
   /** Hapus hanya CNAME yang menunjuk ke tunnel ini; record lain tidak disentuh. */
@@ -759,8 +774,8 @@ export class CloudflareService {
 function toZone(z: ApiZone): CloudflareZone {
   return {
     id: z.id,
-    name: z.name,
-    status: z.status,
+    name: String(z.name ?? ''),
+    status: z.status ?? 'pending',
     plan: z.plan?.name,
     nameServers: z.name_servers ?? [],
     originalNameServers: z.original_name_servers ?? [],
@@ -771,7 +786,7 @@ function toZone(z: ApiZone): CloudflareZone {
 function toTunnel(t: ApiTunnel): CloudflareTunnel {
   return {
     id: t.id,
-    name: t.name,
+    name: String(t.name ?? t.id ?? ''),
     status: t.status ?? 'inactive',
     createdAt: t.created_at ?? '',
     connectors: (t.connections ?? []).map((c) => ({

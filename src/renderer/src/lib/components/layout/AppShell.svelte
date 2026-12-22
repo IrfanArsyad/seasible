@@ -12,6 +12,22 @@
 
   let { children }: { children: Snippet } = $props()
 
+  /**
+   * Jaring pengaman: modal/menu (bits-ui) mengunci klik di <body> selama terbuka. Bila modal
+   * hilang sebelum sempat menutup dengan benar (mis. halamannya dimuat ulang), kunci itu
+   * tertinggal dan seluruh aplikasi tidak bisa diklik. Lepaskan bila tidak ada lapisan terbuka.
+   */
+  const OPEN_LAYER =
+    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"]'
+  $effect(() => {
+    const timer = setInterval(() => {
+      if (document.body.style.pointerEvents !== 'none') return
+      if (document.querySelector(OPEN_LAYER)) return
+      document.body.style.pointerEvents = ''
+    }, 1500)
+    return () => clearInterval(timer)
+  })
+
   function onKeydown(event: KeyboardEvent): void {
     // Di terminal, Ctrl+K/J/B milik shell (hapus baris, enter, mundur satu huruf).
     if (event.target instanceof Element && event.target.closest('.xterm')) return

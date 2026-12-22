@@ -87,6 +87,22 @@
 
 :root {
   color-scheme: dark;
+  /* Warna editor kode (YAML/Ansible), tema gelap. */
+  --code-bg: #0c0c0c;
+  --code-key: #7dd3fc;
+  --code-value: #e5e5e5;
+  --code-string: #fcd34d;
+  --code-number: #c4b5fd;
+  --code-comment: #737373;
+  --code-punct: #a3a3a3;
+  --code-meta: #f9a8d4;
+  --code-module: #5eead4;
+  --code-jinja: #f472b6;
+  --code-task: #fafafa;
+  --code-guide: rgb(255 255 255 / 0.07);
+  --code-guide-active: rgb(255 255 255 / 0.22);
+  --code-active-line: rgb(255 255 255 / 0.035);
+  --code-selection: rgb(0 222 183 / 0.18);
   --flow-pattern: #262626;
   --flow-edge: #525252;
   --flow-edge-running: #a3a3a3;
@@ -101,6 +117,21 @@
  */
 :root[data-theme='light'] {
   color-scheme: light;
+  --code-bg: #ffffff;
+  --code-key: #0369a1;
+  --code-value: #262626;
+  --code-string: #b45309;
+  --code-number: #6d28d9;
+  --code-comment: #8a8a8a;
+  --code-punct: #737373;
+  --code-meta: #be185d;
+  --code-module: #0f766e;
+  --code-jinja: #c026d3;
+  --code-task: #0a0a0a;
+  --code-guide: rgb(0 0 0 / 0.08);
+  --code-guide-active: rgb(0 0 0 / 0.25);
+  --code-active-line: rgb(0 0 0 / 0.03);
+  --code-selection: rgb(0 168 138 / 0.18);
 
   --color-zinc-50: #0a0a0a;
   --color-zinc-100: #171717;
@@ -417,4 +448,26 @@ code {
 
 .seasible-flow.inspector-open .svelte-flow__minimap {
   right: 336px;
+}
+
+/* ---------- Editor kode: penanda khusus Ansible ---------- */
+
+/* Nama modul (ansible.builtin.apt:) dan isi `- name:` (judul task) dibuat menonjol. */
+.cm-editor .cm-ansible-module,
+.cm-editor .cm-ansible-module * {
+  color: var(--code-module) !important;
+  font-weight: 600;
+}
+.cm-editor .cm-ansible-task,
+.cm-editor .cm-ansible-task * {
+  color: var(--code-task) !important;
+  font-weight: 600;
+}
+.cm-editor .cm-yaml-scalar,
+.cm-editor .cm-yaml-scalar * {
+  color: var(--code-number) !important;
+}
+.cm-editor .cm-jinja,
+.cm-editor .cm-jinja * {
+  color: var(--code-jinja) !important;
 }

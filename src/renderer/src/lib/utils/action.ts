@@ -1,5 +1,6 @@
 import { toMessage } from '@shared/errors'
 import { toast } from '../stores/toast.svelte'
+import { logError } from './error-log'
 
 /**
  * Jalankan aksi async dan tampilkan hasilnya sebagai toast.
@@ -15,6 +16,7 @@ export async function attempt<T>(
     return result
   } catch (error) {
     toast.error(toMessage(error))
+    logError('aksi gagal', error)
     return undefined
   }
 }
