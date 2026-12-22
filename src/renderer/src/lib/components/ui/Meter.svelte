@@ -24,7 +24,7 @@
   )
   const tones = {
     none: { track: 'bg-white/[0.06]', fill: 'bg-zinc-600' },
-    ok: { track: 'bg-primary-500/15', fill: 'bg-primary-500' },
+    ok: { track: 'bg-emerald-500/15', fill: 'bg-emerald-500' },
     warn: { track: 'bg-amber-500/15', fill: 'bg-amber-400' },
     critical: { track: 'bg-red-500/15', fill: 'bg-red-500' }
   }

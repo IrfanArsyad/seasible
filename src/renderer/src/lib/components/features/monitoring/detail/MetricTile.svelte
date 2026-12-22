@@ -45,7 +45,7 @@
       <div
         class={[
           'h-full rounded-full transition-[width] duration-500',
-          level === 'critical' ? 'bg-red-500' : level === 'warn' ? 'bg-amber-400' : 'bg-primary-500'
+          level === 'critical' ? 'bg-red-500' : level === 'warn' ? 'bg-amber-400' : 'bg-emerald-500'
         ]}
         style:width={`${Math.min(100, Math.max(0, percent))}%`}
       ></div>

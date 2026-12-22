@@ -1,6 +1,3 @@
-- Asisten AI kini bisa membuatkan dokumen Markdown atau PDF (laporan, ringkasan kondisi server, panduan). Cukup minta, misalnya "buatkan laporan server dalam PDF".
-- Dokumen tampil sebagai kartu di chat dengan tombol WhatsApp dan Telegram:
-  - Telegram Desktop langsung membuka pilihan chat dengan file terlampir.
-  - WhatsApp Desktop terbuka dengan file sudah disalin; buka chat tujuan lalu tekan Ctrl+V.
-  - Kartu juga bisa diseret langsung ke jendela chat, dibuka, atau disimpan permanen.
-- File bersifat sementara: dihapus otomatis 10 menit setelah dibagikan (atau langsung lewat ikon tempat sampah), dan paling lama sehari bila tidak dibagikan.
+- Perbaikan tampilan mode gelap: tombol geser (Aktif/Nonaktif, Check mode, dan pengaturan) kembali terlihat jelas.
+- Bar Disk/RAM yang normal kembali hijau supaya status server mudah dibaca.
+- Termasuk fitur 0.8.5: Asisten AI membuat dokumen MD/PDF yang bisa dibagikan ke WhatsApp dan Telegram Desktop.
