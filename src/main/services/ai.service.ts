@@ -30,6 +30,7 @@ import { runCloudflareTool } from '../ai/cloudflare-tools'
 import { clipOutput, MAX_TOOL_OUTPUT } from '../ai/output'
 import { KNOWLEDGE_TOOLS, runKnowledgeTool } from '../ai/knowledge-tools'
 import { runServerTool } from '../ai/server-tools'
+import { listLocalFiles } from '../ai/local-files'
 import { CLOUDFLARE_OFF, CLOUDFLARE_PROMPT, SYSTEM_PROMPT } from '../ai/prompt'
 import { TOOLS, TOOLS_NO_CLOUDFLARE } from '../ai/tool-definitions'
 import type { HostConnector } from '../ssh/host-connector'
@@ -132,6 +133,8 @@ export class AiService {
       actions: ActionLogService
       connector: HostConnector
       documents: DocumentService
+      /** Folder di komputer ini yang tidak boleh dibuka atau diunggah asisten. */
+      privateDirs?: string[]
       events: EventBus
     }
   ) {}
@@ -579,10 +582,11 @@ export class AiService {
     const base = { chatId, type: 'tool' as const, callId: call.id, name }
 
     try {
-      if (name === 'copy_files' || name === 'write_file') {
+      if (name === 'copy_files' || name === 'write_file' || name === 'upload_local_file') {
         return await runServerTool(name, args, {
           inventory: this.deps.inventory,
           connector: this.deps.connector,
+          privateDirs: this.deps.privateDirs,
           signal,
           approve: (request) => this.askApproval(chatId, signal, request),
           progress: (summary, status) => this.emit({ ...base, summary, status })
@@ -774,6 +778,14 @@ export class AiService {
           return await this.serverFacts(base, args)
         case 'read_file':
           return await this.readFile(base, args)
+        case 'list_local_files': {
+          const where = String(args.path ?? '').trim() || 'daftar drive'
+          const summary = `Melihat ${where} di komputer ini`
+          this.emit({ ...base, summary, status: 'running' })
+          const result = await listLocalFiles(args, this.deps.privateDirs ?? [])
+          this.emit({ ...base, summary, status: result.startsWith('{') ? 'done' : 'error' })
+          return result
+        }
         case 'check_url': {
           const url = String(args.url ?? '').trim()
           const summary = `Mengecek ${url}`

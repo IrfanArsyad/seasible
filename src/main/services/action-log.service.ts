@@ -19,6 +19,7 @@ export const LOGGED_TOOLS = new Set([
   'save_workflow',
   'copy_files',
   'write_file',
+  'upload_local_file',
   'cloudflare_dns_save',
   'cloudflare_dns_delete',
   'cloudflare_tunnel_create',

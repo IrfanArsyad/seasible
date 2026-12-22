@@ -167,6 +167,8 @@ export async function createContainer(): Promise<Container> {
       actions,
       connector,
       documents,
+      // Data rahasia Seasible (settings, secrets) tidak boleh diunggah asisten ke server.
+      privateDirs: [paths.data],
       events: windowEventBus
     }),
     skills,

@@ -44,7 +44,8 @@
     save_playbook: 'Simpan playbook',
     save_workflow: 'Simpan workflow',
     copy_files: 'Salin file',
-    write_file: 'Tulis file'
+    write_file: 'Tulis file',
+    upload_local_file: 'Unggah file'
   }
 
   $effect(() => {

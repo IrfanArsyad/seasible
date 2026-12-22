@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import type { Readable } from 'node:stream'
 import type { Client, ClientChannel } from 'ssh2'
 import { describeExecError } from '../ssh/connect'
 
@@ -215,4 +216,64 @@ export async function pipeRoot(
   check(result.source)
   check(result.target)
   return result
+}
+
+/**
+ * Alirkan data dari komputer ini (misalnya file lokal) ke stdin perintah root di server.
+ * Tekanan balik dihormati, jadi file puluhan GB tidak memenuhi memori.
+ */
+export async function pushRoot(
+  to: { client: Client; command: string; password: string | null },
+  input: Readable,
+  options: { signal?: AbortSignal; onBytes?: (bytes: number) => void } = {}
+): Promise<{ bytes: number; target: RootResult }> {
+  const target = await openExec(to.client, rootShell(to.command))
+  const result = await new Promise<{ bytes: number; target: RootResult }>((resolve, reject) => {
+    let bytes = 0
+    let lastReport = 0
+    let failed = false
+    const res: RootResult = { code: -1, stdout: '', stderr: '' }
+    const fail = (error: Error): void => {
+      if (failed) return
+      failed = true
+      input.destroy()
+      target.close()
+      reject(error)
+    }
+    const abort = (): void => fail(new Error('Dibatalkan.'))
+    if (options.signal?.aborted) return abort()
+    options.signal?.addEventListener('abort', abort, { once: true })
+
+    target.stderr.on('data', (chunk: Buffer) => {
+      res.stderr = tail(res.stderr + chunk.toString('utf8'))
+    })
+    target.on('data', (chunk: Buffer) => {
+      res.stdout = tail(res.stdout + chunk.toString('utf8'))
+    })
+    target.on('exit', (code: number | null) => (res.code = code ?? -1))
+    target.on('drain', () => input.resume())
+    target.on('close', () => {
+      options.signal?.removeEventListener('abort', abort)
+      input.destroy()
+      if (!failed) resolve({ bytes, target: res })
+    })
+
+    target.write(`${to.password ?? ''}\n`)
+    input.on('data', (chunk: Buffer | string) => {
+      const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+      bytes += buffer.length
+      if (!target.write(buffer)) input.pause()
+      const now = Date.now()
+      if (now - lastReport > 500) {
+        lastReport = now
+        options.onBytes?.(bytes)
+      }
+    })
+    input.on('end', () => {
+      options.onBytes?.(bytes)
+      target.end()
+    })
+    input.on('error', (error) => fail(error))
+  })
+  return { bytes: result.bytes, target: check(result.target) }
 }

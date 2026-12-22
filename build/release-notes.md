@@ -1,3 +1,5 @@
-- Tombol "Tutup" di panel detail server (Monitoring, Database) tidak lagi tertimpa tombol minimize/maximize/close jendela: panel sekarang mulai di bawah title bar.
-- Modal yang tinggi dan pratinjau gambar di chat juga tidak lagi masuk ke area tombol jendela.
-- Termasuk semua dari 0.8.11: pilih model AI langsung dari kotak chat (Claude, ChatGPT/Codex, 9router) dan panel Asisten AI yang bisa ditarik untuk diperlebar atau dipersempit.
+- Asisten AI sekarang bisa mengambil file dari komputer Anda dan mengunggahnya ke server. Contoh: "tolong upload D:\lokasi-backup\db_new.sql.gz ke server New_Surfgold di /srv/backups/mysql".
+- Asisten bisa melihat isi drive dan folder (C:\, D:\, Downloads, Desktop) untuk mencari filenya, tanpa membaca isi file.
+- Setiap unggahan menunggu izin Anda di kartu persetujuan (dari mana, ke mana, ukurannya). File yang sudah ada tidak ditimpa tanpa diminta, dan ruang disk server dicek lebih dulu.
+- Progres unggahan tampil di chat. Hasilnya dicek ukuran dan SHA-256-nya; bila putus atau dibatalkan, tidak ada file setengah jadi yang tertinggal.
+- Kunci SSH dan data rahasia Seasible tidak pernah bisa diunggah lewat asisten.
