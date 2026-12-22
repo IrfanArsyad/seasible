@@ -36,10 +36,11 @@
 >
   <Dialog.Portal>
     <Dialog.Overlay class={overlayClass} />
+    <!-- Mulai di bawah title bar (top-10) supaya tombol Tutup tidak tertimpa tombol jendela Windows. -->
     <Dialog.Content
       onOpenAutoFocus={(event) => event.preventDefault()}
       class={[
-        'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-card shadow-popover outline-none',
+        'fixed top-10 bottom-0 right-0 z-50 rounded-tl-lg border-t flex w-full flex-col border-l border-border bg-card shadow-popover outline-none',
         'state-open:animate-in state-open:slide-in-from-right state-open:duration-300',
         'state-closed:animate-out state-closed:slide-out-to-right state-closed:duration-200',
         width

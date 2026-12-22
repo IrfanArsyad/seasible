@@ -1,3 +1,3 @@
-- Pilih model AI langsung dari kotak chat: Claude (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2), ChatGPT/Codex (daftar model dibaca dari Codex di komputer Anda), atau model 9router. Bisa dicari, dan nama model lain bisa diketik sendiri.
-- Tidak ada lagi "default": asisten selalu memakai model yang terlihat dan bisa Anda ganti kapan saja. Pengaturan lama otomatis memakai Claude Opus 5.5.
-- Panel Asisten AI bisa ditarik dari tepi kirinya untuk diperlebar atau dipersempit. Lebarnya diingat; klik dua kali pegangan untuk kembali ke lebar awal. Panel yang lebar memakai tampilan chat penuh.
+- Tombol "Tutup" di panel detail server (Monitoring, Database) tidak lagi tertimpa tombol minimize/maximize/close jendela: panel sekarang mulai di bawah title bar.
+- Modal yang tinggi dan pratinjau gambar di chat juga tidak lagi masuk ke area tombol jendela.
+- Termasuk semua dari 0.8.11: pilih model AI langsung dari kotak chat (Claude, ChatGPT/Codex, 9router) dan panel Asisten AI yang bisa ditarik untuk diperlebar atau dipersempit.

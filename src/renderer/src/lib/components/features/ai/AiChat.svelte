@@ -977,12 +977,12 @@
   <button
     type="button"
     aria-label="Tutup gambar"
-    class="fixed inset-0 z-[70] flex cursor-zoom-out items-center justify-center bg-black/80 p-6"
+    class="fixed inset-0 z-[70] flex cursor-zoom-out items-center justify-center bg-black/80 px-6 pt-14 pb-6"
     onclick={() => (preview = null)}
   >
     <img src={preview} alt="Lampiran" class="max-h-full max-w-full rounded-lg shadow-popover" />
     <span
-      class="absolute top-4 right-4 flex h-8 items-center gap-1.5 rounded-md border border-white/20 bg-black/60 px-2.5 text-[13px] font-medium text-white"
+      class="absolute top-12 right-4 flex h-8 items-center gap-1.5 rounded-md border border-white/20 bg-black/60 px-2.5 text-[13px] font-medium text-white"
     >
       <Icon name="x" size={14} />
       Tutup
