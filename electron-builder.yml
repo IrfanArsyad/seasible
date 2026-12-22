@@ -12,6 +12,11 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  # Hasil build lama dan bahan pengembangan tidak boleh ikut terbungkus ke dalam aplikasi.
+  - '!dist/**'
+  - '!e2e/**'
+  - '!{test-results,playwright-report}/**'
+  - '!{llms.txt,.github/**}'
 asarUnpack:
   - resources/**
 win:
