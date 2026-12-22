@@ -20,8 +20,11 @@
 
   /** Pemakaian token percakapan: angka singkat, detail saat diklik. */
   /** `answered`: sudah ada jawaban; bila tetap tanpa data, provider tidak melaporkan token. */
-  let { usage, answered = false }: { usage: ConversationUsage | null; answered?: boolean } =
-    $props()
+  let {
+    usage,
+    answered = false,
+    compact = false
+  }: { usage: ConversationUsage | null; answered?: boolean; compact?: boolean } = $props()
 
   const percent = $derived(
     usage?.contextWindow ? Math.min(100, (usage.contextTokens / usage.contextWindow) * 100) : null
@@ -60,7 +63,7 @@
 <Popover.Root>
   <Popover.Trigger
     disabled={!usage}
-    class="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-zinc-400 tabular-nums transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+    class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-zinc-400 tabular-nums transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-zinc-400"
     aria-label="Pemakaian token"
     title={!usage && answered ? 'Server AI ini tidak melaporkan pemakaian token' : undefined}
   >
@@ -89,7 +92,7 @@
       {/if}
     </svg>
     <span class={warn ? 'text-amber-400' : undefined}>
-      {usage ? `${formatTokens(total)} token` : answered ? '– token' : '0 token'}
+      {usage ? formatTokens(total) : answered ? '–' : '0'}{compact ? '' : ' token'}
     </span>
   </Popover.Trigger>
   <Popover.Portal>

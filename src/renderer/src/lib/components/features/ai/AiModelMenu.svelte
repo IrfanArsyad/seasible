@@ -43,7 +43,7 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       {disabled}
-      class="flex h-7 max-w-44 min-w-0 items-center gap-1.5 rounded-md px-2 text-xs text-zinc-400 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50"
+      class="flex h-7 max-w-44 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-zinc-400 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50"
       aria-label="Pilih model AI"
       title={`${provider.label} · ${modelLabel}`}
     >

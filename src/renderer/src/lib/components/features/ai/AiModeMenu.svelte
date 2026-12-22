@@ -33,7 +33,8 @@
   import { Icon } from '../../ui'
   import { menuItemClass, popoverClass } from '../../ui/styles'
 
-  let { disabled = false }: { disabled?: boolean } = $props()
+  /** `compact`: hanya ikon, untuk panel samping yang sempit. */
+  let { disabled = false, compact = false }: { disabled?: boolean; compact?: boolean } = $props()
 
   const current = $derived(APPROVAL_MODES.find((m) => m.id === ai.mode) ?? APPROVAL_MODES[0])
 </script>
@@ -41,11 +42,12 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger
     {disabled}
-    class="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-zinc-300 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-50 focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50"
+    title={compact ? `Mode izin: ${current.label}` : undefined}
+    class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap text-zinc-300 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-50 focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50"
     aria-label={`Mode izin: ${current.label}`}
   >
     <Icon name={current.icon} size={13} class={current.tone} />
-    {current.label}
+    {#if !compact}{current.label}{/if}
     <Icon name="chevronDown" size={12} class="text-zinc-500" />
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>

@@ -1,5 +1,2 @@
-- Perbaikan halaman Cloudflare yang sering error dan membuat aplikasi tidak bisa diklik. Penyebabnya record DNS tanpa isi teks (mis. SRV, CAA, HTTPS); kini semua jenis record tampil dengan benar.
-- Bila satu halaman mengalami error, hanya halaman itu yang terdampak: muncul kartu dengan tombol "Muat ulang halaman", sidebar dan halaman lain tetap bisa dipakai, dan detailnya tercatat di logs/main.log.
-- Aplikasi tidak lagi "beku" bila modal tertutup secara tidak wajar: kunci klik dilepas otomatis.
-- Editor playbook baru: warna sintaks YAML (kunci, string, angka, komentar, modul Ansible, judul task, variabel Jinja), garis bantu indentasi, lipat blok, cari (Ctrl+F), saran otomatis modul dan kata kunci, serta garis merah langsung di baris yang salah.
-- Panel Panduan di samping editor: struktur playbook, 20 modul dan pola populer yang bisa disisipkan sekali klik, variabel/Jinja, dan tips.
+- Kotak tulis Asisten AI di panel samping kini rapi satu baris: mode cukup ikon, jumlah token ringkas (mis. "4,5 jt"), dan nama model tidak lagi terpotong.
+- Termasuk semua perbaikan 0.8.9: halaman Cloudflare tidak lagi membekukan aplikasi, halaman yang error bisa dimuat ulang sendiri, dan editor playbook berwarna dengan panduan.

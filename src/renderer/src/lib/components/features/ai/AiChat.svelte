@@ -848,7 +848,7 @@
           aria-label="Pesan"
           placeholder={configured
             ? compact
-              ? 'Tanya apa saja, @ untuk sebut server, atau paste screenshot…'
+              ? 'Tanya apa saja… (@ sebut server)'
               : 'Contoh: nginx di @server tidak mau jalan, cek kenapa. Ketik @ untuk memilih server.'
             : 'Atur asisten dulu di Settings'}
           rows="1"
@@ -911,9 +911,13 @@
             </button>
           {/snippet}
         </Tooltip>
-        <AiModeMenu />
-        <div class="flex-1"></div>
-        <AiUsageMeter usage={ai.usage} answered={ai.entries.some((e) => e.kind === 'assistant')} />
+        <AiModeMenu {compact} />
+        <div class="min-w-0 flex-1"></div>
+        <AiUsageMeter
+          usage={ai.usage}
+          answered={ai.entries.some((e) => e.kind === 'assistant')}
+          {compact}
+        />
         <AiModelMenu {compact} disabled={ai.busy} />
         {#if ai.busy}
           <Tooltip content="Hentikan">
@@ -921,7 +925,7 @@
               <button
                 {...props}
                 type="button"
-                class="ml-1 flex size-8 items-center justify-center rounded-lg bg-zinc-100 text-zinc-900 transition-colors hover:bg-zinc-300"
+                class="ml-1 flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-900 transition-colors hover:bg-zinc-300"
                 aria-label="Hentikan"
                 onclick={() => ai.stop()}
               >
@@ -932,7 +936,7 @@
         {:else}
           <button
             type="button"
-            class="ml-1 flex size-8 items-center justify-center rounded-lg bg-primary-500 text-on-primary transition-colors hover:bg-primary-600 disabled:bg-white/[0.08] disabled:text-zinc-500"
+            class="ml-1 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-500 text-on-primary transition-colors hover:bg-primary-600 disabled:bg-white/[0.08] disabled:text-zinc-500"
             aria-label="Kirim"
             disabled={!canSend}
             onclick={() => send()}
