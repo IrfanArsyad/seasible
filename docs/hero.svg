@@ -40,7 +40,7 @@
 <circle cx="76" cy="42" r="5.5" fill="#34D399"/>
 <text x="600.0" y="47" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5B6B82" font-weight="600" text-anchor="middle">Seasible</text>
 <rect x="24" y="60" width="196" height="516" rx="0" fill="#F7F9FB"/>
-<rect x="40" y="76" width="30" height="30" rx="8" fill="#01193A"/><text x="55" y="97" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="18" fill="#00DEB7" font-weight="800" text-anchor="middle">S</text>
+<svg x="40" y="76" width="30" height="30" viewBox="0 0 908 908"><rect width="908" height="908" rx="208" fill="#18191D"/><rect x="124" y="211" width="662" height="222" rx="64" fill="#FFFFFF"/><rect x="124" y="476" width="662" height="222" rx="64" fill="#FFFFFF"/><rect x="194" y="301" width="221" height="42" rx="21" fill="#18191D"/><rect x="194" y="566" width="221" height="42" rx="21" fill="#18191D"/><circle cx="677" cy="322" r="38" fill="#0CD52F"/><circle cx="677" cy="587" r="38" fill="#0CD52F"/></svg>
 <text x="80" y="96" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="16" fill="#01193A" font-weight="700" text-anchor="start">Seasible</text>
 <rect x="46" y="123" width="12" height="12" rx="3" fill="#3B82F6"/>
 <text x="68" y="133.5" font-family="Segoe UI, Inter, -apple-system, Helvetica, Arial, sans-serif" font-size="13" fill="#01193A" font-weight="400" text-anchor="start">Dashboard</text>

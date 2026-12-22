@@ -1,4 +1,2 @@
-- Unggah file dari komputer ke server sekarang tahan koneksi putus, ala torrent: file dipecah jadi potongan 8 MB yang dikirim beberapa sekaligus, dan tiap potongan dicek SHA-256-nya di server.
-- Potongan yang rusak di jalan dikirim ulang sendiri. Bila koneksi putus atau macet, aplikasi menyambung ulang otomatis (hingga 8 kali berturut-turut) dan hanya mengirim potongan yang belum ada.
-- Unggahan yang dibatalkan atau berhenti bisa dilanjutkan: minta asisten mengunggah file yang sama lagi, dan unggahan melanjutkan dari potongan terakhir, tidak dari nol.
-- File tujuan baru muncul setelah SHA-256 seluruh file cocok dengan file asli, jadi tidak ada file rusak atau setengah jadi di server.
+- Logo baru Seasible: ikon server gelap dengan lampu hijau, tampil di title bar, taskbar, tray, installer, dan shortcut.
+- Termasuk semua dari 0.8.14: unggah file dari komputer ke server ala torrent (potongan terverifikasi SHA-256, sambung ulang otomatis bila koneksi putus, bisa dilanjutkan).
