@@ -54,24 +54,6 @@ Windows SmartScreen mungkin memperingatkan karena installer belum bertanda tanga
 | **Cloudflare** | Kelola DNS dan Cloudflare Tunnel dari aplikasi yang sama. |
 | **Tray & auto-start** | Tetap memantau di latar walau jendela ditutup, dan aktif sendiri saat Windows menyala. |
 
-## Panduan bergambar
-
-### 1. Pasang Seasible
-
-![Pasang Seasible: unduh setup.exe dari Releases, lewati peringatan SmartScreen, lalu ikuti panduan awal](docs/tutorial/1-pasang.svg)
-
-### 2. Tambahkan server
-
-![Tambahkan server: import ~/.ssh/config atau isi manual, isi passphrase key, lalu server terpantau](docs/tutorial/2-tambah-server.svg)
-
-### 3. Kerjakan dengan Asisten AI
-
-![Asisten AI: tanya dengan bahasa biasa, setujui setiap perubahan, dan dikabari saat server bermasalah](docs/tutorial/3-asisten-ai.svg)
-
-### 4. Update Seasible
-
-![Update Seasible: versi baru diberitahukan, setujui, lalu restart untuk memasang](docs/tutorial/4-update.svg)
-
 ## Pertanyaan umum (FAQ)
 
 **Apakah Ansible bisa dijalankan dari Windows?**
@@ -107,7 +89,7 @@ Bagian di bawah ini menjelaskan cara kerja dan struktur kode Seasible.
 
 1. Naikkan `version` di `package.json`, misalnya `0.3.0`.
 2. Commit, lalu buat dan push tag yang sama: `git tag v0.3.0 && git push origin main --tags`.
-3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases, lengkap dengan `setup.exe`, `portable.exe`, dan panduan bergambar. Aplikasi yang sudah terpasang membaca update otomatis dari Releases repo ini.
+3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases, lengkap dengan `setup.exe` dan `portable.exe`. Aplikasi yang sudah terpasang membaca update otomatis dari Releases repo ini.
 
 ## Cara kerja eksekusi
 
