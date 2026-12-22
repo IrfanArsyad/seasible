@@ -17,6 +17,7 @@ import {
   SYSTEM_AREA,
   SYSTEM_ROOTS
 } from './server-shared'
+import { runSqlTool } from './sql-tool'
 import { uploadLocalFile } from './upload'
 
 export { formatBytes, type ServerToolContext } from './server-shared'
@@ -129,6 +130,7 @@ export async function runServerTool(
   if (name === 'copy_files') return copyFiles(args, ctx)
   if (name === 'write_file') return writeFile(args, ctx)
   if (name === 'upload_local_file') return uploadLocalFile(args, ctx)
+  if (name === 'sql_query') return runSqlTool(args, ctx)
   return `Tool "${name}" tidak dikenal.`
 }
 

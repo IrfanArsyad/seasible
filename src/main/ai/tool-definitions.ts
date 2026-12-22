@@ -1,6 +1,7 @@
 import { CLOUDFLARE_TOOLS } from './cloudflare-tools'
 import { LOCAL_FILE_TOOLS } from './local-files'
 import { SERVER_TOOLS } from './server-tools'
+import { SQL_TOOLS } from './sql-tool'
 
 /** Definisi tool (format function calling OpenAI) yang bisa dipanggil asisten. */
 const BASE_TOOLS = [
@@ -436,5 +437,16 @@ const BASE_TOOLS = [
   }
 ] as const
 
-export const TOOLS = [...BASE_TOOLS, ...SERVER_TOOLS, ...LOCAL_FILE_TOOLS, ...CLOUDFLARE_TOOLS]
-export const TOOLS_NO_CLOUDFLARE = [...BASE_TOOLS, ...SERVER_TOOLS, ...LOCAL_FILE_TOOLS]
+export const TOOLS = [
+  ...BASE_TOOLS,
+  ...SERVER_TOOLS,
+  ...SQL_TOOLS,
+  ...LOCAL_FILE_TOOLS,
+  ...CLOUDFLARE_TOOLS
+]
+export const TOOLS_NO_CLOUDFLARE = [
+  ...BASE_TOOLS,
+  ...SERVER_TOOLS,
+  ...SQL_TOOLS,
+  ...LOCAL_FILE_TOOLS
+]

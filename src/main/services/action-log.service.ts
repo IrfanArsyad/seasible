@@ -20,6 +20,7 @@ export const LOGGED_TOOLS = new Set([
   'copy_files',
   'write_file',
   'upload_local_file',
+  'sql_query',
   'cloudflare_dns_save',
   'cloudflare_dns_delete',
   'cloudflare_tunnel_create',

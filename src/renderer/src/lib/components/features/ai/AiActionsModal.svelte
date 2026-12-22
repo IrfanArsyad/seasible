@@ -45,7 +45,8 @@
     save_workflow: 'Simpan workflow',
     copy_files: 'Salin file',
     write_file: 'Tulis file',
-    upload_local_file: 'Unggah file'
+    upload_local_file: 'Unggah file',
+    sql_query: 'SQL'
   }
 
   $effect(() => {

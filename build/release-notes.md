@@ -1,2 +1,4 @@
-- Logo baru Seasible: ikon server gelap dengan lampu hijau, tampil di title bar, taskbar, tray, installer, dan shortcut.
-- Termasuk semua dari 0.8.14: unggah file dari komputer ke server ala torrent (potongan terverifikasi SHA-256, sambung ulang otomatis bila koneksi putus, bisa dilanjutkan).
+- Asisten AI sekarang bisa menjalankan query SQL langsung ke MySQL/MariaDB dan PostgreSQL di server: cek tabel, hitung baris, verifikasi hasil restore.
+- Login database dibereskan di server sendiri (root lewat socket, /etc/mysql/debian.cnf, environment container Docker, atau DB_* dari file .env aplikasi). Password database tidak pernah terlihat oleh AI.
+- SELECT/SHOW/DESCRIBE berjalan langsung tanpa kartu izin, dikunci di transaksi read-only sehingga dijamin tidak mengubah data.
+- Query yang mengubah data dan impor dump (.sql / .sql.gz) menunggu persetujuan Anda; DROP, TRUNCATE, dan DELETE/UPDATE tanpa WHERE ditandai berisiko.

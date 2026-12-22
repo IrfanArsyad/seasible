@@ -265,7 +265,9 @@ export class AiService {
   private readonly lastTool = new Map<string, Extract<AiEvent, { type: 'tool' }>>()
 
   private emit(event: AiEvent): void {
-    if (event.type === 'tool' && LOGGED_TOOLS.has(event.name))
+    // Query SQL yang hanya membaca tidak mengubah apa pun, jadi tidak dicatat di riwayat aksi.
+    const readSql = event.type === 'tool' && event.summary.startsWith('Baca SQL')
+    if (event.type === 'tool' && LOGGED_TOOLS.has(event.name) && !readSql)
       this.lastTool.set(event.callId, event)
     this.deps.events.emit(IpcChannels.ai.event, event)
   }
@@ -582,7 +584,12 @@ export class AiService {
     const base = { chatId, type: 'tool' as const, callId: call.id, name }
 
     try {
-      if (name === 'copy_files' || name === 'write_file' || name === 'upload_local_file') {
+      if (
+        name === 'copy_files' ||
+        name === 'write_file' ||
+        name === 'upload_local_file' ||
+        name === 'sql_query'
+      ) {
         return await runServerTool(name, args, {
           inventory: this.deps.inventory,
           connector: this.deps.connector,
