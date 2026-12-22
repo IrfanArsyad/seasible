@@ -24,7 +24,14 @@ import { workflows } from './workflows.svelte'
 export type AiEntry =
   /** `msgIndex`: posisi pesan ini di `messages`, untuk edit/ulangi dari titik ini. */
   | { id: string; kind: 'user'; text: string; images?: AiImage[]; msgIndex?: number; at?: string }
-  | { id: string; kind: 'assistant'; text: string; meta?: TurnMeta }
+  | {
+      id: string
+      kind: 'assistant'
+      text: string
+      meta?: TurnMeta
+      /** File yang dibuat pengguna dari jawaban ini lewat tombol "Jadikan file". */
+      documents?: AiDocument[]
+    }
   | { id: string; kind: 'error'; text: string }
   /** Catatan kecil di alur percakapan, misalnya "Dihentikan". */
   | { id: string; kind: 'notice'; text: string }
@@ -281,7 +288,8 @@ class AiStore {
   }
 
   /** Simpan percakapan yang sedang tampil ke riwayat. */
-  private async persist(): Promise<void> {
+  /** Simpan percakapan ke riwayat (juga setelah kartu file ditambahkan ke jawaban). */
+  async persist(): Promise<void> {
     const first = this.entries.find((e) => e.kind === 'user')
     if (!first) return
     const turns = this.entries.filter((e) => e.kind === 'user').length

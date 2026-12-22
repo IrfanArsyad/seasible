@@ -45,6 +45,7 @@ const {
 
 const api: SeasibleApi = {
   documents: {
+    create: (input) => invoke(documents.create, input),
     exists: (id) => invoke(documents.exists, id),
     open: (id) => invoke(documents.open, id),
     reveal: (id) => invoke(documents.reveal, id),

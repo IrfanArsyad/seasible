@@ -58,10 +58,12 @@
           {@render header?.()}
         </div>
         <Dialog.Close
-          class="-mr-1.5 rounded-md p-1.5 text-zinc-500 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
+          class="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-input px-2.5 text-[13px] font-medium text-zinc-300 transition-colors outline-none hover:border-white/20 hover:bg-muted hover:text-zinc-50 focus-visible:ring-[3px] focus-visible:ring-ring"
           aria-label="Tutup"
+          title="Tutup (Esc)"
         >
-          <Icon name="x" />
+          <Icon name="x" size={14} />
+          Tutup
         </Dialog.Close>
       </header>
       <div class="flex min-h-0 flex-1 flex-col">

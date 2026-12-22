@@ -1,4 +1,6 @@
 import type {
+  AiDocument,
+  AiDocumentFormat,
   ShareResult,
   ShareTarget,
   ConfigImportPreview,
@@ -186,6 +188,7 @@ export const IpcChannels = {
     event: 'ai:event'
   },
   documents: {
+    create: 'documents:create',
     exists: 'documents:exists',
     open: 'documents:open',
     reveal: 'documents:reveal',
@@ -510,6 +513,8 @@ export interface SeasibleApi {
   }
   /** Dokumen Markdown/PDF buatan asisten, sementara di komputer ini. */
   documents: {
+    /** Jadikan teks Markdown (mis. jawaban asisten) file sementara yang bisa dibagikan. */
+    create(input: { title: string; content: string; format: AiDocumentFormat }): Promise<AiDocument>
     /** File masih ada (belum dihapus otomatis). */
     exists(id: string): Promise<boolean>
     open(id: string): Promise<void>

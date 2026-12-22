@@ -5,19 +5,7 @@
   import { dangerReason } from '@shared/dangerous-command'
   import { Button, Card, Kbd, Switch, Textarea } from '../../ui'
   import TargetSelect from '../inventory/TargetSelect.svelte'
-
-  /** Perintah yang sering dipakai untuk mengecek server. Hanya membaca, tidak mengubah apa pun. */
-  const SNIPPETS: { label: string; command: string }[] = [
-    { label: 'Disk', command: 'df -h -x tmpfs -x devtmpfs' },
-    { label: 'Memori', command: 'free -h' },
-    { label: 'Uptime & beban', command: 'uptime' },
-    { label: 'Service gagal', command: 'systemctl --failed --no-pager' },
-    { label: 'Port terbuka', command: 'ss -ltnp' },
-    { label: 'Proses teratas', command: 'ps aux --sort=-%cpu | head -n 15' },
-    { label: 'Error log terbaru', command: 'journalctl -p err -n 50 --no-pager' },
-    { label: 'Update tersedia', command: 'apt list --upgradable 2>/dev/null' },
-    { label: 'Info OS', command: 'cat /etc/os-release && uname -a' }
-  ]
+  import SnippetPicker from './SnippetPicker.svelte'
 
   const PLACEHOLDER = 'systemctl status nginx\n# Boleh beberapa baris, seperti skrip bash.'
 
@@ -65,18 +53,7 @@
       {onkeydown}
     />
 
-    <div class="flex flex-wrap gap-1.5" aria-label="Perintah siap pakai">
-      {#each SNIPPETS as snippet (snippet.label)}
-        <Button
-          size="sm"
-          variant="soft"
-          title={snippet.command}
-          onclick={() => (commands.draft.command = snippet.command)}
-        >
-          {snippet.label}
-        </Button>
-      {/each}
-    </div>
+    <SnippetPicker onpick={(command) => (commands.draft.command = command)} />
 
     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
       <TargetSelect bind:value={commands.draft.limit} />

@@ -20,7 +20,8 @@
     type MentionOption
   } from '../../../utils/mentions'
   import AiMentionMenu from './AiMentionMenu.svelte'
-  import { Alert, Badge, Button, Icon, Spinner, Tooltip } from '../../ui'
+  import { Alert, Badge, Button, DropdownMenu, Icon, Spinner, Tooltip } from '../../ui'
+  import { api } from '../../../api/client'
   import { aiConfigured } from '../../../utils/ai-providers'
   import { imageFiles, imageUrl, MAX_ATTACHMENTS, readImage } from '../../../utils/images'
   import AiDocumentCard from './AiDocumentCard.svelte'
@@ -272,6 +273,30 @@
   const runAccess = (runId: string | undefined): RunAccess[] =>
     runId ? (runs.items.find((r) => r.id === runId)?.access ?? []) : []
 
+  /** Judul file dari jawaban: judul Markdown pertama, atau kalimat pertamanya. */
+  function titleOf(text: string): string {
+    const heading = /^#{1,3}\s+(.+)$/m.exec(text)?.[1]
+    const line = heading ?? text.split('\n').find((l) => l.trim()) ?? 'Jawaban asisten'
+    return (
+      line
+        .replace(/[*_`#>|]/g, '')
+        .trim()
+        .slice(0, 60) || 'Jawaban asisten'
+    )
+  }
+
+  /** Jadikan jawaban asisten file MD/PDF sementara yang bisa dibagikan ke WhatsApp/Telegram. */
+  async function makeFile(entryId: string, format: 'md' | 'pdf'): Promise<void> {
+    const entry = ai.entries.find((e) => e.id === entryId)
+    if (!entry || entry.kind !== 'assistant') return
+    const document = await attempt(() =>
+      api.documents.create({ title: titleOf(entry.text), content: entry.text, format })
+    )
+    if (!document) return
+    entry.documents = [...(entry.documents ?? []), document]
+    void ai.persist()
+  }
+
   async function copyText(text: string, what = 'Jawaban'): Promise<void> {
     await navigator.clipboard.writeText(text)
     toast.success(`${what} disalin.`)
@@ -396,11 +421,39 @@
           {:else if entry.kind === 'assistant'}
             <div class="group flex flex-col gap-1.5">
               <div class="text-sm leading-relaxed"><AiText text={entry.text} /></div>
-              {#if entry.meta || entry.id === retryId}
+              {#each entry.documents ?? [] as document (document.id)}
+                <div class="max-w-md"><AiDocumentCard {document} /></div>
+              {/each}
+              {#if entry.text.trim()}
                 <div
                   class="flex h-6 items-center gap-1 text-[11px] text-zinc-500 tabular-nums opacity-70 transition-opacity group-hover:opacity-100"
                 >
                   {@render iconAction('copy', 'Salin jawaban', () => copyText(entry.text))}
+                  <DropdownMenu
+                    align="start"
+                    items={[
+                      { heading: 'Jadikan file untuk dibagikan' },
+                      { label: 'PDF', icon: 'file', onselect: () => makeFile(entry.id, 'pdf') },
+                      {
+                        label: 'Markdown (.md)',
+                        icon: 'code',
+                        onselect: () => makeFile(entry.id, 'md')
+                      }
+                    ]}
+                  >
+                    {#snippet trigger(props)}
+                      <button
+                        {...props}
+                        type="button"
+                        title="Jadikan file (PDF/MD) lalu bagikan ke WhatsApp atau Telegram"
+                        aria-label="Jadikan file"
+                        class="flex h-6 items-center gap-1 rounded-md px-1.5 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+                      >
+                        <Icon name="file" size={12} />
+                        <span>Jadikan file</span>
+                      </button>
+                    {/snippet}
+                  </DropdownMenu>
                   {#if entry.id === retryId}
                     {@render iconAction('refresh', 'Minta jawaban baru', () => ai.retry())}
                   {/if}
@@ -924,5 +977,11 @@
     onclick={() => (preview = null)}
   >
     <img src={preview} alt="Lampiran" class="max-h-full max-w-full rounded-lg shadow-popover" />
+    <span
+      class="absolute top-4 right-4 flex h-8 items-center gap-1.5 rounded-md border border-white/20 bg-black/60 px-2.5 text-[13px] font-medium text-white"
+    >
+      <Icon name="x" size={14} />
+      Tutup
+    </span>
   </button>
 {/if}

@@ -84,10 +84,11 @@
           {/if}
         </div>
         <Dialog.Close
-          class="-mt-1 -mr-2 rounded-md p-1.5 text-zinc-500 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
+          class="-mt-0.5 -mr-1 flex size-8 shrink-0 items-center justify-center rounded-md border border-input text-zinc-300 transition-colors outline-none hover:border-white/20 hover:bg-muted hover:text-zinc-50 focus-visible:ring-[3px] focus-visible:ring-ring"
           aria-label="Tutup"
+          title="Tutup (Esc)"
         >
-          <Icon name="x" />
+          <Icon name="x" size={15} />
         </Dialog.Close>
       </header>
 

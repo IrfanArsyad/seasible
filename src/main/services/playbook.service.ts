@@ -2,26 +2,30 @@ import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:
 import { join } from 'node:path'
 import type { PlaybookFile, PlaybookMeta } from '@shared/types'
 import { PLAYBOOK_FILENAME } from '@shared/validation'
+import { SAMPLE_PLAYBOOKS } from '../ansible/sample-playbooks'
 
-const SAMPLE_PLAYBOOK = `# Contoh playbook: cek apakah semua host bisa dijangkau.
-- name: Cek koneksi semua host
-  hosts: all
-  gather_facts: false
-  tasks:
-    - name: Ping
-      ansible.builtin.ping:
-`
+/** Penanda bahwa koleksi contoh versi ini sudah pernah dipasang ke workspace. */
+const SAMPLES_MARK = '.samples-v1'
 
 /** Kelola file playbook di folder workspace lokal. */
 export class PlaybookService {
   constructor(readonly directory: string) {}
 
-  /** Pastikan folder workspace ada. Bila kosong, isi dengan satu contoh playbook. */
+  /**
+   * Pastikan folder workspace ada, lalu pasang contoh playbook sekali saja. File milik
+   * pengguna dengan nama yang sama tidak ditimpa, dan contoh yang sudah dihapus pengguna
+   * tidak muncul lagi karena penandanya disimpan di folder workspace.
+   */
   async ensureWorkspace(): Promise<void> {
     await mkdir(this.directory, { recursive: true })
-    if ((await this.list()).length === 0) {
-      await writeFile(join(this.directory, 'ping.yml'), SAMPLE_PLAYBOOK, 'utf8')
+    const mark = join(this.directory, SAMPLES_MARK)
+    if (await stat(mark).catch(() => null)) return
+    const existing = new Set((await this.list()).map((p) => p.name))
+    for (const sample of SAMPLE_PLAYBOOKS) {
+      if (!existing.has(sample.name))
+        await writeFile(join(this.directory, sample.name), sample.content, 'utf8')
     }
+    await writeFile(mark, new Date().toISOString(), 'utf8')
   }
 
   async list(): Promise<PlaybookMeta[]> {

@@ -1,4 +1,5 @@
-- Grafik monitoring kembali berwarna dan lebih detail: CPU biru, RAM ungu, Load hijau, Jaringan (unduh dan unggah dalam satu grafik), dan Swap merah muda.
-- Setiap grafik di detail server kini punya garis bantu serta ringkasan min, rata-rata, maks, dan rentang waktu. Arahkan kursor untuk melihat nilai per waktu.
-- Load, Jaringan, dan Swap sekarang punya grafik riwayat, tidak hanya angka.
-- Toggle aktif berwarna hijau supaya jelas di mode terang maupun gelap; tautan dan aksen kecil kembali memakai mint Seasible, tombol utama tetap hitam/putih.
+- Setiap jawaban Asisten AI kini bisa dijadikan file PDF atau Markdown lewat tombol "Jadikan file", lalu dibagikan ke WhatsApp atau Telegram Desktop. Asisten juga selalu memakai kartu file yang bisa dibagikan bila diminta membuat dokumen.
+- 15 contoh playbook siap pakai, bukan hanya ping: info server, cek disk, update server, buat user sudo, amankan SSH, pasang Nginx, pasang Docker, firewall UFW, swap file, zona waktu, restart service, backup folder, deploy dari Git, dan bersihkan disk. Semua lolos syntax-check Ansible dan aman dijalankan berulang.
+- Semua modal dan panel detail punya tombol Tutup yang jelas, tidak hanya tombol Esc.
+- Dropdown berisi banyak pilihan (server, playbook, environment, dan lainnya) kini bisa dicari dengan mengetik; panah dan Enter untuk memilih.
+- Perintah siap pakai di halaman Perintah menjadi kotak cari bersaran dengan 30+ perintah per kategori (sistem, disk, jaringan, log, Docker, keamanan, web).

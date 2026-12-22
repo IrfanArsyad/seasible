@@ -7,7 +7,7 @@ import { expect, openPage, test } from './fixtures'
  * menjawab teks. Dengan begitu alur penuh teruji tanpa AI sungguhan: chat, render PDF di
  * Electron, kartu file, lalu hapus.
  */
-async function fakeAi(): Promise<{ server: Server; url: string }> {
+async function fakeAi(mode: 'tool' | 'text' = 'tool'): Promise<{ server: Server; url: string }> {
   const sse = (chunks: unknown[]): string =>
     chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'
   const server = createServer((req, res) => {
@@ -17,6 +17,11 @@ async function fakeAi(): Promise<{ server: Server; url: string }> {
       const messages = (JSON.parse(body || '{}').messages ?? []) as { role: string }[]
       const toolDone = messages.some((m) => m.role === 'tool')
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      if (mode === 'text') {
+        const text = '# Catatan Serah Terima\n\n- Server web aman\n- Backup jalan tiap malam'
+        res.end(sse([{ choices: [{ delta: { content: text } }] }]))
+        return
+      }
       if (toolDone) {
         res.end(sse([{ choices: [{ delta: { content: 'Dokumen sudah siap.' } }] }]))
         return
@@ -78,6 +83,33 @@ test('asisten membuat PDF yang tampil sebagai kartu file, bisa dihapus', async (
     await card.getByRole('button', { name: 'Hapus sekarang' }).click()
     await expect(page.getByText('Sudah dihapus dari komputer ini')).toBeVisible()
     await expect(page.getByRole('button', { name: 'WhatsApp' })).toBeHidden()
+  } finally {
+    ai.server.close()
+  }
+})
+
+test('jawaban asisten bisa dijadikan file PDF lewat tombol Jadikan file', async ({ page }) => {
+  const ai = await fakeAi('text')
+  try {
+    await page.evaluate(async (baseUrl) => {
+      const current = await window.api.settings.get()
+      await window.api.settings.save({
+        ...current,
+        ai: { ...current.ai, provider: 'router', baseUrl, model: 'palsu' }
+      })
+    }, ai.url)
+    await page.reload()
+    await openPage(page, 'Asisten AI')
+    const input = page.getByRole('textbox', { name: 'Pesan' })
+    await input.fill('Tulis catatan serah terima')
+    await input.press('Enter')
+    await expect(page.getByText('Backup jalan tiap malam')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Jadikan file' }).click()
+    await page.getByRole('menuitem', { name: 'PDF' }).click()
+    const card = page.getByRole('group', { name: 'Dokumen catatan-serah-terima.pdf' })
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('button', { name: 'WhatsApp' })).toBeVisible()
   } finally {
     ai.server.close()
   }

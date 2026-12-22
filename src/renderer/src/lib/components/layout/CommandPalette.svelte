@@ -88,7 +88,12 @@
             placeholder="Cari halaman, workflow, atau aksi..."
             class="h-12 flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
           />
-          <Kbd>Esc</Kbd>
+          <Dialog.Close
+            class="flex h-7 items-center gap-1.5 rounded-md border border-input px-2 text-xs text-zinc-400 outline-none hover:bg-muted hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
+            aria-label="Tutup"
+          >
+            Tutup <Kbd>Esc</Kbd>
+          </Dialog.Close>
         </div>
         <Command.List class="max-h-[min(60vh,420px)] overflow-y-auto p-2">
           <Command.Viewport>

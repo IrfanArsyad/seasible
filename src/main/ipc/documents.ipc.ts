@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
 import { copyFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { IpcChannels } from '@shared/ipc'
-import type { ShareTarget } from '@shared/types'
+import type { AiDocumentFormat, ShareTarget } from '@shared/types'
 import type { DocumentService } from '../services/document.service'
 import icon from '../../../resources/icon.png?asset'
 import { handle } from './handle'
@@ -10,6 +10,13 @@ import { handle } from './handle'
 export function registerDocumentIpc(documents: DocumentService): void {
   const { documents: channels } = IpcChannels
 
+  handle(channels.create, (input: { title: string; content: string; format: AiDocumentFormat }) =>
+    documents.create({
+      title: String(input?.title ?? ''),
+      content: String(input?.content ?? ''),
+      format: input?.format === 'pdf' ? 'pdf' : 'md'
+    })
+  )
   handle(channels.exists, (id: string) => documents.exists(id))
   handle(channels.open, async (id: string) => {
     const error = await shell.openPath(await documents.pathOf(id))
