@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import type { ClassValue } from 'svelte/elements'
   import { fade } from 'svelte/transition'
   import Field from './Field.svelte'
@@ -91,7 +92,7 @@
       </div>
       {#if onclear && !disabled}
         <div class="absolute inset-y-0 right-1 flex items-center">
-          <Tooltip content="Hapus yang tersimpan">
+          <Tooltip content={t('Hapus yang tersimpan')}>
             {#snippet trigger(props)}
               <button
                 {...props}

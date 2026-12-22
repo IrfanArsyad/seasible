@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { tk } from '@shared/i18n'
   import type { IconName } from '../../ui'
   import type { Hue } from '../../../utils/hues'
 
@@ -11,33 +12,46 @@
     icon: IconName
     hue: Hue
   }[] = [
-    { id: 'general', label: 'Umum', caption: 'Tema dan tray', icon: 'monitor', hue: 'sky' },
+    {
+      id: 'general',
+      label: tk('Umum'),
+      caption: tk('Tema, bahasa, dan tray'),
+      icon: 'monitor',
+      hue: 'sky'
+    },
     {
       id: 'executor',
-      label: 'Executor',
-      caption: 'Tempat Ansible berjalan',
+      label: tk('Executor'),
+      caption: tk('Tempat Ansible berjalan'),
       icon: 'terminal',
       hue: 'lime'
     },
     {
       id: 'ai',
-      label: 'Asisten AI',
-      caption: 'Claude, Codex, 9router',
+      label: tk('Asisten AI'),
+      caption: tk('Claude, Codex, 9router'),
       icon: 'bot',
       hue: 'violet'
     },
     {
       id: 'alerts',
-      label: 'Notifikasi',
-      caption: 'Pantau server, Telegram',
+      label: tk('Notifikasi'),
+      caption: tk('Pantau server, Telegram'),
       icon: 'alert',
       hue: 'amber'
     },
-    { id: 'backup', label: 'Cadangan', caption: 'Ekspor dan impor', icon: 'download', hue: 'teal' }
+    {
+      id: 'backup',
+      label: tk('Cadangan'),
+      caption: tk('Ekspor dan impor'),
+      icon: 'download',
+      hue: 'teal'
+    }
   ]
 </script>
 
 <script lang="ts">
+  import { i18n, LOCALES, t, type Locale } from '../../../i18n/index.svelte'
   import { onMount, untrack } from 'svelte'
   import type {
     AiModelOption,
@@ -67,10 +81,10 @@
    */
   let { initial, tab }: { initial: SettingsView; tab: SettingsTab } = $props()
 
-  const themeTabs = (['system', 'light', 'dark'] as const).map((id) => ({
-    id,
-    label: THEME_LABELS[id]
-  }))
+  const themeTabs = $derived(
+    (['system', 'light', 'dark'] as const).map((id) => ({ id, label: t(THEME_LABELS[id]) }))
+  )
+  const languageTabs = LOCALES.map((l) => ({ id: l.id, label: l.label }))
 
   let form = $state<SettingsInput>(
     untrack(() => ({
@@ -283,12 +297,32 @@
 
 <form class="flex flex-col gap-5" onsubmit={submit}>
   {#if tab === 'general'}
-    <Card title="Tampilan" description="Tersimpan otomatis di komputer ini.">
-      <Tabs
-        tabs={themeTabs}
-        bind:active={() => theme.preference, (value) => theme.set(value)}
-        class="w-fit"
-      />
+    <Card title={t('Tampilan')} description={t('Tersimpan otomatis di komputer ini.')}>
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-col gap-2">
+          <span class="text-[13px] font-medium text-zinc-200">{t('Tema')}</span>
+          <Tabs
+            tabs={themeTabs}
+            bind:active={() => theme.preference, (value) => theme.set(value)}
+            class="w-fit"
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-[13px] font-medium text-zinc-200">
+            {i18n.locale === 'en' ? 'Language · Bahasa' : 'Bahasa · Language'}
+          </span>
+          <Tabs
+            tabs={languageTabs}
+            bind:active={() => i18n.locale, (value: Locale) => i18n.set(value)}
+            class="w-fit"
+          />
+          <span class="text-xs text-zinc-500">
+            {t(
+              'Menu, judul halaman, dan komponen umum sudah diterjemahkan. Bagian yang belum diterjemahkan tetap tampil dalam bahasa Indonesia.'
+            )}
+          </span>
+        </div>
+      </div>
     </Card>
 
     <Card

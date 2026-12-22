@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
+  import { t } from '../../i18n/index.svelte'
   import Icon from './Icon.svelte'
   import { labelClass } from './styles'
 
@@ -19,7 +21,7 @@
     label,
     options,
     selected = $bindable([]),
-    emptyText = 'Tidak ada pilihan.'
+    emptyText = tk('Tidak ada pilihan.')
   }: Props = $props()
 
   function toggle(value: string, checked: boolean): void {
@@ -33,7 +35,7 @@
   {/if}
   {#if options.length === 0}
     <p class="rounded-md border border-dashed border-input px-3 py-2.5 text-xs text-zinc-500">
-      {emptyText}
+      {t(emptyText)}
     </p>
   {:else}
     <div class="flex flex-wrap gap-2">

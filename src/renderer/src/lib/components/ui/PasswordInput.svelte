@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import type { ClassValue } from 'svelte/elements'
   import Field from './Field.svelte'
   import Icon, { type IconName } from './Icon.svelte'
@@ -87,13 +88,17 @@
       ]}
     />
     <div class="absolute inset-y-0 right-1 flex items-center gap-0.5">
-      {@render action(visible ? 'eyeOff' : 'eye', visible ? 'Sembunyikan' : 'Tampilkan', () => {
-        visible = !visible
-      })}
+      {@render action(
+        visible ? 'eyeOff' : 'eye',
+        visible ? t('Sembunyikan') : t('Tampilkan'),
+        () => {
+          visible = !visible
+        }
+      )}
       {#if generator}
-        {@render action('wand', 'Buat password acak', generate)}
+        {@render action('wand', t('Buat password acak'), generate)}
       {/if}
-      {@render action(copied ? 'check' : 'copy', copied ? 'Tersalin' : 'Salin', copy, !value)}
+      {@render action(copied ? 'check' : 'copy', copied ? t('Tersalin') : t('Salin'), copy, !value)}
     </div>
   </div>
 </Field>

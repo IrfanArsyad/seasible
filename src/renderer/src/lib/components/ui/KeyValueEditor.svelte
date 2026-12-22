@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { Vars } from '@shared/types'
   import Icon from './Icon.svelte'
@@ -51,21 +52,21 @@
       <input
         class={[controlClass, controlBorder(false), 'h-9 font-mono text-[13px]']}
         placeholder={keyPlaceholder}
-        aria-label="Nama variabel"
+        aria-label={t('Nama variabel')}
         bind:value={row.key}
         oninput={sync}
       />
       <input
         class={[controlClass, controlBorder(false), 'h-9 font-mono text-[13px]']}
         placeholder={valuePlaceholder}
-        aria-label="Nilai variabel"
+        aria-label={t('Nilai variabel')}
         bind:value={row.value}
         oninput={sync}
       />
       <button
         type="button"
         class="flex size-9 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors outline-none hover:bg-red-500/10 hover:text-red-300 focus-visible:ring-[3px] focus-visible:ring-ring"
-        aria-label="Hapus variabel"
+        aria-label={t('Hapus variabel')}
         onclick={() => remove(row.id)}
       >
         <Icon name="trash" size={14} />
@@ -79,6 +80,6 @@
     class="flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-input text-[13px] text-zinc-400 transition-colors outline-none hover:border-white/20 hover:bg-white/[0.02] hover:text-zinc-200 focus-visible:ring-[3px] focus-visible:ring-ring"
   >
     <Icon name="plus" size={14} />
-    Tambah variabel
+    {t('Tambah variabel')}
   </button>
 </div>

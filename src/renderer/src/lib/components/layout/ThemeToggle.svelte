@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import { theme } from '../../stores/theme.svelte'
   import Icon from '../ui/Icon.svelte'
   import Tooltip from '../ui/Tooltip.svelte'
 
   const dark = $derived(theme.resolved === 'dark')
-  const label = $derived(dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap')
+  const label = $derived(dark ? t('Ganti ke mode terang') : t('Ganti ke mode gelap'))
 </script>
 
 <!-- Tombol gelap/terang di bilah judul. Matahari kuning, bulan biru. -->

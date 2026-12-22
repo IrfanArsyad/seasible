@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import AiChatSafe from '../lib/components/features/ai/AiChatSafe.svelte'
   import AiActionsModal from '../lib/components/features/ai/AiActionsModal.svelte'
@@ -28,8 +29,10 @@
 </script>
 
 <Page
-  title="Asisten AI"
-  description="Agen sysadmin dan DevOps: diagnosa masalah server dan aplikasi, pasang dan konfigurasi layanan, lalu verifikasi hasilnya. Juga bisa dibuka dari halaman mana pun lewat tombol Tanya AI (Ctrl+J)."
+  title={t('Asisten AI')}
+  description={t(
+    'Agen sysadmin dan DevOps: diagnosa masalah server dan aplikasi, pasang dan konfigurasi layanan, lalu verifikasi hasilnya. Juga bisa dibuka dari halaman mana pun lewat tombol Tanya AI (Ctrl+J).'
+  )}
   layout="fill"
 >
   {#snippet actions()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import type { Snippet } from 'svelte'
   import { Dialog } from 'bits-ui'
   import Icon from './Icon.svelte'
@@ -60,8 +61,8 @@
         </div>
         <Dialog.Close
           class="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-input px-2.5 text-[13px] font-medium text-zinc-300 transition-colors outline-none hover:border-white/20 hover:bg-muted hover:text-zinc-50 focus-visible:ring-[3px] focus-visible:ring-ring"
-          aria-label="Tutup"
-          title="Tutup (Esc)"
+          aria-label={t('Tutup')}
+          title={t('Tutup (Esc)')}
         >
           <Icon name="x" size={14} />
           Tutup

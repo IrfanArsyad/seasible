@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import TerminalShortcuts from '../lib/components/features/terminal/TerminalShortcuts.svelte'
   import TerminalView from '../lib/components/features/terminal/TerminalView.svelte'
@@ -32,8 +33,8 @@
 </script>
 
 <Page
-  title="Terminal"
-  description="SSH langsung ke server dari komputer ini. Tidak butuh WSL maupun Ansible."
+  title={t('Terminal')}
+  description={t('SSH langsung ke server dari komputer ini. Tidak butuh WSL maupun Ansible.')}
   layout="fill"
 >
   {#snippet actions()}

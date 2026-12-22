@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import ConnectionTestPanel from '../lib/components/features/settings/ConnectionTestPanel.svelte'
@@ -76,7 +77,7 @@
   ]
 </script>
 
-<Page title="Dashboard" description="Ringkasan server dan aktivitas Ansible.">
+<Page title={t('Dashboard')} description={t('Ringkasan server dan aktivitas Ansible.')}>
   {#snippet actions()}
     <Button icon="server" onclick={() => router.go('inventory')}>Inventory</Button>
     <Button

@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import type { ThemePreference } from '@shared/types'
 import { api } from '../api/client'
 
@@ -5,9 +6,9 @@ const STORAGE_KEY = 'seasible.theme'
 const PREFERENCES: ThemePreference[] = ['system', 'light', 'dark']
 
 export const THEME_LABELS: Record<ThemePreference, string> = {
-  system: 'Ikuti sistem',
-  light: 'Terang',
-  dark: 'Gelap'
+  system: tk('Ikuti sistem'),
+  light: tk('Terang'),
+  dark: tk('Gelap')
 }
 
 function readPreference(): ThemePreference {

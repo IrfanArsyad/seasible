@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import RunConsole from '../lib/components/features/runs/RunConsole.svelte'
@@ -32,8 +33,8 @@
 </script>
 
 <Page
-  title="Runs"
-  description="Jalankan playbook dan pantau output-nya secara langsung."
+  title={t('Runs')}
+  description={t('Jalankan playbook dan pantau output-nya secara langsung.')}
   layout="fill"
 >
   <RunLauncher />

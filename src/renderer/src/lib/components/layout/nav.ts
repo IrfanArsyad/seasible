@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import type { IconName } from '../ui/Icon.svelte'
 import type { PageId } from '../../stores/router.svelte'
 import type { Hue } from '../../utils/hues'
@@ -14,109 +15,115 @@ export interface NavItem {
 /** Menu utama. Dipakai sidebar dan command palette. */
 export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   {
-    label: 'Kelola',
+    label: tk('Kelola'),
     items: [
       {
         id: 'dashboard',
-        label: 'Dashboard',
+        label: tk('Dashboard'),
         icon: 'dashboard',
         hue: 'sky',
-        description: 'Ringkasan'
+        description: tk('Ringkasan')
       },
       {
         id: 'assistant',
-        label: 'Asisten AI',
+        label: tk('Asisten AI'),
         icon: 'bot',
         hue: 'violet',
-        description: 'Tanya dan perbaiki server'
+        description: tk('Tanya dan perbaiki server')
       },
       {
         id: 'inventory',
-        label: 'Inventory',
+        label: tk('Inventory'),
         icon: 'server',
         hue: 'blue',
-        description: 'Host dan group'
+        description: tk('Host dan group')
       },
       {
         id: 'monitoring',
-        label: 'Monitoring',
+        label: tk('Monitoring'),
         icon: 'activity',
         hue: 'emerald',
-        description: 'CPU, RAM, disk server'
+        description: tk('CPU, RAM, disk server')
       },
       {
         id: 'database',
-        label: 'Database',
+        label: tk('Database'),
         icon: 'database',
         hue: 'amber',
-        description: 'User dan database'
+        description: tk('User dan database')
       },
       {
         id: 'clone',
-        label: 'Clone server',
+        label: tk('Clone server'),
         icon: 'copy',
         hue: 'orange',
-        description: 'Pindah ke server baru'
+        description: tk('Pindah ke server baru')
       }
     ]
   },
   {
-    label: 'Otomasi',
+    label: tk('Otomasi'),
     items: [
       {
         id: 'workflow',
-        label: 'Workflow',
+        label: tk('Workflow'),
         icon: 'workflow',
         hue: 'mint',
-        description: 'Canvas langkah'
+        description: tk('Canvas langkah')
       },
       {
         id: 'provisioning',
-        label: 'Paket & Firewall',
+        label: tk('Paket & Firewall'),
         icon: 'package',
         hue: 'cyan',
-        description: 'Pasang paket'
+        description: tk('Pasang paket')
       },
       {
         id: 'playbooks',
-        label: 'Playbooks',
+        label: tk('Playbooks'),
         icon: 'file',
         hue: 'indigo',
-        description: 'Editor playbook'
+        description: tk('Editor playbook')
       },
       {
         id: 'commands',
-        label: 'Perintah',
+        label: tk('Perintah'),
         icon: 'command',
         hue: 'teal',
-        description: 'Jalankan bash di server'
+        description: tk('Jalankan bash di server')
       },
       {
         id: 'cloudflare',
-        label: 'Cloudflare',
+        label: tk('Cloudflare'),
         icon: 'cloud',
         hue: 'orange',
-        description: 'Tunnel, domain, dan DNS'
+        description: tk('Tunnel, domain, dan DNS')
       },
       {
         id: 'terminal',
-        label: 'Terminal',
+        label: tk('Terminal'),
         icon: 'terminal',
         hue: 'lime',
-        description: 'SSH dan tunnel ke server'
+        description: tk('SSH dan tunnel ke server')
       },
-      { id: 'runs', label: 'Runs', icon: 'clock', hue: 'rose', description: 'Riwayat dan log' }
+      {
+        id: 'runs',
+        label: tk('Runs'),
+        icon: 'clock',
+        hue: 'rose',
+        description: tk('Riwayat dan log')
+      }
     ]
   },
   {
-    label: 'Sistem',
+    label: tk('Sistem'),
     items: [
       {
         id: 'settings',
-        label: 'Settings',
+        label: tk('Settings'),
         icon: 'settings',
         hue: 'fuchsia',
-        description: 'Executor'
+        description: tk('Executor')
       }
     ]
   }

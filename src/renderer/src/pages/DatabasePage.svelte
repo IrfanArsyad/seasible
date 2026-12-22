@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import type { DbDatabase, DbEngine, DbOperation, DbUser } from '@shared/types'
   import { onMount } from 'svelte'
   import { fade } from 'svelte/transition'
@@ -136,8 +137,8 @@
 </script>
 
 <Page
-  title="Database"
-  description="Kelola user dan database PostgreSQL atau MySQL/MariaDB di server."
+  title={t('Database')}
+  description={t('Kelola user dan database PostgreSQL atau MySQL/MariaDB di server.')}
 >
   {#snippet actions()}
     <TargetSelect

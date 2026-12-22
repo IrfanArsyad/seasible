@@ -11,6 +11,7 @@ import type { BackgroundSettings, ServerAlert, UpdateStatus } from '@shared/type
 import type { AlertService } from '../services/alert.service'
 import type { SettingsService } from '../services/settings.service'
 import icon from '../../../resources/icon.png?asset'
+import { onLocaleChange, t } from './locale'
 import { updater } from './updater'
 
 /**
@@ -53,6 +54,7 @@ export async function installBackground(options: BackgroundDeps): Promise<void> 
   app.on('before-quit', () => {
     quitting = true
   })
+  onLocaleChange(() => refreshTray())
   options.alerts.onChange((list) => {
     alerts = list
     refreshTray()
@@ -71,8 +73,10 @@ export function keepAliveOnClose(window: BrowserWindow): void {
     if (!hintShown && Notification.isSupported()) {
       hintShown = true
       new Notification({
-        title: 'Seasible tetap berjalan',
-        body: 'Pemantauan server tetap aktif di tray. Klik kanan ikon Seasible lalu pilih Keluar untuk menutup sepenuhnya.'
+        title: t('Seasible tetap berjalan'),
+        body: t(
+          'Pemantauan server tetap aktif di tray. Klik kanan ikon Seasible lalu pilih Keluar untuk menutup sepenuhnya.'
+        )
       }).show()
     }
   })
@@ -92,12 +96,14 @@ function onUpdate(status: UpdateStatus): void {
   const notification = new Notification(
     status.state === 'ready'
       ? {
-          title: `Update Seasible ${status.version} siap dipasang`,
-          body: 'Klik untuk membuka Seasible lalu restart. Bisa juga lewat menu ikon tray.'
+          title: t('Update Seasible {version} siap dipasang', { version: status.version ?? '' }),
+          body: t('Klik untuk membuka Seasible lalu restart. Bisa juga lewat menu ikon tray.')
         }
       : {
-          title: `Seasible ${status.version} tersedia`,
-          body: `Anda memakai ${status.current}. Klik untuk melihat perubahan dan memperbarui.`
+          title: t('Seasible {version} tersedia', { version: status.version ?? '' }),
+          body: t('Anda memakai {current}. Klik untuk melihat perubahan dan memperbarui.', {
+            current: status.current
+          })
         }
   )
   notification.on('click', () => deps?.focus())
@@ -110,7 +116,7 @@ function updateItems(): MenuItemConstructorOptions[] {
   if (update?.state === 'ready') {
     return [
       {
-        label: `Restart & pasang update ${update.version}`,
+        label: t('Restart & pasang update {version}', { version: update.version ?? '' }),
         click: () => {
           try {
             updater.install()
@@ -122,9 +128,14 @@ function updateItems(): MenuItemConstructorOptions[] {
     ]
   }
   if (update?.state === 'available' || update?.state === 'downloading') {
-    return [{ label: `Update ${update.version} tersedia`, click: () => deps?.focus() }]
+    return [
+      {
+        label: t('Update {version} tersedia', { version: update.version ?? '' }),
+        click: () => deps?.focus()
+      }
+    ]
   }
-  return [{ label: 'Cek update', click: () => void updater.check() }]
+  return [{ label: t('Cek update'), click: () => void updater.check() }]
 }
 
 function apply(next: BackgroundSettings): void {
@@ -161,22 +172,24 @@ function ensureTray(): void {
 
 function refreshTray(): void {
   if (!tray || !deps) return
-  const status = alerts.length ? `${alerts.length} masalah server` : 'Semua server normal'
+  const status = alerts.length
+    ? t('{n} masalah server', { n: alerts.length })
+    : t('Semua server normal')
   tray.setToolTip(`Seasible · ${status}`)
   const issues = alerts.slice(0, 5).map((a) => ({ label: a.title, enabled: false }))
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Buka Seasible', click: () => deps?.focus() },
+      { label: t('Buka Seasible'), click: () => deps?.focus() },
       { type: 'separator' },
       { label: status, enabled: false },
       ...issues,
       {
-        label: 'Cek server sekarang',
+        label: t('Cek server sekarang'),
         click: () => void deps?.alerts.check().catch(() => undefined)
       },
       { type: 'separator' },
       ...updateItems(),
-      { label: 'Keluar', click: () => app.quit() }
+      { label: t('Keluar'), click: () => app.quit() }
     ])
   )
 }

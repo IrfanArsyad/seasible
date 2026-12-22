@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, nativeTheme } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { ThemePreference } from '@shared/types'
+import type { Locale } from '@shared/i18n'
 import { applyBundle, buildBundle, parseBundle, summarize } from '../app/config-bundle'
 import { logRendererError } from '../app/crash-guard'
+import { setLocale } from '../app/locale'
 import { updater } from '../app/updater'
 import { findChats, sendTelegram } from '../monitoring/telegram'
 import type { AlertService } from '../services/alert.service'
@@ -47,6 +49,7 @@ export function registerAppIpc(alerts: AlertService, settings: SettingsService):
     nativeTheme.themeSource = THEMES.includes(theme) ? theme : 'system'
     for (const window of BrowserWindow.getAllWindows()) applyWindowTheme(window)
   })
+  handle(IpcChannels.app.setLocale, (locale: Locale) => setLocale(locale))
   handle(IpcChannels.app.updateStatus, () => updater.get())
   handle(IpcChannels.app.checkUpdate, () => updater.check())
   handle(IpcChannels.app.downloadUpdate, () => updater.download())

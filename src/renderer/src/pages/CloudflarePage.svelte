@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import CloudflareConnect from '../lib/components/features/cloudflare/CloudflareConnect.svelte'
   import HiddenTunnelDetail from '../lib/components/features/cloudflare/HiddenTunnelDetail.svelte'
@@ -71,8 +72,10 @@
 </script>
 
 <Page
-  title="Cloudflare"
-  description="Kelola domain dan DNS di Cloudflare, atur SSL, dan online-kan aplikasi di server lewat Cloudflare Tunnel tanpa membuka port."
+  title={t('Cloudflare')}
+  description={t(
+    'Kelola domain dan DNS di Cloudflare, atur SSL, dan online-kan aplikasi di server lewat Cloudflare Tunnel tanpa membuka port.'
+  )}
 >
   {#snippet actions()}
     {#if connected}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import SettingsForm, {
@@ -12,7 +13,7 @@
   import { HUE_TEXT } from '../lib/utils/hues'
 
   const isTab = (value: string | null): value is SettingsTab =>
-    SETTINGS_TABS.some((t) => t.id === value)
+    SETTINGS_TABS.some((item) => item.id === value)
 
   let tab = $state<SettingsTab>('general')
 
@@ -30,12 +31,12 @@
   })
 </script>
 
-<Page title="Settings" description="Atur cara Seasible menjalankan Ansible.">
+<Page title={t('Settings')} description={t('Atur cara Seasible menjalankan Ansible.')}>
   <div class="grid items-start gap-6 md:grid-cols-[200px_minmax(0,48rem)]">
     <div
       class="flex gap-1 overflow-x-auto md:sticky md:top-0 md:flex-col"
       role="tablist"
-      aria-label="Bagian Settings"
+      aria-label={t('Bagian Settings')}
       aria-orientation="vertical"
     >
       {#each SETTINGS_TABS as item (item.id)}
@@ -57,9 +58,11 @@
             <span
               class={['block text-[13px] font-medium', active ? 'text-zinc-50' : 'text-zinc-300']}
             >
-              {item.label}
+              {t(item.label)}
             </span>
-            <span class="hidden truncate text-[11px] text-zinc-500 md:block">{item.caption}</span>
+            <span class="hidden truncate text-[11px] text-zinc-500 md:block">
+              {t(item.caption)}
+            </span>
           </span>
         </button>
       {/each}

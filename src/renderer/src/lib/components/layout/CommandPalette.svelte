@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
+  import { t } from '../../i18n/index.svelte'
   import { Command, Dialog } from 'bits-ui'
   import { layout } from '../../stores/layout.svelte'
   import { router, type PageId } from '../../stores/router.svelte'
@@ -20,7 +22,7 @@
   const actions: Action[] = [
     {
       id: 'new-workflow',
-      label: 'Buat workflow baru',
+      label: tk('Buat workflow baru'),
       icon: 'plus',
       keywords: ['canvas', 'n8n'],
       run: () => {
@@ -30,21 +32,21 @@
     },
     {
       id: 'db',
-      label: 'Kelola user database',
+      label: tk('Kelola user database'),
       icon: 'users',
       keywords: ['postgres', 'mysql', 'mariadb'],
       run: () => router.go('database')
     },
     {
       id: 'install',
-      label: 'Pasang paket ke server',
+      label: tk('Pasang paket ke server'),
       icon: 'package',
       keywords: ['nginx', 'node', 'php', 'firewall'],
       run: () => router.go('provisioning')
     },
     {
       id: 'sidebar',
-      label: 'Ciutkan / lebarkan sidebar',
+      label: tk('Ciutkan / lebarkan sidebar'),
       icon: 'panelLeft',
       keywords: ['ctrl b'],
       run: () => layout.toggleSidebar()
@@ -80,57 +82,58 @@
         'state-closed:animate-out state-closed:fade-out-0 state-closed:zoom-out-95'
       ]}
     >
-      <Dialog.Title class="sr-only">Cari perintah</Dialog.Title>
+      <Dialog.Title class="sr-only">{t('Cari perintah')}</Dialog.Title>
       <Command.Root class="flex flex-col" loop>
         <div class="flex items-center gap-2 border-b border-border px-4">
           <Icon name="search" size={16} class="text-zinc-500" />
           <Command.Input
-            placeholder="Cari halaman, workflow, atau aksi..."
+            placeholder={t('Cari halaman, workflow, atau aksi...')}
             class="h-12 flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
           />
           <Dialog.Close
             class="flex h-7 items-center gap-1.5 rounded-md border border-input px-2 text-xs text-zinc-400 outline-none hover:bg-muted hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
-            aria-label="Tutup"
+            aria-label={t('Tutup')}
           >
-            Tutup <Kbd>Esc</Kbd>
+            {t('Tutup')}
+            <Kbd>Esc</Kbd>
           </Dialog.Close>
         </div>
         <Command.List class="max-h-[min(60vh,420px)] overflow-y-auto p-2">
           <Command.Viewport>
             <Command.Empty class="py-10 text-center text-sm text-zinc-500">
-              Tidak ada hasil.
+              {t('Tidak ada hasil.')}
             </Command.Empty>
 
             <Command.Group>
-              <Command.GroupHeading class={headingClass}>Halaman</Command.GroupHeading>
+              <Command.GroupHeading class={headingClass}>{t('Halaman')}</Command.GroupHeading>
               <Command.GroupItems>
                 {#each NAV_ITEMS as item (item.id)}
                   <Command.Item
                     value={`page-${item.id}`}
-                    keywords={[item.label, item.description]}
+                    keywords={[item.label, item.description, t(item.label), t(item.description)]}
                     onSelect={() => go(item.id)}
                     class={itemClass}
                   >
                     <Icon name={item.icon} size={15} class="text-zinc-400" />
-                    <span class="flex-1">{item.label}</span>
-                    <span class="text-xs text-zinc-500">{item.description}</span>
+                    <span class="flex-1">{t(item.label)}</span>
+                    <span class="text-xs text-zinc-500">{t(item.description)}</span>
                   </Command.Item>
                 {/each}
               </Command.GroupItems>
             </Command.Group>
 
             <Command.Group>
-              <Command.GroupHeading class={headingClass}>Aksi</Command.GroupHeading>
+              <Command.GroupHeading class={headingClass}>{t('Aksi')}</Command.GroupHeading>
               <Command.GroupItems>
                 {#each actions as action (action.id)}
                   <Command.Item
                     value={`action-${action.id}`}
-                    keywords={[action.label, ...(action.keywords ?? [])]}
+                    keywords={[action.label, t(action.label), ...(action.keywords ?? [])]}
                     onSelect={() => run(action.run)}
                     class={itemClass}
                   >
                     <Icon name={action.icon} size={15} class="text-zinc-400" />
-                    <span class="flex-1">{action.label}</span>
+                    <span class="flex-1">{t(action.label)}</span>
                   </Command.Item>
                 {/each}
               </Command.GroupItems>
@@ -163,8 +166,8 @@
         <div
           class="flex items-center gap-4 border-t border-border px-4 py-2 text-[11px] text-zinc-500"
         >
-          <span class="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> pilih</span>
-          <span class="flex items-center gap-1.5"><Kbd>Enter</Kbd> buka</span>
+          <span class="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> {t('pilih')}</span>
+          <span class="flex items-center gap-1.5"><Kbd>Enter</Kbd> {t('buka')}</span>
           <span class="ml-auto flex items-center gap-1.5"><Kbd>Ctrl B</Kbd> sidebar</span>
         </div>
       </Command.Root>

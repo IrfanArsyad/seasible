@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import type { RecipeCategory } from '@shared/types'
   import Page from '../lib/components/layout/Page.svelte'
@@ -66,8 +67,10 @@
 </script>
 
 <Page
-  title="Paket & Firewall"
-  description="Pilih paket, atur opsinya, pilih server, lalu pasang. Untuk server Ubuntu atau Debian."
+  title={t('Paket & Firewall')}
+  description={t(
+    'Pilih paket, atur opsinya, pilih server, lalu pasang. Untuk server Ubuntu atau Debian.'
+  )}
 >
   <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
     <div class="flex min-w-0 flex-col gap-3">

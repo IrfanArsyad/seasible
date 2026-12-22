@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { DB_ENGINE_LABEL } from '@shared/clone-db'
   import type { CloneGroup, CloneItem, CloneStep } from '@shared/types'
   import { onMount } from 'svelte'
@@ -160,8 +161,10 @@
 </script>
 
 <Page
-  title="Clone server"
-  description="Salin isi server lama ke server baru: paket, user, konfigurasi, aplikasi, database, dan Docker."
+  title={t('Clone server')}
+  description={t(
+    'Salin isi server lama ke server baru: paket, user, konfigurasi, aplikasi, database, dan Docker.'
+  )}
 >
   {#snippet actions()}
     {#if job && !clone.showJob}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import { onMount } from 'svelte'
   import { layout } from '../../stores/layout.svelte'
   import { router } from '../../stores/router.svelte'
@@ -74,13 +75,13 @@
             <span class="h-px w-full bg-white/[0.06]"></span>
           {:else}
             <p class="truncate text-[11px] font-medium tracking-wide text-zinc-500 uppercase">
-              {section.label}
+              {t(section.label)}
             </p>
           {/if}
         </div>
         {#each section.items as item (item.id)}
           {@const active = router.current === item.id}
-          <Tooltip content={item.label} side="right" disabled={!collapsed}>
+          <Tooltip content={t(item.label)} side="right" disabled={!collapsed}>
             {#snippet trigger(props)}
               <button
                 {...props}
@@ -93,7 +94,7 @@
                     : 'text-zinc-400 hover:bg-white/[0.03] hover:text-zinc-100'
                 ]}
                 aria-current={active ? 'page' : undefined}
-                aria-label={item.label}
+                aria-label={t(item.label)}
                 onclick={() => router.go(item.id)}
               >
                 <Icon
@@ -111,7 +112,7 @@
                     collapsed && 'opacity-0'
                   ]}
                 >
-                  {item.label}
+                  {t(item.label)}
                 </span>
                 {#if item.id === 'runs' && runs.activeCount > 0}
                   <span

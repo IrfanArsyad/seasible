@@ -14,6 +14,8 @@
 </script>
 
 <script lang="ts" generics="T extends string | number">
+  import { tk } from '@shared/i18n'
+  import { t } from '../../i18n/index.svelte'
   import type { ClassValue } from 'svelte/elements'
   import { Select } from 'bits-ui'
   import Field from './Field.svelte'
@@ -49,7 +51,7 @@
     value = $bindable(),
     options = [],
     groups = [],
-    placeholder = 'Pilih...',
+    placeholder = tk('Pilih...'),
     disabled = false,
     id,
     class: className,
@@ -225,7 +227,7 @@
       ]}
     >
       <span class={['truncate', !selected && 'text-zinc-500']}>
-        {selected?.label ?? placeholder}
+        {selected?.label ?? t(placeholder)}
       </span>
       <Icon name="chevronUpDown" size={14} class="text-zinc-500" />
     </Select.Trigger>
@@ -248,8 +250,8 @@
                 bind:this={searchInput}
                 bind:value={query}
                 onkeydown={onSearchKeydown}
-                placeholder="Ketik untuk mencari…"
-                aria-label="Cari pilihan"
+                placeholder={t('Ketik untuk mencari…')}
+                aria-label={t('Cari pilihan')}
                 class="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500"
               />
               {#if query}

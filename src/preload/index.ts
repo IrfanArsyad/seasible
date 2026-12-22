@@ -213,6 +213,7 @@ const api: SeasibleApi = {
     onError: (listener) => subscribe(app.error, listener),
     logError: (detail) => invoke(app.logError, detail),
     setTheme: (theme) => invoke(app.setTheme, theme),
+    setLocale: (locale) => invoke(app.setLocale, locale),
     updateStatus: () => invoke(app.updateStatus),
     checkUpdate: () => invoke(app.checkUpdate),
     downloadUpdate: () => invoke(app.downloadUpdate),

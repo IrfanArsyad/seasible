@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import { toMessage } from '@shared/errors'
   import { pageLabel } from '../../stores/page-context.svelte'
   import { router } from '../../stores/router.svelte'
@@ -13,7 +14,7 @@
 
   async function copy(): Promise<void> {
     await navigator.clipboard.writeText(`Halaman ${router.current}\n${detail}`)
-    toast.success('Detail error disalin')
+    toast.success(t('Detail error disalin'))
   }
 </script>
 
@@ -27,19 +28,19 @@
       </span>
       <div class="min-w-0">
         <p class="text-sm font-semibold text-zinc-50">
-          Halaman {pageLabel(router.current)} mengalami error
+          {t('Halaman {page} mengalami error', { page: t(pageLabel(router.current)) })}
         </p>
         <p class="mt-1 text-[13px] break-words text-zinc-400">{message}</p>
         <p class="mt-2 text-xs text-zinc-500">
-          Halaman lain tetap bisa dipakai. Detailnya tersimpan di logs/main.log.
+          {t('Halaman lain tetap bisa dipakai. Detailnya tersimpan di logs/main.log.')}
         </p>
       </div>
     </div>
     <div class="flex flex-wrap gap-2">
-      <Button variant="primary" icon="refresh" onclick={reset}>Muat ulang halaman</Button>
-      <Button icon="copy" onclick={copy}>Salin detail</Button>
+      <Button variant="primary" icon="refresh" onclick={reset}>{t('Muat ulang halaman')}</Button>
+      <Button icon="copy" onclick={copy}>{t('Salin detail')}</Button>
       <Button variant="ghost" icon="dashboard" onclick={() => router.go('dashboard')}>
-        Ke Dashboard
+        {t('Ke Dashboard')}
       </Button>
     </div>
   </div>

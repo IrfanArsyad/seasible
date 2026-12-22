@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import type { Group, Host } from '@shared/types'
   import Page from '../lib/components/layout/Page.svelte'
@@ -51,7 +52,7 @@
   }
 </script>
 
-<Page title="Inventory" description="Daftar server dan pengelompokannya.">
+<Page title={t('Inventory')} description={t('Daftar server dan pengelompokannya.')}>
   {#snippet actions()}
     <Button icon="download" onclick={() => dialogs.importSshConfig()}>Import SSH config</Button>
     <Button icon="layers" onclick={() => (groupModal = { group: null })}>Tambah group</Button>

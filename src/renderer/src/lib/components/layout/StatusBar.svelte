@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import { alerts } from '../../stores/alerts.svelte'
   import { router } from '../../stores/router.svelte'
   import { runs } from '../../stores/runs.svelte'
@@ -10,12 +11,12 @@
   /** Bilah status bawah: executor, masalah server, run aktif, update, dan versi. */
   const executor = $derived.by(() => {
     const s = settings.current
-    if (!s) return { label: 'Memuat…', ready: false }
-    if (s.executor === 'direct') return { label: 'Langsung ke server', ready: true }
+    if (!s) return { label: t('Memuat…'), ready: false }
+    if (s.executor === 'direct') return { label: t('Langsung ke server'), ready: true }
     if (s.executor === 'wsl') return { label: `WSL ${s.wsl.distro || 'default'}`, ready: true }
     return s.ssh.host
       ? { label: `${s.ssh.username}@${s.ssh.host}`, ready: true }
-      : { label: 'Control node belum diatur', ready: false }
+      : { label: t('Control node belum diatur'), ready: false }
   })
 
   const status = $derived(updates.status)
@@ -26,7 +27,7 @@
 <footer
   class="flex h-7 shrink-0 items-center gap-1 border-t border-border bg-background px-1.5 text-[11px] text-zinc-500 tabular-nums"
 >
-  <Tooltip content="Executor: tempat Ansible dijalankan. Klik untuk mengatur." side="top">
+  <Tooltip content={t('Executor: tempat Ansible dijalankan. Klik untuk mengatur.')} side="top">
     {#snippet trigger(props)}
       <button
         {...props}
@@ -44,14 +45,14 @@
   {#if alerts.active.length}
     <button type="button" class={[item, 'text-amber-400']} onclick={() => alerts.show()}>
       <Icon name="alert" size={12} />
-      {alerts.active.length} masalah server
+      {t('{n} masalah server', { n: alerts.active.length })}
     </button>
   {/if}
 
   {#if runs.activeCount > 0}
     <button type="button" class={[item, 'text-zinc-300']} onclick={() => router.go('runs')}>
       <Icon name="refresh" size={12} class="animate-spin" />
-      {runs.activeCount} run berjalan
+      {t('{n} run berjalan', { n: runs.activeCount })}
     </button>
   {/if}
 
@@ -63,12 +64,12 @@
         class="flex h-5 items-center gap-1 rounded bg-primary-500 px-2 font-semibold text-on-primary outline-none hover:bg-primary-600 focus-visible:ring-[3px] focus-visible:ring-ring"
       >
         <Icon name="download" size={12} />
-        Restart & update ke {status.version}
+        {t('Restart & update ke {version}', { version: status.version })}
       </button>
     {:else if status?.state === 'downloading'}
       <button type="button" class={item} onclick={() => updates.open()}>
         <Icon name="download" size={12} />
-        Mengunduh {status.version}
+        {t('Mengunduh {version}', { version: status.version })}
         <span class="h-1 w-16 overflow-hidden rounded-full bg-white/[0.08]">
           <span
             class="block h-full rounded-full bg-sky-500 transition-[width]"
@@ -84,14 +85,14 @@
         onclick={() => updates.open()}
       >
         <Icon name="download" size={12} class="text-emerald-400" />
-        Versi {status.version} tersedia
+        {t('Versi {version} tersedia', { version: status.version })}
       </button>
     {/if}
 
     <Tooltip
       content={status?.state === 'error'
-        ? `Gagal cek update: ${status.error ?? ''} Klik untuk coba lagi.`
-        : 'Cek update'}
+        ? t('Gagal cek update: {error} Klik untuk coba lagi.', { error: status.error ?? '' })
+        : t('Cek update')}
       side="top"
     >
       {#snippet trigger(props)}

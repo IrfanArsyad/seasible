@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { router } from '../../../stores/router.svelte'
   import Icon from '../../ui/Icon.svelte'
@@ -7,7 +8,7 @@
 
 <!-- Tombol panel Asisten AI di bilah judul. Disembunyikan di halaman Asisten sendiri. -->
 {#if router.current !== 'assistant'}
-  <Tooltip content="Asisten AI (Ctrl+J)">
+  <Tooltip content={t('Asisten AI (Ctrl+J)')}>
     {#snippet trigger(props)}
       <button
         {...props}
@@ -22,7 +23,7 @@
         ]}
       >
         <Icon name="bot" size={15} class="text-violet-400" />
-        Tanya AI
+        {t('Tanya AI')}
       </button>
     {/snippet}
   </Tooltip>

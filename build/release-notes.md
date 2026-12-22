@@ -1,2 +1,3 @@
-- Asisten AI sekarang menjawab dalam bahasa yang Anda pakai: tulis dalam bahasa Inggris, jawabannya juga bahasa Inggris. Bawaannya tetap bahasa Indonesia.
-- README kini tersedia dalam bahasa Inggris (README.md) dan bahasa Indonesia (README.id.md), lengkap dengan fitur terbaru dan FAQ.
+- Pilihan bahasa: Bahasa Indonesia atau English. Ganti lewat tombol ID/EN di bilah judul atau Settings › Umum › Tampilan. Bawaannya tetap Bahasa Indonesia.
+- Tahap pertama yang sudah diterjemahkan: menu samping, bilah judul, bilah status, pencarian perintah (Ctrl+K), judul dan deskripsi semua halaman, tab Settings, dialog update, komponen umum, format tanggal dan durasi, serta menu ikon tray dan notifikasi update Windows.
+- Bagian yang belum diterjemahkan tetap tampil dalam bahasa Indonesia, jadi tidak ada yang kosong atau rusak. Terjemahan isi halaman menyusul bertahap.

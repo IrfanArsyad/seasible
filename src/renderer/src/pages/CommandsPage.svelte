@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import CommandForm from '../lib/components/features/commands/CommandForm.svelte'
   import RunConsole from '../lib/components/features/runs/RunConsole.svelte'
@@ -23,8 +24,10 @@
 </script>
 
 <Page
-  title="Perintah"
-  description="Jalankan perintah bash di server sebagai root, ke satu atau banyak server sekaligus."
+  title={t('Perintah')}
+  description={t(
+    'Jalankan perintah bash di server sebagai root, ke satu atau banyak server sekaligus.'
+  )}
   layout="fill"
 >
   <CommandForm />

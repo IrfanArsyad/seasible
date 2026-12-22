@@ -93,7 +93,7 @@ Password, passphrase, dan token disimpan terenkripsi oleh Windows (DPAPI) dan ti
 Tidak. Semua fitur lain berjalan tanpa AI. Asisten AI aktif bila Anda menghubungkan Claude Code, Codex, atau API yang kompatibel OpenAI di Settings.
 
 **Bahasa apa yang dipakai?**
-Tampilan aplikasi berbahasa Indonesia. Asisten AI menjawab dalam bahasa yang Anda pakai, jadi bisa juga diajak bicara dalam bahasa Inggris.
+Bawaannya bahasa Indonesia. Pilihan bahasa Inggris tersedia lewat tombol **ID/EN** di bilah judul (atau Settings › Umum); menu, judul halaman, dan komponen umum sudah diterjemahkan, sisanya menyusul bertahap. Asisten AI menjawab dalam bahasa yang Anda pakai.
 
 **Bagaimana cara update?**
 Seasible mengecek versi baru saat dibuka dan setiap 6 jam, memberi tahu lewat notifikasi, lalu memasangnya setelah Anda setuju. Data dicadangkan otomatis sebelum update.

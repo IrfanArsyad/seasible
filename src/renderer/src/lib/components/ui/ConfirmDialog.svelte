@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import { confirmDialog, type ConfirmOptions } from '../../stores/confirm.svelte'
   import Button from './Button.svelte'
   import Modal from './Modal.svelte'
@@ -19,13 +20,13 @@
 >
   <p class="text-sm leading-relaxed text-zinc-300">{last?.message}</p>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => confirmDialog.settle(false)}>Batal</Button>
+    <Button variant="ghost" onclick={() => confirmDialog.settle(false)}>{t('Batal')}</Button>
     <Button
       variant={last?.danger ? 'danger' : 'primary'}
       data-autofocus
       onclick={() => confirmDialog.settle(true)}
     >
-      {last?.confirmLabel ?? 'Lanjutkan'}
+      {last?.confirmLabel ?? t('Lanjutkan')}
     </Button>
   {/snippet}
 </Modal>

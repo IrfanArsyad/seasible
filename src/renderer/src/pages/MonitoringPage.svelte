@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import HostDetailSheet from '../lib/components/features/monitoring/HostDetailSheet.svelte'
@@ -139,8 +140,8 @@
 </script>
 
 <Page
-  title="Monitoring"
-  description="Kondisi server langsung lewat SSH dari komputer ini, tanpa Ansible."
+  title={t('Monitoring')}
+  description={t('Kondisi server langsung lewat SSH dari komputer ini, tanpa Ansible.')}
 >
   {#snippet actions()}
     <Select

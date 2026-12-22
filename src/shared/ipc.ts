@@ -1,3 +1,4 @@
+import type { Locale } from './i18n'
 import type {
   AiDocument,
   AiDocumentFormat,
@@ -267,6 +268,7 @@ export const IpcChannels = {
     /** Event main -> renderer: error tak terduga di main process. */
     error: 'app:error',
     setTheme: 'app:setTheme',
+    setLocale: 'app:setLocale',
     updateStatus: 'app:update-status',
     checkUpdate: 'app:check-update',
     downloadUpdate: 'app:download-update',
@@ -553,6 +555,8 @@ export interface SeasibleApi {
     logError(detail: string): Promise<void>
     /** Samakan title bar dan latar jendela dengan tema aplikasi. */
     setTheme(theme: ThemePreference): Promise<void>
+    /** Bahasa antarmuka, untuk menu tray dan notifikasi dari main process. */
+    setLocale(locale: Locale): Promise<void>
     updateStatus(): Promise<UpdateStatus>
     /** Cek versi baru di GitHub Releases sekarang. */
     checkUpdate(): Promise<UpdateStatus>

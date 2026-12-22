@@ -1,16 +1,24 @@
-const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+import { i18n, t } from '../i18n/index.svelte'
+const dateTimes = new Map<string, Intl.DateTimeFormat>()
 
+/** Format tanggal dan jam sesuai bahasa antarmuka. */
 export function formatDateTime(iso: string | null | undefined): string {
-  return iso ? dateTime.format(new Date(iso)) : '-'
+  if (!iso) return '-'
+  let format = dateTimes.get(i18n.tag)
+  if (!format) {
+    format = new Intl.DateTimeFormat(i18n.tag, { dateStyle: 'medium', timeStyle: 'short' })
+    dateTimes.set(i18n.tag, format)
+  }
+  return format.format(new Date(iso))
 }
 
 export function formatDuration(startIso: string, endIso: string | null): string {
   const end = endIso ? new Date(endIso).getTime() : Date.now()
   const seconds = Math.max(0, Math.round((end - new Date(startIso).getTime()) / 1000))
-  if (seconds < 60) return `${seconds} dtk`
+  if (seconds < 60) return t('{s} dtk', { s: seconds })
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} mnt ${seconds % 60} dtk`
-  return `${Math.floor(minutes / 60)} jam ${minutes % 60} mnt`
+  if (minutes < 60) return t('{m} mnt {s} dtk', { m: minutes, s: seconds % 60 })
+  return t('{h} jam {m} mnt', { h: Math.floor(minutes / 60), m: minutes % 60 })
 }
 
 export function formatBytes(bytes: number): string {
@@ -28,7 +36,7 @@ export function formatKb(kb: number): string {
     value /= 1024
     unit++
   }
-  return `${value.toLocaleString('id-ID', { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`
+  return `${value.toLocaleString(i18n.tag, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`
 }
 
 /** Laju jaringan, misalnya `1,2 MB/s`. */
@@ -44,17 +52,17 @@ export function formatUptime(seconds: number | undefined): string {
   const days = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  if (days) return `${days} hari ${hours} jam`
-  if (hours) return `${hours} jam ${minutes} mnt`
-  return `${minutes} mnt`
+  if (days) return t('{d} hari {h} jam', { d: days, h: hours })
+  if (hours) return t('{h} jam {m} mnt', { h: hours, m: minutes })
+  return t('{m} mnt', { m: minutes })
 }
 
 /** Waktu relatif singkat, misalnya "5 menit lalu" atau "3 jam lalu". */
 export function formatRelative(iso: string | null | undefined): string {
   if (!iso) return '-'
   const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000)
-  if (seconds < 60) return 'baru saja'
-  if (seconds < 3600) return `${Math.round(seconds / 60)} menit lalu`
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)} jam lalu`
-  return `${Math.round(seconds / 86_400)} hari lalu`
+  if (seconds < 60) return t('baru saja')
+  if (seconds < 3600) return t('{n} menit lalu', { n: Math.round(seconds / 60) })
+  if (seconds < 86_400) return t('{n} jam lalu', { n: Math.round(seconds / 3600) })
+  return t('{n} hari lalu', { n: Math.round(seconds / 86_400) })
 }

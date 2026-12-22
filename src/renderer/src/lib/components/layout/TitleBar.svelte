@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import logoMark from '../../../assets/logo-mark.png'
   import { layout } from '../../stores/layout.svelte'
   import AiButton from '../features/ai/AiButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import Tooltip from '../ui/Tooltip.svelte'
+  import LanguageToggle from './LanguageToggle.svelte'
   import ThemeToggle from './ThemeToggle.svelte'
 
   const isMac = navigator.userAgent.includes('Mac')
@@ -31,14 +33,16 @@
     />
     <span class="text-[13px] font-semibold tracking-tight text-zinc-50">Seasible</span>
   </div>
-  <Tooltip content={layout.collapsed ? 'Lebarkan sidebar (Ctrl+B)' : 'Ciutkan sidebar (Ctrl+B)'}>
+  <Tooltip
+    content={layout.collapsed ? t('Lebarkan sidebar (Ctrl+B)') : t('Ciutkan sidebar (Ctrl+B)')}
+  >
     {#snippet trigger(props)}
       <button
         {...props}
         type="button"
         onclick={() => layout.toggleSidebar()}
         class="flex size-7 items-center justify-center rounded-md text-zinc-500 transition-colors outline-none [-webkit-app-region:no-drag] hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:ring-[3px] focus-visible:ring-ring"
-        aria-label={layout.collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
+        aria-label={layout.collapsed ? t('Lebarkan sidebar') : t('Ciutkan sidebar')}
       >
         <Icon name="panelLeft" size={15} />
       </button>
@@ -49,15 +53,16 @@
     type="button"
     onclick={() => layout.openCommand()}
     class="absolute top-1/2 left-1/2 flex h-7 w-[min(440px,38vw)] -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-md border border-input px-2.5 text-[12.5px] text-zinc-500 transition-colors outline-none [-webkit-app-region:no-drag] hover:border-white/20 hover:text-zinc-300 focus-visible:ring-[3px] focus-visible:ring-ring"
-    aria-label="Cari"
+    aria-label={t('Cari')}
   >
     <Icon name="search" size={14} />
-    <span class="flex-1 truncate text-left">Cari halaman, server, dan perintah…</span>
+    <span class="flex-1 truncate text-left">{t('Cari halaman, server, dan perintah…')}</span>
     <Kbd>Ctrl K</Kbd>
   </button>
 
   <div class="ml-auto flex items-center gap-0.5 [-webkit-app-region:no-drag]">
     <AiButton />
+    <LanguageToggle />
     <ThemeToggle />
   </div>
 </header>

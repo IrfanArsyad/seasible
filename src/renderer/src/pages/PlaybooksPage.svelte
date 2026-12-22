@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import PlaybookGuide from '../lib/components/features/playbooks/PlaybookGuide.svelte'
   import { ansibleEditor } from '../lib/editor/ansible'
   import { onMount, untrack } from 'svelte'
@@ -193,7 +194,7 @@
   }
 </script>
 
-<Page title="Playbooks" description="Tulis dan kelola playbook Ansible." layout="fill">
+<Page title={t('Playbooks')} description={t('Tulis dan kelola playbook Ansible.')} layout="fill">
   {#snippet actions()}
     <Button icon="lock" onclick={() => (envOpen = true)}>Environment</Button>
     <Button icon="folder" onclick={() => attempt(() => playbooks.openFolder())}>Buka folder</Button>

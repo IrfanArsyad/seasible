@@ -26,7 +26,7 @@
 
 **Seasible** is a Windows desktop app for managing Linux servers with [Ansible](https://www.ansible.com/) through a graphical interface. It imports servers from `~/.ssh/config`, monitors CPU, RAM, and disk directly over SSH, installs packages and firewall rules with a checkbox, manages PostgreSQL and MySQL databases, and builds automation workflows on a visual canvas. Its AI assistant checks and fixes servers from plain-language requests, and every change waits for your approval. Made by [studiolab.id](https://studiolab.id).
 
-> The app interface is in Indonesian. This README, the FAQ, and the AI assistant work in English too: you can chat with the assistant in English.
+> The app interface is in Indonesian, with an English option in progress: menus, page titles, and common components are already translated (switch with the **ID/EN** button in the title bar). The AI assistant replies in the language you write in.
 
 ## Download
 
@@ -95,7 +95,7 @@ Passwords, passphrases, and tokens are encrypted by Windows (DPAPI) and never sh
 No. Every other feature works without AI. The assistant turns on when you connect Claude Code, Codex, or an OpenAI-compatible API in Settings.
 
 **Is the interface available in English?**
-The interface is in Indonesian. The AI assistant answers in the language you write in, so you can work with it in English.
+Partly, and growing. Click **ID/EN** in the title bar (or Settings › General) to switch. Menus, page titles, the status bar, and common components are translated; the rest still shows in Indonesian until it is translated. The AI assistant answers in the language you write in.
 
 **How do updates work?**
 Seasible checks for a new version on start and every 6 hours, notifies you, and installs it after you agree. Your data is backed up automatically before updating.
