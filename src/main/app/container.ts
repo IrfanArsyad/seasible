@@ -40,6 +40,8 @@ import { JsonStore } from '../storage/json-store'
 import { windowEventBus } from './event-bus'
 import { focusMainWindow } from './single-instance'
 import { AlertService } from '../services/alert.service'
+import { DocumentService } from '../services/document.service'
+import { electronDocumentPlatform } from '../documents/platform'
 import { resolveAppPaths } from './paths'
 
 export interface Container {
@@ -63,6 +65,7 @@ export interface Container {
   actions: ActionLogService
   cloudflare: CloudflareService
   clone: CloneService
+  documents: DocumentService
   executors: ExecutorFactory
 }
 
@@ -128,6 +131,10 @@ export async function createContainer(): Promise<Container> {
     process.env.SEASIBLE_CLOUDFLARE_API || undefined
   )
 
+  // Dokumen buatan asisten: sementara, dihapus otomatis setelah dibagikan atau setelah sehari.
+  const documents = new DocumentService(paths.documents, electronDocumentPlatform, windowEventBus)
+  void documents.cleanup().catch(() => undefined)
+
   await playbooks.ensureWorkspace()
   await runs.recoverInterrupted()
 
@@ -159,6 +166,7 @@ export async function createContainer(): Promise<Container> {
       memory,
       actions,
       connector,
+      documents,
       events: windowEventBus
     }),
     skills,
@@ -173,6 +181,7 @@ export async function createContainer(): Promise<Container> {
     }),
     chats: new ChatHistoryService(join(paths.data, 'chats')),
     cloudflare,
+    documents,
     executors
   }
 }

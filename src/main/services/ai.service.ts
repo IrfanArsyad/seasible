@@ -40,6 +40,7 @@ import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
 import type { MemoryService } from './memory.service'
 import { actionTargets, LOGGED_TOOLS, type ActionLogService } from './action-log.service'
+import type { DocumentService } from './document.service'
 import type { MonitoringService } from './monitoring.service'
 import type { PlaybookService } from './playbook.service'
 import type { SkillService } from './skill.service'
@@ -128,6 +129,7 @@ export class AiService {
       memory: MemoryService
       actions: ActionLogService
       connector: HostConnector
+      documents: DocumentService
       events: EventBus
     }
   ) {}
@@ -747,6 +749,24 @@ export class AiService {
           const result = await checkUrl(url)
           this.emit({ ...base, summary, status: 'error' in result ? 'error' : 'done' })
           return JSON.stringify(result)
+        }
+        case 'create_document': {
+          const format = args.format === 'pdf' ? 'pdf' : 'md'
+          const title = String(args.title ?? '').trim() || 'Dokumen'
+          const summary = `Membuat ${format.toUpperCase()} ${title}`
+          this.emit({ ...base, summary, status: 'running' })
+          const document = await this.deps.documents.create({
+            title,
+            format,
+            content: String(args.content ?? ''),
+            filename: typeof args.filename === 'string' ? args.filename : undefined
+          })
+          this.emit({ ...base, summary: `Membuat ${document.name}`, status: 'done', document })
+          return JSON.stringify({
+            file: document.name,
+            size: document.size,
+            note: 'Kartu file sudah tampil di chat dengan tombol WhatsApp, Telegram, Buka, dan Simpan. Cukup beri tahu pengguna singkat; jangan ulang isi dokumen.'
+          })
         }
         case 'update_plan': {
           const items = planItems(args.items)

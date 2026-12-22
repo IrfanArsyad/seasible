@@ -6,6 +6,10 @@
     layers: 'M12 2 2 7l10 5 10-5-10-5ZM2 17l10 5 10-5M2 12l10 5 10-5',
     file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M9 13h6M9 17h6',
     play: 'M7 4v16l13-8Z',
+    /** Gelembung chat bergagang, untuk tombol WhatsApp. */
+    chat: 'M7.9 20A9 9 0 1 0 4 16.1L2 22ZM9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.2-1.9-1-0.9.8a4 4 0 0 1-2.5-2.5l.8-.9-1-1.9Z',
+    /** Pesawat kertas, untuk tombol Telegram. */
+    telegram: 'M21.5 3.5 2.5 11l6.5 2.5M21.5 3.5 18 20.5l-9-7M21.5 3.5 9 13.5v6l3.3-3.6',
     stop: 'M6 6h12v12H6z',
     terminal: 'M4 17l6-6-6-6M12 19h8',
     settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',

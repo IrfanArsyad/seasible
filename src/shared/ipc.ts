@@ -1,4 +1,6 @@
 import type {
+  ShareResult,
+  ShareTarget,
   ConfigImportPreview,
   ConfigSummary,
   ServerAlert,
@@ -182,6 +184,18 @@ export const IpcChannels = {
     actionsClear: 'ai:actions-clear',
     /** Event main -> renderer. */
     event: 'ai:event'
+  },
+  documents: {
+    exists: 'documents:exists',
+    open: 'documents:open',
+    reveal: 'documents:reveal',
+    saveAs: 'documents:save-as',
+    share: 'documents:share',
+    remove: 'documents:remove',
+    /** Renderer -> main (send, bukan invoke): mulai seret file ke aplikasi lain. */
+    startDrag: 'documents:start-drag',
+    /** Event main -> renderer: dokumen dihapus (manual atau otomatis). */
+    removed: 'documents:removed'
   },
   terminal: {
     open: 'terminal:open',
@@ -493,6 +507,21 @@ export interface SeasibleApi {
     ): Promise<CloudflareZoneSettings>
     /** Kosongkan seluruh cache Cloudflare untuk domain ini. */
     purgeCache(zoneId: string): Promise<void>
+  }
+  /** Dokumen Markdown/PDF buatan asisten, sementara di komputer ini. */
+  documents: {
+    /** File masih ada (belum dihapus otomatis). */
+    exists(id: string): Promise<boolean>
+    open(id: string): Promise<void>
+    /** Tampilkan file di File Explorer. */
+    reveal(id: string): Promise<void>
+    /** Simpan salinan permanen. `null` bila dibatalkan. */
+    saveAs(id: string): Promise<string | null>
+    share(id: string, target: ShareTarget): Promise<ShareResult>
+    remove(id: string): Promise<void>
+    /** Panggil di `dragstart`: file diseret seperti dari File Explorer, mis. ke chat WhatsApp. */
+    startDrag(id: string): void
+    onRemoved(listener: (id: string) => void): Unsubscribe
   }
   app: {
     /** Error tak terduga di main process. Aplikasi tetap berjalan; detailnya ada di logs/main.log. */

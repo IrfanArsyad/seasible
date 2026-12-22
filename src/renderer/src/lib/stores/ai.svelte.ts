@@ -1,6 +1,7 @@
 import type {
   AiApprovalMode,
   AiChatSummary,
+  AiDocument,
   AiEvent,
   AiImage,
   AiMessage,
@@ -39,6 +40,8 @@ export type AiEntry =
       runId?: string
       workflowId?: string
       playbook?: string
+      /** Dokumen buatan asisten (create_document), tampil sebagai kartu file. */
+      document?: AiDocument
       /** Waktu mulai dan selesai (ms), untuk menampilkan lama proses. */
       startedAt?: number
       endedAt?: number
@@ -423,6 +426,7 @@ class AiStore {
           existing.runId = event.runId ?? existing.runId
           existing.workflowId = event.workflowId ?? existing.workflowId
           existing.playbook = event.playbook ?? existing.playbook
+          existing.document = event.document ?? existing.document
         } else {
           this.entries.push({
             id: newId(),
@@ -434,6 +438,7 @@ class AiStore {
             runId: event.runId,
             workflowId: event.workflowId,
             playbook: event.playbook,
+            document: event.document,
             ...(event.status === 'running' ? { startedAt: Date.now() } : {})
           })
         }

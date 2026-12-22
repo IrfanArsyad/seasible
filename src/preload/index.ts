@@ -39,10 +39,21 @@ const {
   ai,
   app,
   cloudflare,
-  clone
+  clone,
+  documents
 } = IpcChannels
 
 const api: SeasibleApi = {
+  documents: {
+    exists: (id) => invoke(documents.exists, id),
+    open: (id) => invoke(documents.open, id),
+    reveal: (id) => invoke(documents.reveal, id),
+    saveAs: (id) => invoke(documents.saveAs, id),
+    share: (id, target) => invoke(documents.share, id, target),
+    remove: (id) => invoke(documents.remove, id),
+    startDrag: (id) => ipcRenderer.send(documents.startDrag, id),
+    onRemoved: (listener) => subscribe(documents.removed, listener)
+  },
   clone: {
     scan: (hostId) => invoke(clone.scan, hostId),
     checkTarget: (hostId) => invoke(clone.checkTarget, hostId),

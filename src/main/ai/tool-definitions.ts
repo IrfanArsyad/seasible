@@ -290,6 +290,31 @@ const BASE_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'create_document',
+      description:
+        'Buat file dokumen di komputer pengguna dari isi Markdown: laporan, ringkasan kondisi server, panduan, catatan serah terima. Format md (Markdown) atau pdf. File tampil sebagai kartu di chat dengan tombol bagikan ke WhatsApp/Telegram Desktop, buka, dan simpan; file sementara dihapus otomatis setelah dibagikan. Pakai hanya bila pengguna meminta file/dokumen/PDF. Jangan memuat password, token, atau private key kecuali pengguna memintanya.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Judul dokumen, juga dipakai sebagai nama file.' },
+          format: { type: 'string', enum: ['md', 'pdf'], description: 'md atau pdf.' },
+          content: {
+            type: 'string',
+            description:
+              'Isi lengkap dalam Markdown (judul, tabel, daftar, blok kode). Tulis untuk penerima yang membacanya di HP.'
+          },
+          filename: {
+            type: 'string',
+            description: 'Opsional, nama file tanpa ekstensi, mis. "laporan-server-juni".'
+          }
+        },
+        required: ['title', 'format', 'content']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'update_plan',
       description:
         'Tampilkan atau perbarui rencana kerja di layar pengguna. Kirim seluruh daftar setiap kali; tepat satu langkah in_progress saat bekerja.',

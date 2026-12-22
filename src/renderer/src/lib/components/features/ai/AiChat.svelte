@@ -23,6 +23,7 @@
   import { Alert, Badge, Button, Icon, Spinner, Tooltip } from '../../ui'
   import { aiConfigured } from '../../../utils/ai-providers'
   import { imageFiles, imageUrl, MAX_ATTACHMENTS, readImage } from '../../../utils/images'
+  import AiDocumentCard from './AiDocumentCard.svelte'
   import RunAccessCard from '../runs/RunAccessCard.svelte'
   import AiModeMenu from './AiModeMenu.svelte'
   import AiModelMenu from './AiModelMenu.svelte'
@@ -551,6 +552,9 @@
               {/if}
               {#if access.length}
                 <div class="pl-6"><RunAccessCard {access} /></div>
+              {/if}
+              {#if entry.document}
+                <div class="max-w-md pl-6"><AiDocumentCard document={entry.document} /></div>
               {/if}
             </div>
           {:else if entry.kind === 'approval'}

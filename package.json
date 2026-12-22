@@ -1,6 +1,6 @@
 {
   "name": "seasible",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "description": "Ansible GUI untuk Windows: kelola, pantau, dan otomasi server Linux lewat SSH, dengan Asisten AI DevOps",
   "keywords": [
     "ansible",
@@ -52,6 +52,7 @@
     "@xterm/addon-web-links": "^0.12.0",
     "bcrypt-pbkdf": "^1.0.2",
     "electron-updater": "^6.8.11",
+    "marked": "^15.0.12",
     "ssh2": "^1.17.0",
     "yaml": "^2.9.1"
   },

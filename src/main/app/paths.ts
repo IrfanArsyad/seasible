@@ -8,6 +8,8 @@ export interface AppPaths {
   playbooks: string
   /** Log setiap run. */
   runLogs: string
+  /** Dokumen sementara buatan asisten AI. */
+  documents: string
 }
 
 export function resolveAppPaths(): AppPaths {
@@ -15,6 +17,7 @@ export function resolveAppPaths(): AppPaths {
   return {
     data: join(root, 'data'),
     playbooks: join(root, 'workspace', 'playbooks'),
-    runLogs: join(root, 'logs', 'runs')
+    runLogs: join(root, 'logs', 'runs'),
+    documents: join(root, 'documents')
   }
 }

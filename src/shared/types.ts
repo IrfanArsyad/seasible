@@ -475,6 +475,34 @@ export interface AiChatRecord extends AiChatSummary {
   usage: unknown
 }
 
+/** Dokumen Markdown atau PDF buatan asisten, disimpan sementara di komputer pengguna. */
+export interface AiDocument {
+  id: string
+  /** Nama file, misalnya "laporan-server.pdf". */
+  name: string
+  format: AiDocumentFormat
+  /** Ukuran dalam byte. */
+  size: number
+  createdAt: string
+}
+
+export type AiDocumentFormat = 'md' | 'pdf'
+
+/** Aplikasi tujuan berbagi dokumen. */
+export type ShareTarget = 'whatsapp' | 'telegram'
+
+export interface ShareResult {
+  /**
+   * `picker`: aplikasi tujuan membuka pemilih chat dengan file terlampir (Telegram).
+   * `clipboard`: file disalin; pengguna menempel (Ctrl+V) di chat tujuan (WhatsApp).
+   */
+  method: 'picker' | 'clipboard'
+  /** Petunjuk singkat untuk pengguna. */
+  message: string
+  /** Waktu file dihapus otomatis. */
+  deleteAt: string
+}
+
 /** Ringkasan skill (runbook sysadmin/devops) yang dibaca asisten sesuai kebutuhan. */
 /** Satu aksi asisten AI yang mengubah sesuatu, untuk riwayat dan rollback. */
 export interface AiActionRecord {
@@ -594,6 +622,8 @@ export type AiEvent =
       workflowId?: string
       /** Nama file playbook bila aksi membaca, membuat, atau menjalankan playbook. */
       playbook?: string
+      /** Dokumen yang dibuat asisten, ditampilkan sebagai kartu file yang bisa dibagikan. */
+      document?: AiDocument
     }
   | {
       chatId: string

@@ -1,4 +1,6 @@
-- Tampilan baru yang lebih bersih ala shadcn: warna netral hitam/putih, kartu datar bergaris tipis tanpa bayangan, ikon tetap berwarna.
-- Bilah judul menyatu: logo kecil dan nama di kiri, kotak cari (Ctrl K) di tengah, Tanya AI dan tombol tema di kanan, bersebelahan dengan tombol jendela Windows.
-- Bilah status di bawah: executor, jumlah masalah server, run yang berjalan, status update, dan versi. Sidebar kini hanya berisi menu.
-- Notifikasi pop-up tidak lagi menutupi bilah status.
+- Asisten AI kini bisa membuatkan dokumen Markdown atau PDF (laporan, ringkasan kondisi server, panduan). Cukup minta, misalnya "buatkan laporan server dalam PDF".
+- Dokumen tampil sebagai kartu di chat dengan tombol WhatsApp dan Telegram:
+  - Telegram Desktop langsung membuka pilihan chat dengan file terlampir.
+  - WhatsApp Desktop terbuka dengan file sudah disalin; buka chat tujuan lalu tekan Ctrl+V.
+  - Kartu juga bisa diseret langsung ke jendela chat, dibuka, atau disimpan permanen.
+- File bersifat sementara: dihapus otomatis 10 menit setelah dibagikan (atau langsung lewat ikon tempat sampah), dan paling lama sehari bila tidak dibagikan.
