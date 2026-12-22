@@ -98,7 +98,7 @@
           {/each}
         {/if}
         <DropdownMenu.Separator class="-mx-1 my-1 h-px bg-border" />
-        <DropdownMenu.Item class={menuItemClass} onSelect={() => router.go('settings')}>
+        <DropdownMenu.Item class={menuItemClass} onSelect={() => router.go('settings', 'ai')}>
           <Icon name="settings" size={14} class="text-zinc-400" />
           <span class="flex-1 text-[13px]">Pengaturan asisten</span>
         </DropdownMenu.Item>

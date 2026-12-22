@@ -26,13 +26,15 @@ export const toast = {
   warning(
     message: string,
     description: string,
-    action?: { label: string; onClick: () => void }
+    action?: { label: string; onClick: () => void },
+    /** Id tetap: peringatan baru dengan id ini menggantikan yang masih tampil. */
+    id?: string
   ): void {
     sonner.warning(message, {
       description,
       duration: 15_000,
       action,
-      id: idOf('warning', message, description)
+      id: id ?? idOf('warning', message, description)
     })
   }
 }

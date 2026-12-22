@@ -80,22 +80,23 @@
   </header>
 
   {#if failing && metrics}
-    <div class="mx-4 mb-4 flex flex-col gap-3 rounded-lg border border-dashed border-border p-3">
-      <div class="flex items-start gap-2">
-        <Icon
-          name={metrics.issue === 'passphrase' ? 'lock' : 'alert'}
-          size={14}
-          class={[
-            'mt-0.5 shrink-0',
-            metrics.status === 'offline' ? 'text-red-400' : 'text-amber-400'
-          ]}
-        />
-        <p class="line-clamp-4 text-xs leading-relaxed text-zinc-400">{metrics.error}</p>
-      </div>
+    <!-- Ringkas: satu-dua baris pesan dan tombol perbaikan di sampingnya. -->
+    <div class="mx-4 mb-3 flex items-center gap-2 rounded-md bg-white/[0.03] px-2.5 py-2">
+      <Icon
+        name={metrics.issue === 'passphrase' ? 'lock' : 'alert'}
+        size={14}
+        class={['shrink-0', metrics.status === 'offline' ? 'text-red-400' : 'text-amber-400']}
+      />
+      <p
+        class="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-zinc-400"
+        title={metrics.error}
+      >
+        {metrics.error}
+      </p>
       {#if fix}
-        <div class="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" icon={fix.icon} onclick={fix.run}>{fix.label}</Button>
-        </div>
+        <Button size="sm" variant="soft" icon={fix.icon} class="shrink-0" onclick={fix.run}>
+          {fix.label}
+        </Button>
       {/if}
     </div>
   {:else}
@@ -144,10 +145,11 @@
     </button>
   {/if}
 
-  <footer
-    class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border px-4 py-2.5 text-[11px] text-zinc-500 tabular-nums"
-  >
-    {#if online}
+  <!-- Server offline: alamat sudah ada di judul, jadi kaki kartu tidak perlu ditampilkan. -->
+  {#if online}
+    <footer
+      class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border px-4 py-2.5 text-[11px] text-zinc-500 tabular-nums"
+    >
       <span class="inline-flex items-center gap-1" title="Unduh / unggah">
         <Icon name="download" size={11} />{formatRate(metrics?.network?.rxRate)}
         <Icon name="download" size={11} class="rotate-180" />{formatRate(metrics?.network?.txRate)}
@@ -178,8 +180,6 @@
           <Icon name="shield" size={11} />Sudo butuh password
         </button>
       {/if}
-    {:else}
-      <span class="truncate">{host.user || 'root'}@{host.address}</span>
-    {/if}
-  </footer>
+    </footer>
+  {/if}
 </article>

@@ -19,6 +19,11 @@ test('server yang tidak bisa dihubungi memunculkan notifikasi dengan tombol Diag
   await expect(page.getByText('mati tidak bisa dihubungi').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Diagnosa AI' }).first()).toBeVisible()
 
+  // Di Monitoring masalah tampil ringkas satu baris; daftarnya dibuka bila perlu.
   await openPage(page, 'Monitoring')
-  await expect(page.locator('main').getByText('mati tidak bisa dihubungi')).toBeVisible()
+  const main = page.locator('main')
+  await expect(main.getByText('1 masalah di 1 server')).toBeVisible()
+  await expect(main.getByText('mati tidak bisa dihubungi')).toBeHidden()
+  await main.getByRole('button', { name: /1 masalah di 1 server/ }).click()
+  await expect(main.getByText('mati tidak bisa dihubungi')).toBeVisible()
 })

@@ -4,7 +4,6 @@
   import { router } from '../../stores/router.svelte'
   import { runs } from '../../stores/runs.svelte'
   import { settings } from '../../stores/settings.svelte'
-  import logoMark from '../../../assets/logo-mark.png'
   import Icon from '../ui/Icon.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import Tooltip from '../ui/Tooltip.svelte'
@@ -40,6 +39,16 @@
     measure()
   })
 
+  // Saat sidebar diciutkan, judul bagian dan jarak antarmenu mengecil: ukur ulang setiap kali
+  // ukuran bagian menu berubah supaya sorotan tetap tepat di menu aktif.
+  let nav = $state<HTMLElement | null>(null)
+  $effect(() => {
+    if (!nav) return
+    const observer = new ResizeObserver(measure)
+    for (const section of nav.children) observer.observe(section)
+    return () => observer.disconnect()
+  })
+
   onMount(() => {
     if (!settings.current) void settings.load().catch(() => undefined)
     const frame = requestAnimationFrame(() => (animate = true))
@@ -53,47 +62,40 @@
     collapsed ? 'w-[60px]' : 'w-60'
   ]}
 >
-  <!-- Logo + status executor + ciutkan -->
-  <div class="flex h-14 shrink-0 items-center gap-2.5 px-3">
-    <Tooltip
-      content={collapsed ? `Lebarkan sidebar · Executor: ${executor.label}` : ''}
-      side="right"
-      disabled={!collapsed}
-    >
-      {#snippet trigger(props)}
-        <button
-          {...props}
-          type="button"
-          tabindex={collapsed ? 0 : -1}
-          onclick={() => collapsed && layout.toggleSidebar()}
-          class={[
-            'relative flex size-9 shrink-0 items-center justify-center rounded-lg bg-solid-white p-1 ring-1 ring-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
-            collapsed ? 'cursor-pointer' : 'cursor-default'
-          ]}
-          aria-label={collapsed ? 'Lebarkan sidebar' : 'Seasible'}
-        >
-          <img src={logoMark} alt="" class="size-full" draggable="false" />
-          {#if collapsed}
+  <!-- Nama + status executor + ciutkan. Logo sudah tampil di bilah judul jendela. -->
+  <div
+    class={['flex h-12 shrink-0 items-center gap-2', collapsed ? 'justify-center' : 'pr-2 pl-4']}
+  >
+    {#if collapsed}
+      <Tooltip content={`Lebarkan sidebar · Executor: ${executor.label}`} side="right">
+        {#snippet trigger(props)}
+          <button
+            {...props}
+            type="button"
+            onclick={() => layout.toggleSidebar()}
+            class="relative flex size-8 items-center justify-center rounded-md text-zinc-400 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
+            aria-label="Lebarkan sidebar"
+          >
+            <Icon name="panelLeft" size={16} />
             <span
               class={[
-                'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-sidebar',
+                'absolute top-1 right-1 size-2 rounded-full ring-2 ring-sidebar',
                 executor.ready ? 'bg-emerald-400' : 'bg-amber-400'
               ]}
             ></span>
-          {/if}
-        </button>
-      {/snippet}
-    </Tooltip>
-    {#if !collapsed}
-      <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-semibold tracking-tight text-zinc-50">Seasible</p>
+          </button>
+        {/snippet}
+      </Tooltip>
+    {:else}
+      <div class="flex min-w-0 flex-1 items-baseline gap-2">
+        <p class="shrink-0 text-sm font-semibold tracking-tight text-zinc-50">Seasible</p>
         <Tooltip content="Executor: tempat Ansible dijalankan. Klik untuk mengatur." side="bottom">
           {#snippet trigger(props)}
             <button
               {...props}
               type="button"
-              onclick={() => router.go('settings')}
-              class="flex max-w-full items-center gap-1.5 rounded text-[11px] text-zinc-500 outline-none hover:text-zinc-200 focus-visible:ring-[3px] focus-visible:ring-ring"
+              onclick={() => router.go('settings', 'executor')}
+              class="flex min-w-0 items-center gap-1.5 rounded text-[11px] text-zinc-500 outline-none hover:text-zinc-200 focus-visible:ring-[3px] focus-visible:ring-ring"
               aria-label={`Executor: ${executor.label}. Atur di Settings`}
             >
               <span
@@ -107,7 +109,7 @@
           {/snippet}
         </Tooltip>
       </div>
-      <Tooltip content="Ciutkan sidebar" side="right">
+      <Tooltip content="Ciutkan sidebar (Ctrl+B)" side="right">
         {#snippet trigger(props)}
           <button
             {...props}
@@ -148,6 +150,7 @@
   </div>
 
   <nav
+    bind:this={nav}
     class={[
       'relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 py-2 [scrollbar-width:none]',
       collapsed ? 'gap-2' : 'gap-4'

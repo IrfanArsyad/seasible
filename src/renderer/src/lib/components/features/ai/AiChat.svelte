@@ -334,7 +334,7 @@
                 size="sm"
                 variant="primary"
                 icon="settings"
-                onclick={() => router.go('settings')}
+                onclick={() => router.go('settings', 'ai')}
               >
                 Buka Settings
               </Button>

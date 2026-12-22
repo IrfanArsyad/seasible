@@ -47,7 +47,7 @@
             variant="soft"
             class="mt-2.5"
             icon="settings"
-            onclick={() => router.go('settings')}
+            onclick={() => router.go('settings', 'executor')}
           >
             Atur control node
           </Button>

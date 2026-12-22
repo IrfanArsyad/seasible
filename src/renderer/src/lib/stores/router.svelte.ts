@@ -16,9 +16,12 @@ export type PageId =
 
 class Router {
   current = $state<PageId>('dashboard')
+  /** Bagian yang dituju di halaman tujuan, mis. tab Settings. Dibaca lalu dibiarkan halaman. */
+  section = $state<string | null>(null)
 
-  go(page: PageId): void {
+  go(page: PageId, section: string | null = null): void {
     this.current = page
+    this.section = section
   }
 }
 

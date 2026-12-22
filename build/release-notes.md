@@ -1,3 +1,5 @@
-- Update otomatis kini dibaca langsung dari halaman Releases repo Seasible. Mulai versi ini, setiap versi baru muncul sebagai notifikasi update di aplikasi.
-- Versi 0.8.0 ke bawah perlu memasang versi ini sekali secara manual lewat setup.exe di bawah.
-- Termasuk semua fitur 0.8.0: login SSH dengan password, terpisah dari SSH key.
+- Masalah server di Monitoring kini ringkas satu baris (mis. "5 masalah di 5 server · 5 offline"). Klik Lihat untuk membuka daftarnya.
+- Notifikasi masalah baru tidak lagi bertumpuk: cukup satu notifikasi ringkasan dengan tombol Lihat.
+- Kartu server offline lebih pendek: pesan dan tombol perbaikan dalam satu baris.
+- Settings dibagi menjadi tab: Umum, Executor, Asisten AI, Notifikasi, Cadangan. Isian tetap terjaga saat pindah tab, dan ada tanda bila ada perubahan yang belum disimpan.
+- Sidebar lebih ringkas tanpa logo besar; sorotan menu aktif kini tepat saat sidebar diciutkan.

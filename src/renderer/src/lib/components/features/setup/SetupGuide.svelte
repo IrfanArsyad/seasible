@@ -306,7 +306,9 @@
         >
           Jadikan control node
         </Button>
-        <Button variant="ghost" onclick={() => router.go('settings')}>Atur manual</Button>
+        <Button variant="ghost" onclick={() => router.go('settings', 'executor')}>
+          Atur manual
+        </Button>
       </div>
       {#if selectedHost?.keyLocked}
         <p class="text-xs text-amber-300">
@@ -314,7 +316,9 @@
         </p>
       {/if}
     {:else}
-      <Button icon="settings" onclick={() => router.go('settings')}>Atur di Settings</Button>
+      <Button icon="settings" onclick={() => router.go('settings', 'executor')}>
+        Atur di Settings
+      </Button>
     {/if}
   {:else if id === 'ansible'}
     {#if !done.control}
@@ -358,7 +362,7 @@
           {settings.lastTest ? 'Tes lagi' : 'Tes sekarang'}
         </Button>
         {#if settings.lastTest && !settings.lastTest.ok && !settings.ansibleMissing}
-          <Button variant="ghost" icon="settings" onclick={() => router.go('settings')}>
+          <Button variant="ghost" icon="settings" onclick={() => router.go('settings', 'executor')}>
             Buka Settings
           </Button>
         {/if}

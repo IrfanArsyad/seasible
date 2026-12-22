@@ -134,7 +134,11 @@ export function runHostFix(result: RunHostResult, hosts: Host[]): Fix | null {
   if (!host || !result.problem) return null
   if (result.problem.kind === 'sudo') return sudoFix(host)
   if (result.problem.kind === 'hostKey') {
-    return { label: 'Buka Settings', icon: 'settings', run: () => router.go('settings') }
+    return {
+      label: 'Buka Settings',
+      icon: 'settings',
+      run: () => router.go('settings', 'executor')
+    }
   }
   if (result.problem.kind === 'auth') {
     return {
@@ -157,7 +161,11 @@ export function runFix(error: string | undefined): Fix | null {
     return { label: 'Buka Inventory', icon: 'server', run: () => router.go('inventory') }
   }
   if (/control node|Settings|ansible-playbook tidak ditemukan|Gagal terhubung/i.test(error)) {
-    return { label: 'Atur control node', icon: 'settings', run: () => router.go('settings') }
+    return {
+      label: 'Atur control node',
+      icon: 'settings',
+      run: () => router.go('settings', 'executor')
+    }
   }
   return null
 }
