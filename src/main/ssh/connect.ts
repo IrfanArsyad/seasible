@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { Client, type ConnectConfig } from 'ssh2'
-import type { Host } from '@shared/types'
+import type { Host, HostAuthMethod } from '@shared/types'
 import { pickDefaultKeys } from '@shared/ssh-keys'
 import { listPrivateKeys, PASSPHRASE_FIX_HOST, readPrivateKey } from './key-files'
 import { SshIssueError, SshNetworkError } from './issue'
@@ -29,7 +29,11 @@ const NETWORK_CODES = new Set([
 ])
 
 /** Ubah error ssh2 menjadi pesan yang bisa ditindaklanjuti pengguna. */
-export function describeSshError(error: unknown, target: string): Error {
+export function describeSshError(
+  error: unknown,
+  target: string,
+  auth: HostAuthMethod = 'key'
+): Error {
   const err = error as NodeJS.ErrnoException & { level?: string }
   const message = err?.message ?? String(error)
   const code = err?.code ?? ''
@@ -46,11 +50,13 @@ export function describeSshError(error: unknown, target: string): Error {
     return new SshNetworkError(`${target}: ${reason}.`, { cause: error })
   }
   if (err?.level === 'client-authentication' || /authentication methods failed/i.test(message)) {
-    return new SshIssueError(
-      'auth',
-      `${target}: login ditolak. Periksa user SSH dan private key.`,
-      { cause: error }
-    )
+    const advice = {
+      key: 'Periksa user SSH dan private key.',
+      password:
+        'Periksa user dan password SSH. Bila keduanya benar, server mungkin menolak login password (PasswordAuthentication no di /etc/ssh/sshd_config); pakai SSH key.',
+      both: 'Key dan password sama-sama ditolak. Periksa user SSH, private key, dan password.'
+    }[auth]
+    return new SshIssueError('auth', `${target}: login ditolak. ${advice}`, { cause: error })
   }
   return new Error(`${target}: ${message}`, { cause: error })
 }
@@ -95,20 +101,46 @@ export function connectSsh(
       if (settled) return
       settled = true
       client.end()
-      reject(verifyError ?? describeSshError(error, target))
+      reject(verifyError ?? describeSshError(error, target, authKindOf(config)))
     })
-    client.connect({ ...config, hostVerifier })
+    // Banyak server meminta password lewat keyboard-interactive, bukan metode password biasa.
+    const password = typeof config.password === 'string' ? config.password : undefined
+    if (password !== undefined) {
+      client.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) =>
+        finish(prompts.map(() => password))
+      )
+    }
+    client.connect({ ...config, tryKeyboard: password !== undefined, hostVerifier })
   })
 }
 
+/** Jenis login yang dicoba, untuk pesan saat login ditolak. */
+function authKindOf(config: ConnectConfig): HostAuthMethod {
+  const password = config.password !== undefined
+  const key = config.privateKey !== undefined || config.agent !== undefined
+  return password ? (key ? 'both' : 'password') : 'key'
+}
+
 /**
- * Konfigurasi koneksi langsung dari komputer ini ke host inventory.
- * Memakai private key host; bila kosong, ssh-agent dan key default di folder .ssh.
+ * Urutan login: key dulu, lalu password. Tanpa urutan eksplisit ssh2 mencoba password lebih
+ * dulu, padahal key lebih aman dan tidak memicu batas percobaan password (fail2ban).
+ */
+const AUTH_ORDER = ['none', 'publickey', 'agent', 'password', 'keyboard-interactive'] as const
+
+/**
+ * Konfigurasi koneksi langsung dari komputer ini ke host inventory, sesuai cara login host:
+ * - `key`: private key host; bila kosong, ssh-agent dan key default di folder .ssh.
+ * - `password`: hanya password login, tanpa key.
+ * - `both`: key bila tersedia, password sebagai cadangan. Key yang terkunci atau tidak ada
+ *   tidak menghalangi login selama password tersimpan.
  */
 export async function hostConnectConfig(
   host: Host,
-  passphrase: string | null
+  passphrase: string | null,
+  password: string | null = null
 ): Promise<ConnectConfig> {
+  const method: HostAuthMethod =
+    host.authMethod === 'password' || host.authMethod === 'both' ? host.authMethod : 'key'
   const base: ConnectConfig = {
     host: host.address,
     port: host.port || 22,
@@ -118,23 +150,50 @@ export async function hostConnectConfig(
     keepaliveCountMax: 2
   }
 
-  if (host.privateKeyPath) {
-    return { ...base, privateKey: await readPrivateKey(host.privateKeyPath, passphrase) }
+  if (method === 'password') {
+    if (!password) throw missingPassword()
+    return { ...base, password, authHandler: [...AUTH_ORDER] }
   }
 
+  const withPassword = method === 'both' && password ? password : undefined
+  try {
+    const keys = await keyConfig(host, passphrase)
+    return withPassword
+      ? { ...base, ...keys, password: withPassword, authHandler: [...AUTH_ORDER] }
+      : { ...base, ...keys }
+  } catch (error) {
+    // Key tidak bisa dipakai (terkunci, tidak ada, atau rusak): tetap masuk dengan password.
+    if (withPassword) return { ...base, password: withPassword, authHandler: [...AUTH_ORDER] }
+    if (method === 'both' && !password) throw missingPassword({ cause: error })
+    throw error
+  }
+}
+
+async function keyConfig(
+  host: Host,
+  passphrase: string | null
+): Promise<Pick<ConnectConfig, 'privateKey' | 'agent'>> {
+  if (host.privateKeyPath) {
+    return { privateKey: await readPrivateKey(host.privateKeyPath, passphrase) }
+  }
   const agent = defaultAgent()
   const { plain: fallback, locked } = pickDefaultKeys(await listPrivateKeys())
   if (!agent && !fallback) {
     if (locked) throw lockedDefaultKey(locked.name)
     throw new Error(
-      'Host ini belum memakai private key, dan tidak ada key default (id_ed25519, id_rsa) atau ssh-agent di komputer ini. Pilih private key lewat Edit host.'
+      'Host ini belum memakai private key, dan tidak ada key default (id_ed25519, id_rsa) atau ssh-agent di komputer ini. Pilih private key, atau login dengan password, lewat Edit host.'
     )
   }
-  return {
-    ...base,
-    agent,
-    privateKey: fallback ? await readPrivateKey(fallback.path) : undefined
-  }
+  return { agent, privateKey: fallback ? await readPrivateKey(fallback.path) : undefined }
+}
+
+/** Host login password yang password-nya belum tersimpan. */
+export function missingPassword(options?: ErrorOptions): SshIssueError {
+  return new SshIssueError(
+    'auth',
+    'Host ini login dengan password, tetapi password SSH belum diisi. Isi lewat Edit host.',
+    options
+  )
 }
 
 /** Host tanpa private key jatuh ke key default yang dikunci passphrase. */

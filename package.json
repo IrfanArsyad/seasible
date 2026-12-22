@@ -1,6 +1,6 @@
 {
   "name": "seasible",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "description": "Ansible GUI untuk Windows: kelola, pantau, dan otomasi server Linux lewat SSH, dengan Asisten AI DevOps",
   "keywords": [
     "ansible",

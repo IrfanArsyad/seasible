@@ -27,6 +27,8 @@ export interface PlaybookJob {
   ansible: AnsibleSettings
   /** Inventory saat run dimulai. Dipakai mode langsung untuk menentukan host target. */
   snapshot: InventorySnapshot
+  /** Ada host yang login dengan password, sehingga Ansible di control node butuh sshpass. */
+  needsSshpass?: boolean
 }
 
 export type OutputListener = (chunk: string) => void
@@ -69,6 +71,40 @@ export const INSTALL_ANSIBLE_SCRIPT = [
   'fi',
   'ansible-playbook --version | head -n 1'
 ].join('\n')
+
+/**
+ * Pasang sshpass, yang dibutuhkan Ansible untuk login SSH dengan password. Stdin dan exit code
+ * sama dengan INSTALL_ANSIBLE_SCRIPT. Di RHEL/CentOS sshpass ada di EPEL.
+ */
+export const INSTALL_SSHPASS_SCRIPT = [
+  'set -e',
+  'if command -v sshpass >/dev/null 2>&1; then exit 0; fi',
+  ...INSTALL_ANSIBLE_SCRIPT.split('\n').slice(2, 13),
+  'if command -v apt-get >/dev/null 2>&1; then',
+  '  asroot env DEBIAN_FRONTEND=noninteractive apt-get install -y -q sshpass || {',
+  '    asroot env DEBIAN_FRONTEND=noninteractive apt-get update -q',
+  '    asroot env DEBIAN_FRONTEND=noninteractive apt-get install -y -q sshpass',
+  '  }',
+  'elif command -v dnf >/dev/null 2>&1; then',
+  '  asroot dnf install -y sshpass || { asroot dnf install -y epel-release && asroot dnf install -y sshpass; }',
+  'elif command -v yum >/dev/null 2>&1; then',
+  '  asroot yum install -y epel-release || true',
+  '  asroot yum install -y sshpass',
+  'elif command -v apk >/dev/null 2>&1; then',
+  '  asroot apk add sshpass',
+  'elif command -v pacman >/dev/null 2>&1; then',
+  '  asroot pacman -Sy --noconfirm sshpass',
+  'elif command -v zypper >/dev/null 2>&1; then',
+  '  asroot zypper --non-interactive install sshpass',
+  'else',
+  '  exit 11',
+  'fi',
+  'command -v sshpass >/dev/null 2>&1'
+].join('\n')
+
+/** Saran bila sshpass tidak bisa dipasang otomatis. */
+const SSHPASS_HINT =
+  'Host yang login dengan password butuh sshpass di mesin yang menjalankan Ansible. Pasang sekali dengan: sudo apt install -y sshpass (atau klik Pasang Ansible di Settings, yang kini ikut memasang sshpass).'
 
 /** Kontrak semua cara menjalankan Ansible. Service hanya mengenal interface ini. */
 export interface Executor {
@@ -183,9 +219,14 @@ export abstract class ShellExecutor implements Executor {
 
       if (result.code === 0) {
         const version = output.match(/ansible-playbook \[core [^\]]+\]|ansible-playbook [\d.]+/)
+        // sshpass ikut dipasang supaya host yang login dengan password bisa dijalankan.
+        const sshpass = await session.exec(loginShell(INSTALL_SSHPASS_SCRIPT), {
+          stdin: `${sudoPassword ?? ''}\n`
+        })
+        const extra = sshpass.code === 0 ? '' : ` ${SSHPASS_HINT}`
         return {
           ok: true,
-          message: version ? `Ansible terpasang (${version[0]}).` : 'Ansible terpasang.',
+          message: `${version ? `Ansible terpasang (${version[0]}).` : 'Ansible terpasang.'}${extra}`,
           output: tail
         }
       }
@@ -231,6 +272,7 @@ export abstract class ShellExecutor implements Executor {
     let workDir: string | null = null
 
     try {
+      if (job.needsSshpass) await ensureSshpass(session, onOutput)
       workDir = await prepareWorkDir(session, `${this.workRoot()}/${job.runId}`)
       for (const file of job.files)
         await uploadFile(session, `${workDir}/${file.path}`, file.content)
@@ -256,6 +298,30 @@ export abstract class ShellExecutor implements Executor {
       session.close()
     }
   }
+}
+
+/**
+ * Pastikan sshpass ada sebelum run yang memakai login password. Dipasang otomatis bila bisa
+ * menjadi root tanpa password; bila tidak, run tetap jalan (host dengan key tidak terganggu)
+ * dengan peringatan dan cara memasangnya.
+ */
+export async function ensureSshpass(
+  session: ShellSession,
+  onOutput: OutputListener,
+  sudoPassword: string | null = null
+): Promise<boolean> {
+  const check = await session.exec(loginShell('command -v sshpass >/dev/null 2>&1'))
+  if (check.code === 0) return true
+  onOutput('\u001b[33m[seasible] Memasang sshpass untuk login SSH dengan password...\u001b[0m\r\n')
+  const result = await session.exec(loginShell(INSTALL_SSHPASS_SCRIPT), {
+    stdin: `${sudoPassword ?? ''}\n`
+  })
+  if (result.code === 0) {
+    onOutput('\u001b[32m[seasible] sshpass terpasang.\u001b[0m\r\n')
+    return true
+  }
+  onOutput(`\u001b[33m[seasible] sshpass gagal dipasang otomatis. ${SSHPASS_HINT}\u001b[0m\r\n`)
+  return false
 }
 
 /** Buat folder kerja (boleh berisi `$HOME`) dan kembalikan path absolutnya. */

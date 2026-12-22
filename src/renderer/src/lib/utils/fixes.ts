@@ -48,9 +48,9 @@ export function hostFix(host: Host, metrics: HostMetrics | undefined): Fix | nul
   switch (metrics.issue) {
     case 'auth':
       return {
-        label: 'Periksa user & key',
+        label: host.authMethod === 'password' ? 'Periksa user & password' : 'Periksa user & key',
         icon: 'pencil',
-        run: () => dialogs.editHost(host),
+        run: () => dialogs.editHost(host, host.authMethod === 'password' ? 'password' : undefined),
         opensForm: true
       }
     case 'hostKey':

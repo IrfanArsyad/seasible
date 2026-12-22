@@ -150,7 +150,15 @@ interface MonitoringDeps {
 }
 
 const signatureOf = (host: Host): string =>
-  JSON.stringify([host.address, host.port, host.user, host.privateKeyPath, host.hasPassphrase])
+  JSON.stringify([
+    host.address,
+    host.port,
+    host.user,
+    host.privateKeyPath,
+    host.hasPassphrase,
+    host.authMethod,
+    host.hasPassword
+  ])
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout

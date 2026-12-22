@@ -637,14 +637,16 @@ export class CloneService {
     }
 
     if (!hasRoot) {
-      // Alamat server baru, tetapi user, key, dan passphrase milik server lama.
+      // Alamat server baru, tetapi user dan cara login (key, passphrase, password) milik server lama.
       const client = await this.deps.connector
         .connect({
           ...target,
           id: source.id,
           user: old,
           privateKeyPath: source.privateKeyPath,
-          hasPassphrase: source.hasPassphrase
+          hasPassphrase: source.hasPassphrase,
+          authMethod: source.authMethod,
+          hasPassword: source.hasPassword
         })
         .catch((error: unknown) => {
           throw new Error(

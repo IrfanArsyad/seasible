@@ -1,4 +1,5 @@
-- Daftar masalah server di halaman Monitoring kini ikut diperbarui setiap kali halaman refresh: masalah yang sudah dibereskan langsung hilang tanpa menunggu pengecekan latar berikutnya.
-- Kotak masalah menunjukkan kapan terakhir dicek ("masih ada saat dicek 1 menit lalu") dan punya tombol Cek ulang.
-- Tiap masalah menampilkan kapan pertama kali muncul, supaya jelas masalahnya masih berlangsung.
-- Satu refresh yang gagal tidak langsung dianggap server mati, jadi tidak ada notifikasi palsu.
+- Login SSH dengan password: host bisa login cukup dengan user dan password, tanpa SSH key. Pilih "Cara login" di form host: SSH key, Password, atau Keduanya.
+- Mode Keduanya: key dicoba lebih dulu. Bila key ditolak, terkunci, atau hilang, Seasible otomatis masuk dengan password.
+- Password tersimpan terenkripsi di komputer ini, dan bisa sekaligus dipakai sebagai password sudo.
+- Berlaku di monitoring, terminal, run Ansible, dan clone server. Server yang meminta password lewat prompt interaktif juga didukung.
+- sshpass, yang dibutuhkan Ansible untuk login password, dipasang otomatis di control node.

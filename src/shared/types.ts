@@ -33,6 +33,16 @@ export interface Host {
    */
   hasPassphrase: boolean
   /**
+   * Cara login SSH: `key` (private key, ssh-agent, atau key default), `password`, atau `both`
+   * (key dicoba dulu, password sebagai cadangan). Kosong berarti `key`, seperti versi lama.
+   */
+  authMethod?: HostAuthMethod
+  /**
+   * Password login SSH tersimpan terenkripsi di komputer ini. Nilainya tidak pernah dikirim ke
+   * renderer, hanya status ini.
+   */
+  hasPassword?: boolean
+  /**
    * Private key dilindungi passphrase tetapi passphrase-nya belum disimpan, sehingga host
    * belum bisa dipakai. Dihitung saat daftar host dibaca, tidak disimpan.
    */
@@ -67,8 +77,13 @@ export type HostInput = Omit<
   | 'keyLocked'
   | 'defaultKeyPath'
   | 'hasSudoPassword'
+  | 'hasPassword'
 > & {
   id?: string
+  /** Password login SSH. `undefined` atau string kosong: tidak diubah. `null`: dihapus. */
+  password?: string | null
+  /** Pakai password login (baru atau tersimpan) juga sebagai password sudo. */
+  sudoFromLogin?: boolean
   /**
    * Passphrase private key. `undefined` atau string kosong: tidak diubah. `null`: dihapus.
    * Passphrase lama ikut terhapus bila path key diganti tanpa passphrase baru.
@@ -138,6 +153,9 @@ export type ExecutorKind = 'direct' | 'ssh' | 'wsl'
 export type ThemePreference = 'system' | 'light' | 'dark'
 
 export type SshAuthMethod = 'key' | 'password' | 'agent'
+
+/** Cara login SSH ke host inventory. */
+export type HostAuthMethod = 'key' | 'password' | 'both'
 
 export interface SshSettings {
   host: string

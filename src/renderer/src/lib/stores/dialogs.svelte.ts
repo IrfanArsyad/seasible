@@ -3,7 +3,7 @@ import type { Host } from '@shared/types'
 export interface HostFormTarget {
   host: Host | null
   /** Langsung arahkan kursor ke kolom ini, misalnya dari tombol "Isi passphrase". */
-  focus?: 'passphrase' | 'sudo'
+  focus?: 'passphrase' | 'sudo' | 'password'
 }
 
 /**

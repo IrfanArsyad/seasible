@@ -77,6 +77,18 @@
             {#if host.hasPassphrase}<Icon name="lock" size={11} />{/if}
           </span>
         {/if}
+        {#if host.authMethod === 'password' || host.authMethod === 'both'}
+          <span
+            title={host.hasPassword
+              ? host.authMethod === 'both'
+                ? 'Password SSH tersimpan, dipakai bila key ditolak'
+                : 'Login dengan password SSH'
+              : 'Password SSH belum diisi'}
+            class={host.hasPassword ? 'text-sky-400' : 'text-amber-400'}
+          >
+            <Icon name="keyboard" size={12} />
+          </span>
+        {/if}
       </span>
     {:else if column.key === 'user'}
       <span class="text-zinc-400">{host.user || '-'}</span>

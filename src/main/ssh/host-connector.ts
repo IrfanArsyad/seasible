@@ -21,11 +21,13 @@ export class HostConnector {
   ) {}
 
   async connect(host: Host): Promise<Client> {
-    const [settings, passphrase] = await Promise.all([
+    const usesPassword = host.authMethod === 'password' || host.authMethod === 'both'
+    const [settings, passphrase, password] = await Promise.all([
       this.settings.getSettings(),
-      host.hasPassphrase ? this.inventory.passphraseFor(host.id) : Promise.resolve(null)
+      host.hasPassphrase ? this.inventory.passphraseFor(host.id) : Promise.resolve(null),
+      usesPassword && host.hasPassword ? this.inventory.passwordFor(host.id) : Promise.resolve(null)
     ])
-    const config = await hostConnectConfig(host, passphrase)
+    const config = await hostConnectConfig(host, passphrase, password)
     const verifier = settings.ansible.hostKeyChecking ? this.verifier : null
     let client: Client
     try {
@@ -44,7 +46,8 @@ export class HostConnector {
    * jadi tawarkan itu, bukan sekadar "login ditolak".
    */
   private async explainAuth(host: Host, error: unknown): Promise<unknown> {
-    if (host.privateKeyPath || issueOf(error) !== 'auth') return error
+    if (host.privateKeyPath || host.authMethod === 'password' || issueOf(error) !== 'auth')
+      return error
     const { plain, locked } = pickDefaultKeys(await listPrivateKeys())
     return !plain && locked ? lockedDefaultKey(locked.name, { cause: error }) : error
   }

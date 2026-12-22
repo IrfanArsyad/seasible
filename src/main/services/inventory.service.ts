@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import type { Group, GroupInput, Host, HostImportResult, HostInput, Vars } from '@shared/types'
+import type {
+  Group,
+  GroupInput,
+  Host,
+  HostAuthMethod,
+  HostImportResult,
+  HostInput,
+  Vars
+} from '@shared/types'
 import { ANSIBLE_IDENTIFIER, HOST_ALIAS, RESERVED_GROUPS } from '@shared/validation'
 import { renderInventoryIni, type InventorySnapshot } from '../ansible/inventory-ini'
 import type { SecretStore } from '../security/secret-store'
@@ -20,10 +28,18 @@ const samePath = (a: string, b: string): boolean =>
 const byName = <T extends { name: string }>(a: T, b: T): number => a.name.localeCompare(b.name)
 
 /** Field host yang diisi pengguna, tanpa id, waktu, dan status rahasia. */
-type HostFields = Omit<HostInput, 'id' | 'passphrase' | 'sudoPassword'>
+type HostFields = Omit<
+  HostInput,
+  'id' | 'passphrase' | 'sudoPassword' | 'password' | 'sudoFromLogin'
+>
 
 const passphraseKey = (hostId: string): string => `host.${hostId}.passphrase`
 const sudoKey = (hostId: string): string => `host.${hostId}.sudo`
+const passwordKey = (hostId: string): string => `host.${hostId}.password`
+
+/** Cara login host; data lama tanpa field ini memakai key. */
+export const authMethodOf = (host: Pick<Host, 'authMethod'>): HostAuthMethod =>
+  host.authMethod === 'password' || host.authMethod === 'both' ? host.authMethod : 'key'
 
 /** Host dari versi lama belum punya field baru. */
 function withHostDefaults(host: Host): Host {
@@ -31,7 +47,9 @@ function withHostDefaults(host: Host): Host {
     ...host,
     privateKeyPath: host.privateKeyPath ?? '',
     hasPassphrase: Boolean(host.hasPassphrase),
-    hasSudoPassword: Boolean(host.hasSudoPassword)
+    hasSudoPassword: Boolean(host.hasSudoPassword),
+    hasPassword: Boolean(host.hasPassword),
+    authMethod: authMethodOf(host)
   }
 }
 
@@ -70,7 +88,9 @@ function normalizeHost(input: HostInput): HostFields {
     groupIds: [...new Set(input.groupIds ?? [])],
     vars: cleanVars(input.vars),
     notes: input.notes?.trim() ?? '',
-    privateKeyPath: input.privateKeyPath?.trim() ?? '',
+    authMethod: authMethodOf(input),
+    // Login password saja tidak memakai key sama sekali.
+    privateKeyPath: input.authMethod === 'password' ? '' : (input.privateKeyPath?.trim() ?? ''),
     becomeMethod: input.becomeMethod === 'su' ? 'su' : 'sudo',
     disabled: Boolean(input.disabled)
   }
@@ -103,20 +123,30 @@ export class InventoryService {
     const defaultKeyPath = !plain && locked ? locked.path : undefined
     const agent = Boolean(defaultAgent())
     return Promise.all(
-      hosts.map(async (host) =>
-        host.privateKeyPath
+      hosts.map(async (host) => {
+        // Login password saja tidak menyentuh key. Bila password tersimpan sebagai cadangan,
+        // key yang terkunci tidak menghalangi login.
+        if (host.authMethod === 'password') return { ...host, keyLocked: false }
+        const fallback = host.authMethod === 'both' && Boolean(host.hasPassword)
+        return host.privateKeyPath
           ? {
               ...host,
-              keyLocked: !host.hasPassphrase && (await keyIsEncrypted(host.privateKeyPath))
+              keyLocked:
+                !fallback && !host.hasPassphrase && (await keyIsEncrypted(host.privateKeyPath))
             }
-          : { ...host, keyLocked: Boolean(defaultKeyPath) && !agent, defaultKeyPath }
-      )
+          : { ...host, keyLocked: !fallback && Boolean(defaultKeyPath) && !agent, defaultKeyPath }
+      })
     )
   }
 
   /** Passphrase key milik host. Hanya dipakai main process saat menyiapkan run. */
   async passphraseFor(hostId: string): Promise<string | null> {
     return this.secrets.get(passphraseKey(hostId))
+  }
+
+  /** Password login SSH host. Hanya dipakai main process saat menghubungi host. */
+  async passwordFor(hostId: string): Promise<string | null> {
+    return this.secrets.get(passwordKey(hostId))
   }
 
   /** Password sudo host. Hanya dipakai main process saat menyiapkan run. */
@@ -226,8 +256,18 @@ export class InventoryService {
   async saveHost(input: HostInput): Promise<Host> {
     const clean = normalizeHost(input)
     const newPassphrase = input.passphrase || null
-    const newSudo = input.sudoPassword || null
+    const newPassword = clean.authMethod === 'key' ? null : input.password || null
+    // Password sudo sama dengan password login: ambil yang baru diketik, atau yang tersimpan.
+    const loginForSudo =
+      input.sudoFromLogin && clean.authMethod !== 'key'
+        ? (newPassword ?? (input.id ? await this.passwordFor(input.id) : null))
+        : null
+    const newSudo = loginForSudo || input.sudoPassword || null
     let saved: Host | undefined
+
+    if (clean.authMethod === 'password' && !newPassword && !input.id) {
+      throw new Error('Isi password login SSH, atau pilih login dengan SSH key.')
+    }
 
     // Cek passphrase sebelum disimpan supaya salah ketik langsung ketahuan, bukan saat run.
     if (newPassphrase) {
@@ -250,6 +290,13 @@ export class InventoryService {
       if (input.id) {
         const existing = data.hosts.find((h) => h.id === input.id)
         if (!existing) throw new Error('Host tidak ditemukan.')
+        if (
+          clean.authMethod === 'password' &&
+          !newPassword &&
+          (input.password === null || !existing.hasPassword)
+        ) {
+          throw new Error('Isi password login SSH, atau pilih login dengan SSH key.')
+        }
         // Passphrase lama hanya berlaku untuk key yang sama.
         const keep =
           input.passphrase !== null &&
@@ -262,6 +309,10 @@ export class InventoryService {
           hasPassphrase: Boolean(newPassphrase) || keep,
           hasSudoPassword:
             Boolean(newSudo) || (input.sudoPassword !== null && Boolean(existing.hasSudoPassword)),
+          // Password login lama tetap disimpan selama cara login masih memakainya.
+          hasPassword:
+            clean.authMethod !== 'key' &&
+            (Boolean(newPassword) || (input.password !== null && Boolean(existing.hasPassword))),
           // Form edit yang tidak mengirim status tidak boleh mengaktifkan host diam-diam.
           disabled: input.disabled === undefined ? Boolean(existing.disabled) : clean.disabled,
           updatedAt: now
@@ -273,6 +324,7 @@ export class InventoryService {
           groupIds,
           hasPassphrase: Boolean(newPassphrase),
           hasSudoPassword: Boolean(newSudo),
+          hasPassword: Boolean(newPassword),
           id: randomUUID(),
           createdAt: now,
           updatedAt: now
@@ -292,6 +344,19 @@ export class InventoryService {
       await this.shareWithSameKey(host, newPassphrase)
     } else if (!host.hasPassphrase) {
       await this.secrets.delete(passphraseKey(host.id))
+    }
+
+    if (newPassword) {
+      try {
+        await this.secrets.set(passwordKey(host.id), newPassword)
+      } catch (error) {
+        await this.store.update((data) => {
+          data.hosts = data.hosts.map((h) => (h.id === host.id ? { ...h, hasPassword: false } : h))
+        })
+        throw error
+      }
+    } else if (!host.hasPassword) {
+      await this.secrets.delete(passwordKey(host.id))
     }
 
     if (newSudo) {
@@ -318,6 +383,7 @@ export class InventoryService {
     })
     await this.secrets.delete(passphraseKey(id))
     await this.secrets.delete(sudoKey(id))
+    await this.secrets.delete(passwordKey(id))
   }
 
   /**

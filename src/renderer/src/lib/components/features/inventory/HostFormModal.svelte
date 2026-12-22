@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { pickDefaultKeys } from '@shared/ssh-keys'
   import { slide } from 'svelte/transition'
-  import type { Host, HostInput } from '@shared/types'
+  import type { Host, HostAuthMethod, HostInput } from '@shared/types'
   import { inventory } from '../../../stores/inventory.svelte'
   import { monitoring } from '../../../stores/monitoring.svelte'
   import { ssh } from '../../../stores/ssh.svelte'
@@ -10,13 +10,16 @@
   import {
     Alert,
     Button,
+    Checkbox,
     CheckboxGroup,
+    Field,
     FormSection,
     Input,
     KeyValueEditor,
     Modal,
     SecretInput,
     Select,
+    Tabs,
     Textarea
   } from '../../ui'
   import SshKeyPicker from '../ssh/SshKeyPicker.svelte'
@@ -24,7 +27,7 @@
   interface Props {
     host: Host | null
     /** Kolom yang langsung difokuskan saat form dibuka. */
-    focus?: 'passphrase' | 'sudo'
+    focus?: 'passphrase' | 'sudo' | 'password'
     onclose: () => void
   }
 
@@ -44,19 +47,45 @@
       privateKeyPath:
         host?.privateKeyPath ||
         (host?.keyLocked || focus === 'passphrase' ? (host?.defaultKeyPath ?? '') : ''),
+      authMethod: host?.authMethod ?? 'key',
       becomeMethod: host?.becomeMethod ?? 'sudo',
       disabled: host?.disabled ?? false
     }))
   )
   // Host baru langsung memakai key default di .ssh (yang juga dipakai perintah ssh), supaya
   // key berpassphrase ketahuan saat itu juga dan tidak gagal diam-diam belakangan.
+  /** Folder .ssh di komputer ini kosong: sarankan login password. */
+  let noKeys = $state(false)
   onMount(async () => {
-    if (host) return
     const keys = await attempt(() => ssh.loadKeys())
-    if (!keys || form.privateKeyPath.trim()) return
+    if (!keys) return
+    noKeys = keys.length === 0
+    if (host || form.privateKeyPath.trim()) return
     const { plain, locked } = pickDefaultKeys(keys)
     form.privateKeyPath = (plain ?? locked)?.path ?? ''
   })
+
+  const authTabs: { id: HostAuthMethod; label: string }[] = [
+    { id: 'key', label: 'SSH key' },
+    { id: 'password', label: 'Password' },
+    { id: 'both', label: 'Keduanya' }
+  ]
+  const authHints: Record<HostAuthMethod, string> = {
+    key: 'Login dengan private key. Kosongkan pilihan key untuk memakai ssh-agent atau key default di folder .ssh.',
+    password: 'Login cukup dengan user dan password, tanpa SSH key.',
+    both: 'Key dicoba lebih dulu. Bila key ditolak, terkunci, atau tidak ada, Seasible masuk dengan password.'
+  }
+  const authMethod = $derived(form.authMethod ?? 'key')
+  const usesKey = $derived(authMethod !== 'password')
+  const usesPassword = $derived(authMethod !== 'key')
+
+  /** Password login baru. Tidak pernah diisi dari data tersimpan. */
+  let password = $state('')
+  let clearPassword = $state(false)
+  const passwordStored = $derived(Boolean(host?.hasPassword) && !clearPassword)
+  const passwordMissing = $derived(authMethod === 'password' && !passwordStored && !password)
+  /** Password sudo biasanya sama dengan password login user itu. */
+  let sudoFromLogin = $state(untrack(() => !host?.hasSudoPassword))
 
   /** Passphrase baru. Tidak pernah diisi dari data tersimpan. */
   let passphrase = $state('')
@@ -65,6 +94,7 @@
   let sudoPassword = $state('')
   let clearSudo = $state(false)
   let saving = $state(false)
+  let saveTried = $state(false)
 
   const sudoStored = $derived(Boolean(host?.hasSudoPassword) && !clearSudo)
   /** Hasil cek monitoring: cara user ini bisa menjadi root. */
@@ -100,7 +130,9 @@
     knownKey?.encrypted === true || (Boolean(host?.keyLocked) && host?.privateKeyPath === keyPath)
   )
   /** Sembunyikan kolom untuk key di folder .ssh yang jelas tidak berpassphrase. */
-  const showPassphrase = $derived(Boolean(keyPath) && (stored || knownKey?.encrypted !== false))
+  const showPassphrase = $derived(
+    usesKey && Boolean(keyPath) && (stored || knownKey?.encrypted !== false)
+  )
 
   const passphraseHint = $derived(
     stored
@@ -110,16 +142,33 @@
         : 'Kosongkan bila key tidak memakai passphrase.'
   )
   /** Key terkunci dan passphrase belum diisi: host belum bisa dipakai monitoring maupun run. */
-  const locked = $derived(Boolean(keyPath) && !stored && encrypted && !passphrase)
+  const locked = $derived(
+    Boolean(keyPath) &&
+      !stored &&
+      encrypted &&
+      !passphrase &&
+      !(usesPassword && (passwordStored || password))
+  )
+  /** Password login juga dipakai untuk sudo: kolom password sudo tidak perlu diisi lagi. */
+  const sudoLinked = $derived(usesPassword && !useSu && sudoFromLogin)
   const keyFile = $derived(keyPath.split(/[\\/]/).pop())
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault()
+    saveTried = true
+    if (passwordMissing) return
     saving = true
     const input: HostInput = {
       ...form,
+      privateKeyPath: usesKey ? form.privateKeyPath : '',
       passphrase: !showPassphrase ? undefined : passphrase || (clearPassphrase ? null : undefined),
-      sudoPassword: isRoot ? null : sudoPassword || (clearSudo ? null : undefined)
+      password: !usesPassword ? null : password || (clearPassword ? null : undefined),
+      sudoFromLogin: !isRoot && sudoLinked,
+      sudoPassword: isRoot
+        ? null
+        : sudoLinked
+          ? undefined
+          : sudoPassword || (clearSudo ? null : undefined)
     }
     const saved = await attempt(
       () => inventory.saveHost(input),
@@ -183,12 +232,39 @@
         <Input label="Port" type="number" min="1" max="65535" bind:value={form.port} />
       </div>
 
-      <SshKeyPicker
-        label="Private key (opsional)"
-        bind:value={form.privateKeyPath}
-        placeholder="Kosongkan untuk key di control node"
-        hint="Key di komputer ini. Saat run, key diunggah sementara ke control node lalu dihapus."
-      />
+      <Field label="Cara login" hint={authHints[authMethod]}>
+        <Tabs
+          tabs={authTabs}
+          bind:active={() => authMethod, (value) => (form.authMethod = value)}
+          class="self-start"
+        />
+      </Field>
+
+      {#if authMethod === 'key' && noKeys && !keyPath}
+        <div transition:slide={{ duration: 160 }}>
+          <Alert tone="info" icon="key">
+            Belum ada SSH key di komputer ini. Bila server memakai login password, pilih
+            <button
+              type="button"
+              class="font-medium text-primary-400 underline-offset-2 hover:underline"
+              onclick={() => (form.authMethod = 'password')}
+            >
+              Password
+            </button>.
+          </Alert>
+        </div>
+      {/if}
+
+      {#if usesKey}
+        <div transition:slide={{ duration: 160 }}>
+          <SshKeyPicker
+            label="Private key (opsional)"
+            bind:value={form.privateKeyPath}
+            placeholder="Kosongkan untuk key di control node"
+            hint="Key di komputer ini. Saat run, key diunggah sementara ke control node lalu dihapus."
+          />
+        </div>
+      {/if}
 
       {#if showPassphrase}
         <div class="flex flex-col gap-3" transition:slide={{ duration: 160 }}>
@@ -210,6 +286,30 @@
         </div>
       {/if}
 
+      {#if usesPassword}
+        <div class="flex flex-col gap-3" transition:slide={{ duration: 160 }}>
+          <SecretInput
+            autofocus={focus === 'password'}
+            label={authMethod === 'both' ? 'Password SSH (cadangan)' : 'Password SSH'}
+            placeholder={authMethod === 'password' ? 'Wajib untuk login password' : 'Opsional'}
+            bind:value={password}
+            stored={passwordStored}
+            onclear={() => (clearPassword = true)}
+            error={passwordMissing && saveTried ? 'Isi password login SSH.' : undefined}
+            hint={passwordStored
+              ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.'
+              : `Password user ${form.user.trim() || 'SSH'} di server ini. Disimpan terenkripsi di komputer ini.`}
+          />
+          {#if !isRoot && !useSu}
+            <Checkbox
+              bind:checked={sudoFromLogin}
+              label="Pakai password ini juga untuk sudo"
+              description="Biasanya password sudo sama dengan password login user ini."
+            />
+          {/if}
+        </div>
+      {/if}
+
       {#if !isRoot}
         <div class="flex flex-col gap-3">
           <Select
@@ -228,25 +328,27 @@
               User ini tidak punya sudo. Pilih <b>su ke root</b> lalu isi password root supaya Seasible
               tetap bisa bekerja sebagai root.
             </Alert>
-          {:else if (sudoAsks || useSu) && !sudoStored && !sudoPassword}
+          {:else if (sudoAsks || useSu) && !sudoStored && !sudoPassword && !sudoLinked}
             <Alert tone="warning" icon="shield">
               {useSu ? 'su ke root' : 'Sudo di host ini'} meminta password. Tanpa password ini, pemasangan
               paket, database, dan workflow akan gagal karena butuh akses root.
             </Alert>
           {/if}
-          <SecretInput
-            autofocus={focus === 'sudo'}
-            label={useSu ? 'Password root' : 'Password sudo'}
-            placeholder={sudoAsks || useSu ? 'Wajib untuk host ini' : 'Opsional'}
-            bind:value={sudoPassword}
-            stored={sudoStored}
-            onclear={() => (clearSudo = true)}
-            hint={sudoStored
-              ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti, misalnya setelah mengganti cara menjadi root.'
-              : useSu
-                ? 'Password akun root di server ini. Disimpan terenkripsi di komputer ini.'
-                : 'Password user ini untuk sudo. Kosongkan bila sudo tanpa password.'}
-          />
+          {#if !sudoLinked}
+            <SecretInput
+              autofocus={focus === 'sudo'}
+              label={useSu ? 'Password root' : 'Password sudo'}
+              placeholder={sudoAsks || useSu ? 'Wajib untuk host ini' : 'Opsional'}
+              bind:value={sudoPassword}
+              stored={sudoStored}
+              onclear={() => (clearSudo = true)}
+              hint={sudoStored
+                ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti, misalnya setelah mengganti cara menjadi root.'
+                : useSu
+                  ? 'Password akun root di server ini. Disimpan terenkripsi di komputer ini.'
+                  : 'Password user ini untuk sudo. Kosongkan bila sudo tanpa password.'}
+            />
+          {/if}
         </div>
       {/if}
     </FormSection>

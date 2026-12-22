@@ -130,7 +130,7 @@ export class RunService {
     ])
 
     const { keys, warnings } = await this.loadHostKeys(snapshot.hosts)
-    const sudoFiles = await this.sudoPasswordFiles(snapshot.hosts)
+    const { files: hostVars, sshpass } = await this.hostVarFiles(snapshot.hosts)
     // Fingerprint yang sudah dipercaya Seasible ikut dibawa, supaya control node tidak menolak
     // host yang sudah dikenal ("Host key verification failed").
     const knownHosts = settings.ansible.hostKeyChecking
@@ -187,7 +187,7 @@ export class RunService {
         ),
       files: [
         ...keys.values(),
-        ...sudoFiles,
+        ...hostVars,
         ...knownHostsFile,
         ...(environment ? [environment.file] : []),
         ...(options.files ?? [])
@@ -195,7 +195,8 @@ export class RunService {
       playbook,
       request,
       ansible: settings.ansible,
-      snapshot
+      snapshot,
+      needsSshpass: sshpass
     })
     this.finished.set(run.id, done)
     void done.finally(() => this.finished.delete(run.id))
@@ -371,7 +372,10 @@ export class RunService {
           content: await readPrivateKey(localPath, passphrase)
         })
       } catch (error) {
-        const names = owners.map((h) => h.name).join(', ')
+        // Host dengan password cadangan tetap bisa login, jadi tidak perlu diperingatkan.
+        const stuck = owners.filter((h) => !(h.authMethod === 'both' && h.hasPassword))
+        if (!stuck.length) continue
+        const names = stuck.map((h) => h.name).join(', ')
         warnings.push(
           `Key untuk ${names} tidak bisa dibuka: ${toMessage(error)} Host tersebut akan gagal login di run ini; host lain tetap dijalankan.`
         )
@@ -381,26 +385,33 @@ export class RunService {
   }
 
   /**
-   * File host_vars berisi password root/sudo dan cara menjadi root, diunggah dengan izin 600
-   * lalu dihapus bersama folder run. Ansible otomatis membaca folder host_vars di samping file
-   * inventory. Tag `!unsafe` mencegah Ansible menganggap `{{` di dalam password sebagai template.
+   * File host_vars berisi password login SSH, password root/sudo, dan cara menjadi root,
+   * diunggah dengan izin 600 lalu dihapus bersama folder run. Ansible otomatis membaca folder
+   * host_vars di samping file inventory. Tag `!unsafe` mencegah Ansible menganggap `{{` di dalam
+   * password sebagai template.
    */
-  private async sudoPasswordFiles(hosts: Host[]): Promise<JobFile[]> {
+  private async hostVarFiles(hosts: Host[]): Promise<{ files: JobFile[]; sshpass: boolean }> {
     const files: JobFile[] = []
+    let sshpass = false
     for (const host of hosts) {
       const su = host.becomeMethod === 'su'
-      if (!su && !host.hasSudoPassword) continue
-      const password = host.hasSudoPassword
-        ? await this.deps.inventory.sudoPasswordFor(host.id)
-        : null
+      const login =
+        host.authMethod === 'password' || host.authMethod === 'both'
+          ? host.hasPassword
+            ? await this.deps.inventory.passwordFor(host.id)
+            : null
+          : null
+      const sudo = host.hasSudoPassword ? await this.deps.inventory.sudoPasswordFor(host.id) : null
+      if (login) sshpass = true
       const lines = [
+        ...(login ? [`ansible_password: !unsafe ${JSON.stringify(login)}`] : []),
         ...(su ? ['ansible_become_method: su', 'ansible_become_user: root'] : []),
-        ...(password ? [`ansible_become_password: !unsafe ${JSON.stringify(password)}`] : [])
+        ...(sudo ? [`ansible_become_password: !unsafe ${JSON.stringify(sudo)}`] : [])
       ]
       if (lines.length)
         files.push({ path: `host_vars/${host.name}.yml`, content: `${lines.join('\n')}\n` })
     }
-    return files
+    return { files, sshpass }
   }
 
   /** Sisipkan atau perbarui satu run, lalu buang riwayat lama beserta log-nya. */
