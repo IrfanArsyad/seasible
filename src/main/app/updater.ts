@@ -11,7 +11,7 @@ import { isNoRelease, updateErrorMessage } from './update-error'
  * Halaman rilis, juga sumber update (lihat `publish` di electron-builder.yml). Repo kode
  * private, jadi installer diterbitkan ke repo publik terpisah yang hanya berisi rilis.
  */
-export const RELEASE_URL = 'https://github.com/IrfanArsyad/seasible-releases/releases/latest'
+export const RELEASE_URL = 'https://github.com/IrfanArsyad/seasible/releases/latest'
 
 /** Folder data pengguna yang dicadangkan sebelum update dipasang. */
 const BACKUP_DIRS = ['data', 'workspace']

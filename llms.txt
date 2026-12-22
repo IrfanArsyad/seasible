@@ -28,6 +28,6 @@ Seasible (Indonesian: "aplikasi desktop Ansible untuk Windows") runs Ansible on 
 
 ## Links
 
-- [README](https://github.com/IrfanArsyad/seasible-releases#readme): features, illustrated guide, FAQ
-- [Releases](https://github.com/IrfanArsyad/seasible-releases/releases/latest): Windows installer and portable build
+- [README](https://github.com/IrfanArsyad/seasible#readme): features, illustrated guide, FAQ
+- [Releases](https://github.com/IrfanArsyad/seasible/releases/latest): Windows installer and portable build
 - [studiolab.id](https://studiolab.id): maker

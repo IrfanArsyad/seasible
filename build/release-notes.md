@@ -1,5 +1,3 @@
-- Login SSH dengan password: host bisa login cukup dengan user dan password, tanpa SSH key. Pilih "Cara login" di form host: SSH key, Password, atau Keduanya.
-- Mode Keduanya: key dicoba lebih dulu. Bila key ditolak, terkunci, atau hilang, Seasible otomatis masuk dengan password.
-- Password tersimpan terenkripsi di komputer ini, dan bisa sekaligus dipakai sebagai password sudo.
-- Berlaku di monitoring, terminal, run Ansible, dan clone server. Server yang meminta password lewat prompt interaktif juga didukung.
-- sshpass, yang dibutuhkan Ansible untuk login password, dipasang otomatis di control node.
+- Update otomatis kini dibaca langsung dari halaman Releases repo Seasible. Mulai versi ini, setiap versi baru muncul sebagai notifikasi update di aplikasi.
+- Versi 0.8.0 ke bawah perlu memasang versi ini sekali secara manual lewat setup.exe di bawah.
+- Termasuk semua fitur 0.8.0: login SSH dengan password, terpisah dari SSH key.

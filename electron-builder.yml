@@ -62,6 +62,6 @@ npmRebuild: false
 publish:
   provider: github
   owner: IrfanArsyad
-  # Repo publik khusus installer; kode tetap di repo private.
-  repo: seasible-releases
+  # Update otomatis dibaca dari Releases repo publik ini.
+  repo: seasible
   releaseType: release

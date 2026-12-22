@@ -3,10 +3,12 @@ name: Release
 # Push tag versi (misalnya v0.7.1) untuk membangun installer Windows dan menerbitkannya di
 # halaman Releases repo ini memakai token bawaan Actions, tanpa secret tambahan.
 #
-# Update otomatis butuh rilis di repo publik IrfanArsyad/seasible-releases, karena repo kode
-# ini private. Bila secret RELEASES_TOKEN (fine-grained token, Contents: Read and write ke repo
-# itu) sudah ada, rilis yang sama ikut diterbitkan di sana. Tanpa secret itu, langkah tersebut
-# dilewati dan rilis tetap berhasil.
+# Aplikasi membaca update otomatis dari Releases repo publik ini.
+#
+# Versi 0.8.0 ke bawah masih mencari update di IrfanArsyad/seasible-releases. Bila repo itu
+# dibuat dan secret RELEASES_TOKEN (fine-grained token, Contents: Read and write ke repo itu)
+# ada, rilis yang sama ikut diterbitkan di sana supaya instalasi lama ikut diperbarui. Tanpa
+# secret itu, langkah tersebut dilewati dan rilis tetap berhasil.
 on:
   push:
     tags: ['v*']
@@ -120,35 +122,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash -c "$PUBLISH"
 
-      # Repo kode private, jadi halaman yang dibaca mesin pencari dan AI adalah repo rilis publik.
-      # Hanya versi tertinggi yang memperbarui halaman itu, supaya isinya selalu terbaru.
-      - name: Perbarui halaman publik seasible-releases
-        if: env.HAS_RELEASES_TOKEN == 'true' && hashFiles('llms.txt') != ''
-        shell: bash
-        env:
-          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          set -euo pipefail
-          newest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
-          if [ "$TAG" != "$newest" ]; then echo "Bukan versi terbaru, dilewati."; exit 0; fi
-          dir="$RUNNER_TEMP/public"
-          git clone --depth 1 "https://x-access-token:${RELEASES_TOKEN}@github.com/IrfanArsyad/seasible-releases.git" "$dir"
-          # Bagian pengguna saja: bagian "Untuk pengembang" berisi detail kode internal.
-          sed '/^## Untuk pengembang/,$d' README.md > "$dir/README.md"
-          mkdir -p "$dir/img" "$dir/docs/tutorial"
-          cp img/logo.png "$dir/img/"
-          cp docs/tutorial/*.svg "$dir/docs/tutorial/"
-          cp docs/social-preview.png "$dir/docs/"
-          cp docs/hero.svg "$dir/docs/"
-          cp llms.txt "$dir/"
-          cd "$dir"
-          git add -A
-          if git diff --cached --quiet; then echo "Halaman publik sudah terbaru."; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Halaman publik Seasible $TAG"
-          git push -q origin HEAD
-
-      - name: Terbitkan di seasible-releases untuk update otomatis
+      - name: Terbitkan juga di seasible-releases untuk instalasi 0.8.0 ke bawah
         if: env.HAS_RELEASES_TOKEN == 'true'
         shell: bash
         env:

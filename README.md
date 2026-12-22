@@ -107,7 +107,7 @@ Bagian di bawah ini menjelaskan cara kerja dan struktur kode Seasible.
 
 1. Naikkan `version` di `package.json`, misalnya `0.3.0`.
 2. Commit, lalu buat dan push tag yang sama: `git tag v0.3.0 && git push origin main --tags`.
-3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases, lengkap dengan `setup.exe`, `portable.exe`, dan panduan bergambar. Bila secret `RELEASES_TOKEN` ada, rilis dan README publik ikut diterbitkan di repo `seasible-releases` untuk update otomatis.
+3. GitHub Actions (`.github/workflows/release.yml`) membangun installer dan menerbitkannya di Releases, lengkap dengan `setup.exe`, `portable.exe`, dan panduan bergambar. Aplikasi yang sudah terpasang membaca update otomatis dari Releases repo ini.
 
 ## Cara kerja eksekusi
 
