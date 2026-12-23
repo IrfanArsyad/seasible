@@ -14,6 +14,7 @@
   import { alerts } from './lib/stores/alerts.svelte'
   import { terminals } from './lib/stores/terminal.svelte'
   import { files } from './lib/stores/files.svelte'
+  import { hostFixes } from './lib/stores/host-fix.svelte'
   import { updates } from './lib/stores/update.svelte'
   import UpdateDialog from './lib/components/layout/UpdateDialog.svelte'
   import PageError from './lib/components/layout/PageError.svelte'
@@ -72,6 +73,7 @@
     const offAi = ai.connect()
     const offAlerts = alerts.connect()
     const offUpdates = updates.connect()
+    const offFixes = hostFixes.connect()
     // Error tak terduga di main process tampil sebagai notifikasi, bukan dialog crash.
     const offErrors = api.app.onError((message) =>
       toast.error(
@@ -87,6 +89,7 @@
       offAi()
       offAlerts()
       offUpdates()
+      offFixes()
       offErrors()
     }
   })

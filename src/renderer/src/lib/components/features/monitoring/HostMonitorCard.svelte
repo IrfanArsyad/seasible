@@ -1,18 +1,20 @@
 <script lang="ts">
   import type { Host, HostMetrics } from '@shared/types'
   import { t } from '../../../i18n/index.svelte'
+  import { hostFixes } from '../../../stores/host-fix.svelte'
   import { diskPercent, memoryPercent, type HostHistory } from '../../../stores/monitoring.svelte'
   import { hostFix, needsSudoPassword } from '../../../utils/fixes'
   import { formatKb, formatRate, formatUptime } from '../../../utils/format'
-  import { Button, Icon, Meter, Sparkline } from '../../ui'
+  import { Button, Icon, Meter, Sparkline, Spinner } from '../../ui'
   import HostStatusBadge from './HostStatusBadge.svelte'
+  import type { DetailTab } from './detail/tabs'
 
   interface Props {
     host: Host
     metrics: HostMetrics | undefined
     history: HostHistory | undefined
-    /** Buka detail; `services` langsung ke bagian service yang gagal. */
-    onopen: (section?: 'services') => void
+    /** Buka detail, bisa langsung ke satu tab. */
+    onopen: (section?: DetailTab) => void
     onterminal: () => void
   }
 
@@ -61,6 +63,16 @@
           </span>{/if}
       </p>
     </button>
+    {#if hostFixes.running(host.id)}
+      <button
+        type="button"
+        class="flex items-center gap-1 text-[11px] text-sky-300 hover:underline"
+        title={t('Lihat kemajuannya')}
+        onclick={() => onopen('security')}
+      >
+        <Spinner size={11} />{t('Diperbaiki')}
+      </button>
+    {/if}
     <HostStatusBadge {metrics} />
     <div class="flex items-center">
       <Button

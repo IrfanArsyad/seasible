@@ -1119,17 +1119,60 @@ export interface HostInspect {
   errors?: string
   kernel?: string
   authFailures?: string[]
+  /** Pengelola paket server; kosong bila tidak dikenali, sehingga update tidak bisa dicek. */
+  packageManager?: 'apt' | 'dnf' | 'yum' | ''
+  /** Daftar update gagal dibaca, jadi `updates` yang kosong bukan berarti sudah terbaru. */
+  updatesUnknown?: boolean
+  /** Umur daftar paket apt dalam hari bila sudah basi; -1 bila belum pernah diambil. */
+  updatesStaleDays?: number
   updates?: string[]
   securityUpdates?: number
+  /** Paket yang sengaja ditahan apt (dirilis bertahap atau di-hold), tidak ikut diperbarui. */
+  heldUpdates?: number
+  /** Perbaikan yang dilepas Seasible di server ini masih berjalan. */
+  fixRunning?: boolean
   rebootRequired?: boolean
   rebootPackages?: string[]
   firewall?: string
+  /** Firewall selain UFW yang sedang menyaring koneksi masuk, misalnya firewalld. */
+  otherFirewall?: string
   fail2ban?: string
   sshd?: Record<string, string>
   logins?: InspectLogin[]
   shellUsers?: string[]
   sudoers?: string[]
   docker?: { installed: boolean; accessible: boolean; containers: InspectContainer[] }
+}
+
+/** Perbaikan keamanan yang bisa dijalankan langsung dari Monitoring. */
+export type SecurityFixId = 'updates' | 'fail2ban' | 'ssh-root' | 'firewall' | 'reboot'
+
+export interface HostFixStep {
+  id: SecurityFixId
+  status: 'waiting' | 'running' | 'success' | 'failed'
+  /** Hasil atau penyebab gagal, dalam kalimat biasa. */
+  note: string
+}
+
+/** Perbaikan yang berjalan di server, tetap berjalan walau koneksi atau aplikasi terputus. */
+export interface HostFixJob {
+  hostId: string
+  hostName: string
+  status: 'running' | 'success' | 'failed'
+  /** `waiting`: menunggu proses paket lain. `reconnecting`: koneksi putus, disambung lagi. */
+  phase: 'starting' | 'working' | 'waiting' | 'reconnecting'
+  steps: HostFixStep[]
+  output: string
+  /** Penyebab gagal di luar langkah, misalnya tidak punya akses root. */
+  message: string
+  /** Perbaikan gagal karena akses root belum diatur. */
+  needsRoot?: boolean
+  /** Koneksi putus terlalu lama: pekerjaannya mungkin selesai di server, hasilnya belum terbaca. */
+  detached?: boolean
+  /** Berhasil dan server sedang restart. */
+  rebooting?: boolean
+  startedAt: string
+  finishedAt: string | null
 }
 
 /** Isi satu folder: subfolder dan file, diurutkan dari yang terbesar. */

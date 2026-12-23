@@ -14,7 +14,8 @@
   import { monitoring } from '../../../../stores/monitoring.svelte'
   import { router } from '../../../../stores/router.svelte'
   import { toast } from '../../../../stores/toast.svelte'
-  import { Badge, Button, Icon, Spinner } from '../../../ui'
+  import { Badge, Button, Icon, Spinner, type MenuItem } from '../../../ui'
+  import RowMenu from './RowMenu.svelte'
   import type { DetailTab } from './tabs'
 
   interface Props {
@@ -98,6 +99,12 @@
     if (router.current !== 'assistant') ai.panelOpen = true
     void ai.send(parts.join(' '))
   }
+
+  const menu = (unit: string): MenuItem[] => [
+    { label: t('Tanya AI'), icon: 'bot', onselect: () => askAi(results[unit], unit) },
+    { label: t('Log lengkap'), icon: 'file', onselect: () => onnavigate('services') },
+    { label: t('Cek ulang'), icon: 'refresh', onselect: () => void diagnose(unit, true) }
+  ]
 </script>
 
 <ul class="flex flex-col overflow-hidden rounded-lg border border-red-500/25 bg-red-500/[0.04]">
@@ -144,6 +151,7 @@
               {diagnosis.fix.label}
             </Button>
           {/if}
+          <RowMenu label={t('Aksi untuk {name}', { name: name(unit) })} items={menu(unit)} />
           <Button
             size="icon-sm"
             variant="ghost"
@@ -174,41 +182,23 @@
                 '\n'
               )}</pre>
           {/if}
-          <div class="flex flex-wrap items-center gap-1.5">
-            {#if diagnosis.fix}
+          {#if diagnosis.fix}
+            <div class="flex flex-wrap items-center gap-2.5">
               <Button
                 size="sm"
                 variant="primary"
                 icon="zap"
                 loading={fixing === unit}
                 disabled={fixing !== null}
-                tooltip={diagnosis.fix.description}
                 onclick={() => applyFix(diagnosis)}
               >
                 {diagnosis.fix.label}
               </Button>
-            {/if}
-            <Button size="sm" variant="ghost" icon="bot" onclick={() => askAi(diagnosis, unit)}>
-              {t('Tanya AI')}
-            </Button>
-            <Button size="sm" variant="ghost" icon="file" onclick={() => onnavigate('services')}>
-              {t('Log lengkap')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="refresh"
-              disabled={loading[unit]}
-              onclick={() => diagnose(unit, true)}
-            >
-              {t('Cek ulang')}
-            </Button>
-          </div>
-          {#if diagnosis.fix}
-            <p class="flex items-center gap-1.5 text-[11px] text-zinc-500">
-              <Icon name="info" size={11} />
-              {diagnosis.fix.description}
-            </p>
+              <p class="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-zinc-500">
+                <Icon name="info" size={11} class="shrink-0" />
+                {diagnosis.fix.description}
+              </p>
+            </div>
           {/if}
         </div>
       {/if}

@@ -22,6 +22,7 @@
 
   // Ikuti output terbaru selama pengguna tidak sedang menggulir ke atas.
   $effect(() => {
+    void chunks
     void chunks.length
     if (!followTail) return
     void tick().then(() => {

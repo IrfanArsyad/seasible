@@ -1,184 +1,34 @@
 <script lang="ts">
+  import { onMount, untrack } from 'svelte'
+  import { FIX_ORDER } from '@shared/host-fix'
   import { tk } from '@shared/i18n'
-  import type { HostInspect } from '@shared/types'
+  import type { Host, HostInspect, SecurityFixId } from '@shared/types'
   import { t } from '../../../../i18n/index.svelte'
-  import { Badge, Button, Icon, SectionLabel, type IconName } from '../../../ui'
+  import { hostFixes } from '../../../../stores/host-fix.svelte'
+  import { Badge, Button, ChoiceDialog, Icon, SectionLabel, type IconName } from '../../../ui'
   import SectionFrame from './SectionFrame.svelte'
   import type { HostInspector } from './inspect.svelte'
+  import {
+    FIXES,
+    fixCommand,
+    needsManualFix,
+    securityChecks,
+    type Check,
+    type Level
+  } from './security'
 
   /**
-   * Pemeriksaan keamanan dasar. Perbaikan tidak dijalankan dari sini: perintahnya dibuka di
-   * halaman Perintah supaya bisa dibaca dulu sebelum dijalankan.
+   * Pemeriksaan keamanan dasar. Semua perbaikan lewat satu tombol: pilih yang mau dikerjakan,
+   * lalu dijalankan langsung di server ini dengan output yang tampil di sini.
    */
-  let { inspector, onfix }: { inspector: HostInspector; onfix: (command: string) => void } =
-    $props()
-
-  type Level = 'ok' | 'warn' | 'danger' | 'unknown'
-
-  interface Check {
-    id: string
-    icon: IconName
-    title: string
-    level: Level
-    detail: string
-    fix?: { label: string; command: string }
+  interface Props {
+    host: Host
+    inspector: HostInspector
+    /** Buka perintahnya di halaman Perintah, untuk host yang naik ke root lewat `su`. */
+    onmanual: (command: string) => void
   }
 
-  function checks(d: HostInspect): Check[] {
-    const list: Check[] = []
-    const updates = d.updates?.length ?? 0
-    const security = d.securityUpdates ?? 0
-    list.push({
-      id: 'updates',
-      icon: 'package',
-      title: t('Pembaruan paket'),
-      level: security ? 'danger' : updates ? 'warn' : 'ok',
-      detail: updates
-        ? security
-          ? t('{n} paket bisa diperbarui, {security} di antaranya update keamanan.', {
-              n: updates,
-              security
-            })
-          : t('{n} paket bisa diperbarui.', { n: updates })
-        : t('Semua paket sudah terbaru.'),
-      fix: updates
-        ? {
-            label: t('Perbarui paket'),
-            command: 'export DEBIAN_FRONTEND=noninteractive\napt-get update && apt-get -y upgrade'
-          }
-        : undefined
-    })
-
-    list.push({
-      id: 'reboot',
-      icon: 'power',
-      title: t('Restart server'),
-      level: d.rebootRequired ? 'warn' : 'ok',
-      detail: d.rebootRequired
-        ? d.rebootPackages?.length
-          ? t('Perlu restart untuk menerapkan update ({packages}).', {
-              packages: d.rebootPackages.slice(0, 4).join(', ')
-            })
-          : t('Perlu restart untuk menerapkan update.')
-        : t('Tidak ada update yang menunggu restart.')
-    })
-
-    const fw = d.firewall ?? ''
-    const ufwActive = /Status: active/i.test(fw)
-    const ufwInactive = /Status: inactive/i.test(fw)
-    list.push({
-      id: 'firewall',
-      icon: 'shield',
-      title: 'Firewall',
-      level:
-        ufwActive || (fw && !ufwInactive)
-          ? 'ok'
-          : ufwInactive
-            ? 'danger'
-            : d.root
-              ? 'warn'
-              : 'unknown',
-      detail: ufwActive
-        ? t('UFW aktif.')
-        : ufwInactive
-          ? t(
-              'UFW terpasang tapi tidak aktif. Semua port yang mendengarkan bisa diakses dari luar.'
-            )
-          : fw
-            ? t('Aturan nftables terpasang.')
-            : d.root
-              ? t('Tidak ditemukan firewall (ufw/nftables).')
-              : t('Tidak bisa dicek tanpa root.'),
-      fix:
-        ufwInactive || (!fw && d.root)
-          ? {
-              label: t('Aktifkan UFW (SSH tetap dibuka)'),
-              command:
-                '# Port SSH dibaca dari sshd supaya koneksi tidak terputus.\n# Port lain yang harus bisa diakses dari luar: tambahkan \'ufw allow PORT\' sebelum enable.\ncommand -v ufw >/dev/null || (apt-get update && apt-get install -y ufw)\nfor p in $(sshd -T 2>/dev/null | awk \'$1=="port"{print $2}\') 22; do ufw allow "$p/tcp"; done\nufw allow 80/tcp\nufw allow 443/tcp\nufw --force enable\nufw status verbose'
-            }
-          : undefined
-    })
-
-    const f2b = d.fail2ban ?? ''
-    const banned = /Currently banned:\s*(\d+)/.exec(f2b)?.[1]
-    const totalFailed = /Total failed:\s*(\d+)/.exec(f2b)?.[1]
-    list.push({
-      id: 'fail2ban',
-      icon: 'lock',
-      title: t('Proteksi brute force SSH'),
-      level: f2b ? 'ok' : d.root ? 'warn' : 'unknown',
-      detail: f2b
-        ? t('fail2ban aktif: {banned} IP sedang diblokir, {failed} percobaan gagal tercatat.', {
-            banned: banned ?? 0,
-            failed: totalFailed ?? 0
-          })
-        : d.root
-          ? t('fail2ban belum terpasang untuk SSH.')
-          : t('Tidak bisa dicek tanpa root.'),
-      fix:
-        !f2b && d.root
-          ? {
-              label: t('Pasang fail2ban'),
-              command:
-                'export DEBIAN_FRONTEND=noninteractive\napt-get update && apt-get install -y fail2ban\nsystemctl enable --now fail2ban\nsleep 2; fail2ban-client status sshd'
-            }
-          : undefined
-    })
-
-    const sshd = d.sshd ?? {}
-    if (Object.keys(sshd).length) {
-      const rootLogin = sshd.permitrootlogin ?? ''
-      const password = sshd.passwordauthentication === 'yes'
-      list.push({
-        id: 'ssh-root',
-        icon: 'user',
-        title: t('Login SSH sebagai root'),
-        level: rootLogin === 'yes' ? 'warn' : 'ok',
-        detail:
-          rootLogin === 'yes'
-            ? t('root boleh login dengan password. Sebaiknya hanya dengan key, atau dimatikan.')
-            : `PermitRootLogin ${rootLogin || '–'}.`,
-        fix:
-          rootLogin === 'yes'
-            ? {
-                label: t('Root hanya dengan key'),
-                command:
-                  "printf 'PermitRootLogin prohibit-password\\n' > /etc/ssh/sshd_config.d/10-seasible-root.conf\nsshd -t && { systemctl reload ssh 2>/dev/null || systemctl reload sshd; }"
-              }
-            : undefined
-      })
-      list.push({
-        id: 'ssh-password',
-        icon: 'key',
-        title: t('Login SSH dengan password'),
-        level: password ? 'warn' : 'ok',
-        detail: password
-          ? t(
-              'Login password masih diizinkan, sasaran utama brute force. Pastikan semua user punya SSH key sebelum mematikannya.'
-            )
-          : t('Hanya login dengan key.')
-      })
-      list.push({
-        id: 'ssh-port',
-        icon: 'plug',
-        title: t('Port SSH'),
-        level: 'ok',
-        detail: t('SSH di port {port}, maks {tries} percobaan per koneksi.', {
-          port: sshd.port ?? '22',
-          tries: sshd.maxauthtries ?? '?'
-        })
-      })
-    } else {
-      list.push({
-        id: 'ssh',
-        icon: 'key',
-        title: t('Konfigurasi SSH'),
-        level: 'unknown',
-        detail: t('Tidak bisa dibaca tanpa root.')
-      })
-    }
-    return list
-  }
+  let { host, inspector, onmanual }: Props = $props()
 
   const levels: Record<Level, { icon: IconName; class: string; label: string }> = {
     ok: { icon: 'check', class: 'text-emerald-400', label: tk('Aman') },
@@ -186,41 +36,111 @@
     danger: { icon: 'alert', class: 'text-red-400', label: tk('Berisiko') },
     unknown: { icon: 'info', class: 'text-zinc-500', label: tk('Tidak diketahui') }
   }
+
+  const section = $derived(inspector.get('security'))
+  const data = $derived(section.data)
+  /** Null selama menunggu server selesai restart. */
+  const changedAt = $derived(hostFixes.changedAt(host.id))
+  const busy = $derived(hostFixes.running(host.id) || changedAt === null)
+
+  let open = $state(false)
+  let selected = $state<string[]>([])
+
+  /** Menurut urutan pengerjaannya. */
+  const available = $derived.by(() => {
+    const fixes = data ? securityChecks(host, data).map((c) => c.fix) : []
+    return FIX_ORDER.filter((id) => fixes.includes(id))
+  })
+  const command = $derived(
+    fixCommand(
+      available.filter((id) => selected.includes(id)),
+      data?.packageManager
+    )
+  )
+
+  function choose(only?: SecurityFixId): void {
+    selected = only ? [only] : available.filter((id) => FIXES[id].safe)
+    open = true
+  }
+
+  function run(ids: string[]): void {
+    open = false
+    if (needsManualFix(host)) onmanual(command)
+    else void hostFixes.start(host.id, ids as SecurityFixId[])
+  }
+
+  // Koneksinya sempat putus terlalu lama: hasilnya mungkin sudah ada di server.
+  onMount(() => {
+    if (hostFixes.jobs.get(host.id)?.detached) void hostFixes.resume(host.id)
+  })
+
+  // Perbaikan yang dilepas sebelum aplikasi ditutup masih berjalan: ikuti lagi. Data yang dibaca
+  // sebelum perbaikan terakhir selesai tidak berlaku lagi.
+  $effect(() => {
+    if (data?.fixRunning && section.dataAt > hostFixes.finishedAt(host.id))
+      untrack(() => void hostFixes.resume(host.id))
+  })
+
+  // Keadaan server berubah setelah data ini diminta: periksa ulang.
+  $effect(() => {
+    if (changedAt !== null && !section.loading && section.requestedAt < changedAt)
+      untrack(() => void inspector.load('security'))
+  })
+
+  const count = (list: Check[]): number =>
+    list.filter((c) => c.level === 'warn' || c.level === 'danger').length
 </script>
 
+{#snippet row(check: Check)}
+  {@const level = levels[check.level]}
+  <span class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-white/[0.04]">
+    <Icon name={check.icon} size={13} class="text-zinc-300" />
+  </span>
+  <span class="min-w-0 flex-1">
+    <span class="flex items-center gap-2 text-[13px] font-medium text-zinc-100">
+      {check.title}
+      <span class={['flex items-center gap-1 text-[11px] font-normal', level.class]}>
+        <Icon name={level.icon} size={11} />
+        {t(level.label)}
+      </span>
+    </span>
+    <span class="mt-0.5 block text-xs text-zinc-400">{check.detail}</span>
+  </span>
+{/snippet}
+
 <SectionFrame {inspector} section="security">
-  {#snippet toolbar(data)}
-    {@const list = checks(data)}
-    {@const bad = list.filter((c) => c.level === 'warn' || c.level === 'danger').length}
+  {#snippet toolbar(data: HostInspect)}
+    {@const bad = count(securityChecks(host, data))}
     <Badge tone={bad ? 'warning' : 'success'} dot>
       {bad ? t('{n} hal perlu dicek', { n: bad }) : t('Pemeriksaan dasar aman')}
     </Badge>
+    {#if available.length}
+      <Button size="sm" variant="primary" icon="wand" disabled={busy} onclick={() => choose()}>
+        {t('Perbaiki')}
+      </Button>
+    {/if}
   {/snippet}
   {#snippet children(data)}
-    <ul class="divide-y divide-border rounded-lg border border-border">
-      {#each checks(data) as check (check.id)}
-        {@const level = levels[check.level]}
-        <li class="flex items-start gap-3 px-3 py-2.5">
-          <span
-            class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-white/[0.04]"
-          >
-            <Icon name={check.icon} size={13} class="text-zinc-300" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="flex items-center gap-2 text-[13px] font-medium text-zinc-100">
-              {check.title}
-              <span class={['flex items-center gap-1 text-[11px] font-normal', level.class]}>
-                <Icon name={level.icon} size={11} />
-                {t(level.label)}
-              </span>
-            </p>
-            <p class="mt-0.5 text-xs text-zinc-400">{check.detail}</p>
-          </div>
-          {#if check.fix}
+    <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      {#each securityChecks(host, data) as check (check.id)}
+        <li>
+          {#if check.fix && !busy}
             {@const fix = check.fix}
-            <Button size="sm" variant="soft" icon="wand" onclick={() => onfix(fix.command)}>
-              {fix.label}
-            </Button>
+            <button
+              type="button"
+              class="group flex w-full items-start gap-3 px-3 py-2.5 text-left outline-none hover:bg-white/[0.03] focus-visible:bg-white/[0.05]"
+              title={t(FIXES[fix].label)}
+              onclick={() => choose(fix)}
+            >
+              {@render row(check)}
+              <Icon
+                name="chevronRight"
+                size={14}
+                class="mt-1 text-zinc-600 group-hover:text-zinc-300"
+              />
+            </button>
+          {:else}
+            <div class="flex items-start gap-3 px-3 py-2.5">{@render row(check)}</div>
           {/if}
         </li>
       {/each}
@@ -299,3 +219,31 @@
     {/if}
   {/snippet}
 </SectionFrame>
+
+<ChoiceDialog
+  {open}
+  title={t('Perbaiki {name}', { name: host.name })}
+  description={needsManualFix(host)
+    ? t('Server ini memakai su untuk root, jadi perintahnya dibuka di halaman Perintah.')
+    : t('Pilih yang mau dikerjakan. Langsung dijalankan di server ini sebagai root.')}
+  items={available.map((id) => ({
+    id,
+    label: t(FIXES[id].label),
+    description: t(FIXES[id].description)
+  }))}
+  bind:selected
+  confirmLabel={needsManualFix(host) ? t('Buka di Perintah') : t('Jalankan')}
+  onconfirm={run}
+  onclose={() => (open = false)}
+>
+  {#if command}
+    <details class="group mt-3 text-xs text-zinc-400">
+      <summary class="flex cursor-pointer list-none items-center gap-1.5 hover:text-zinc-200">
+        <Icon name="chevronRight" size={12} class="transition-transform group-open:rotate-90" />
+        {t('Perintah utamanya')}
+      </summary>
+      <pre
+        class="mt-2 max-h-48 overflow-auto rounded-md border border-border bg-white/[0.03] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-zinc-300">{command}</pre>
+    </details>
+  {/if}
+</ChoiceDialog>

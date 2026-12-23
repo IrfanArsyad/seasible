@@ -68,7 +68,9 @@ export interface TestServer {
 export async function startTestServer(
   rootShims?: string,
   /** Batas channel bersamaan per koneksi, seperti MaxSessions di sshd. */
-  maxSessions = Infinity
+  maxSessions = Infinity,
+  /** Folder home di server, supaya skrip yang menulis ke sana tidak menyentuh home asli. */
+  home?: string
 ): Promise<TestServer> {
   const path = [...GNU_BIN, process.platform === 'win32' ? '/usr/bin' : '/usr/bin:/bin']
   if (rootShims) {
@@ -116,7 +118,13 @@ export async function startTestServer(
             const child = spawn(
               testShell,
               ['-c', `PATH='${path.join(':')}'; export PATH; ${info.command}`],
-              { env: { ...process.env, MSYS: 'winsymlinks:sys' } }
+              {
+                env: {
+                  ...process.env,
+                  MSYS: 'winsymlinks:sys',
+                  ...(home ? { HOME: posixPath(home) } : {})
+                }
+              }
             )
             child.stdin.on('error', () => undefined)
             stream.on('error', () => undefined)

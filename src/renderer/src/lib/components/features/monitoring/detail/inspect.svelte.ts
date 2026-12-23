@@ -5,11 +5,20 @@ import { toast } from '../../../../stores/toast.svelte'
 
 interface SectionState {
   data: HostInspect | null
+  /** Kapan `data` diminta (ms), dan kapan permintaan terakhir dikirim. */
+  dataAt: number
+  requestedAt: number
   loading: boolean
   error: string | null
 }
 
-const empty = (): SectionState => ({ data: null, loading: false, error: null })
+const empty = (): SectionState => ({
+  data: null,
+  dataAt: 0,
+  requestedAt: 0,
+  loading: false,
+  error: null
+})
 
 /**
  * Data detail server per bagian untuk satu host. Bagian diambil saat tab pertama kali dibuka,
@@ -45,8 +54,11 @@ export class HostInspector {
     if (s.loading) return
     s.loading = true
     s.error = null
+    const at = Date.now()
+    s.requestedAt = at
     try {
       s.data = await api.monitoring.inspect(this.hostId, section)
+      s.dataAt = at
     } catch (error) {
       s.error = toMessage(error)
     } finally {

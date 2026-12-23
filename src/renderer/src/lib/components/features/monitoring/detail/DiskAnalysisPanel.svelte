@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { DiskAnalysis, DiskBrowse, DiskCleanup, DiskHog } from '@shared/types'
+  import type { DiskAnalysis, DiskBrowse, DiskCleanup, DiskDeletedFile } from '@shared/types'
   import { toMessage } from '@shared/errors'
   import { tk } from '@shared/i18n'
   import { t } from '../../../../i18n/index.svelte'
@@ -8,7 +8,16 @@
   import { confirmDialog } from '../../../../stores/confirm.svelte'
   import { toast } from '../../../../stores/toast.svelte'
   import { formatDateTime, formatKb } from '../../../../utils/format'
-  import { Alert, Button, Icon, SectionLabel, Skeleton, Tooltip } from '../../../ui'
+  import {
+    Alert,
+    Button,
+    ChoiceDialog,
+    Icon,
+    SectionLabel,
+    Skeleton,
+    Tooltip,
+    type ChoiceItem
+  } from '../../../ui'
 
   /**
    * Analisa satu filesystem: kenapa disk penuh. Menggabungkan isi folder (du), file terbesar,
@@ -33,7 +42,10 @@
   /** Total folder di titik mount, untuk dibandingkan dengan "terpakai" versi df. */
   let mountTotalKb = $state<number | null>(null)
 
-  let cleaning = $state<DiskCleanup | null>(null)
+  /** Pembersihan yang sedang berjalan, untuk ditampilkan di samping tombolnya. */
+  let cleaning = $state<{ label: string; step: number; total: number } | null>(null)
+  let choosing = $state(false)
+  let selected = $state<string[]>([])
   let restarting = $state<string | null>(null)
 
   $effect(() => {
@@ -121,25 +133,68 @@
     )
   }
 
-  async function cleanup(action: DiskCleanup, label: string): Promise<void> {
-    const ok = await confirmDialog.ask({
-      title: `${label}?`,
-      message: t(CLEANUP_TEXT[action]),
-      confirmLabel: t('Bersihkan')
-    })
-    if (!ok) return
-    cleaning = action
+  /** Bisa membuat build Docker berikutnya lambat, atau menghapus paket: tidak dicentang dulu. */
+  const CAREFUL: DiskCleanup[] = ['docker', 'autoremove']
+
+  const cleanups = $derived.by((): (ChoiceItem & { id: DiskCleanup })[] => {
+    const list: (ChoiceItem & { id: DiskCleanup })[] = []
+    for (const hog of analysis?.hogs ?? []) {
+      // Dua tempat bisa dibersihkan perintah yang sama, misalnya crash dan core dump.
+      const id = hog.cleanup
+      if (!id || list.some((item) => item.id === id)) continue
+      const same = analysis!.hogs.filter((h) => h.cleanup === id)
+      list.push({
+        id,
+        label: same.map((h) => h.label).join(', '),
+        description: t(CLEANUP_TEXT[id]),
+        detail: formatKb(same.reduce((sum, h) => sum + h.sizeKb, 0))
+      })
+    }
+    if (oldKernels)
+      list.push({
+        id: 'autoremove',
+        label: t('Kernel lama'),
+        description: t(CLEANUP_TEXT.autoremove)
+      })
+    return list
+  })
+
+  function chooseCleanup(): void {
+    selected = cleanups.filter((c) => !CAREFUL.includes(c.id)).map((c) => c.id)
+    choosing = true
+  }
+
+  async function cleanup(ids: string[]): Promise<void> {
+    choosing = false
+    const wanted = cleanups.filter((c) => ids.includes(c.id))
     try {
-      const result = await api.monitoring.diskCleanup(hostId, mount, action)
-      if (result.ok) toast.success(result.message)
-      else toast.error(result.message, result.output.slice(-400) || undefined)
-      await refresh()
+      for (const [i, item] of wanted.entries()) {
+        cleaning = { label: item.label, step: i + 1, total: wanted.length }
+        const result = await api.monitoring.diskCleanup(hostId, mount, item.id)
+        if (result.ok) toast.success(result.message)
+        else toast.error(result.message, result.output.slice(-400) || undefined)
+      }
     } catch (error) {
       toast.error(toMessage(error))
     } finally {
       cleaning = null
+      await refresh()
     }
   }
+
+  /** Satu proses bisa memegang banyak file terhapus; restart-nya cukup sekali. */
+  const holders = $derived.by(() => {
+    const list: { key: string; first: DiskDeletedFile; paths: string[]; sizeKb: number }[] = []
+    for (const file of analysis?.deleted ?? []) {
+      const key = file.unit ?? String(file.pid)
+      const row = list.find((h) => h.key === key)
+      if (row) {
+        row.paths.push(file.path)
+        row.sizeKb += file.sizeKb
+      } else list.push({ key, first: file, paths: [file.path], sizeKb: file.sizeKb })
+    }
+    return list
+  })
 
   async function restartUnit(unit: string): Promise<void> {
     const ok = await confirmDialog.ask({
@@ -160,21 +215,6 @@
       toast.error(toMessage(error))
     } finally {
       restarting = null
-    }
-  }
-
-  function hogCleanupLabel(hog: DiskHog): string {
-    switch (hog.cleanup) {
-      case 'journal':
-        return t('Pangkas ke 200 MB')
-      case 'rotated-logs':
-        return t('Hapus log lama')
-      case 'docker':
-        return t('Bersihkan image lama')
-      case 'snap':
-        return t('Hapus revisi lama')
-      default:
-        return t('Bersihkan')
     }
   }
 </script>
@@ -289,26 +329,31 @@
     <div class="flex flex-col gap-2">
       <SectionLabel>{t('File terhapus yang masih dipakai proses')}</SectionLabel>
       <ul class="divide-y divide-border rounded-lg border border-red-500/30">
-        {#each analysis.deleted as file (file.pid + file.path)}
-          <li class="flex items-center gap-3 px-3 py-2 text-[13px]">
-            <Icon name="file" size={13} class="shrink-0 text-red-400" />
+        {#each holders as { key, first, paths, sizeKb } (key)}
+          <li class="flex items-start gap-3 px-3 py-2 text-[13px]">
+            <Icon name="file" size={13} class="mt-0.5 shrink-0 text-red-400" />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-mono text-xs text-zinc-200" title={file.path}>{file.path}</p>
-              <p class="text-[11px] text-zinc-500">
-                {t('dibuka {process} (PID {pid})', {
-                  process: file.process,
-                  pid: file.pid
-                })}{file.unit ? ` · ${file.unit}` : ''}
+              <p class="text-zinc-200">
+                {t('dibuka {process} (PID {pid})', { process: first.process, pid: first.pid })}
               </p>
+              {#each paths.slice(0, 3) as path, i (i)}
+                <p class="truncate font-mono text-[11px] text-zinc-500" title={path}>{path}</p>
+              {/each}
+              {#if paths.length > 3}
+                <p class="text-[11px] text-zinc-500">
+                  {t('+{n} file lagi', { n: paths.length - 3 })}
+                </p>
+              {/if}
             </div>
-            <span class="w-20 text-right text-zinc-300 tabular-nums">{formatKb(file.sizeKb)}</span>
-            {#if file.unit}
+            <span class="w-20 text-right text-zinc-300 tabular-nums">{formatKb(sizeKb)}</span>
+            {#if first.unit}
+              {@const unit = first.unit}
               <Button
                 size="sm"
                 variant="soft"
                 icon="refresh"
-                loading={restarting === file.unit}
-                onclick={() => restartUnit(file.unit!)}
+                loading={restarting === unit}
+                onclick={() => restartUnit(unit)}
               >
                 {t('Restart')}
               </Button>
@@ -330,7 +375,26 @@
   {/if}
 
   <div class="flex flex-col gap-2">
-    <SectionLabel>{t('Pemakan disk umum')}</SectionLabel>
+    <div class="flex min-h-7 items-center gap-2">
+      <SectionLabel>{t('Pemakan disk umum')}</SectionLabel>
+      {#if cleaning}
+        <span class="ml-auto text-[11px] text-zinc-500" role="status">
+          {t('Membersihkan {label} ({step}/{total})…', { ...cleaning })}
+        </span>
+      {/if}
+      {#if cleanups.length}
+        <Button
+          size="sm"
+          variant="soft"
+          icon="wand"
+          class={cleaning ? '' : 'ml-auto'}
+          loading={cleaning !== null}
+          onclick={chooseCleanup}
+        >
+          {t('Bersihkan')}
+        </Button>
+      {/if}
+    </div>
     {#if analyzing && !analysis}
       {#each [0, 1, 2] as i (i)}<Skeleton class="h-11 w-full" />{/each}
     {:else if analysis && (analysis.hogs.length || oldKernels)}
@@ -351,20 +415,6 @@
               ></span>
             </span>
             <span class="w-20 text-right text-zinc-300 tabular-nums">{formatKb(hog.sizeKb)}</span>
-            <div class="flex w-40 justify-end">
-              {#if hog.cleanup}
-                <Button
-                  size="sm"
-                  variant="soft"
-                  icon="wand"
-                  loading={cleaning === hog.cleanup}
-                  disabled={cleaning !== null}
-                  onclick={() => cleanup(hog.cleanup!, hog.label)}
-                >
-                  {hogCleanupLabel(hog)}
-                </Button>
-              {/if}
-            </div>
           </li>
         {/each}
         {#if oldKernels}
@@ -377,18 +427,6 @@
                   { n: oldKernels, running: analysis.kernels?.running }
                 )}
               </p>
-            </div>
-            <div class="flex w-40 justify-end">
-              <Button
-                size="sm"
-                variant="soft"
-                icon="wand"
-                loading={cleaning === 'autoremove'}
-                disabled={cleaning !== null}
-                onclick={() => cleanup('autoremove', t('Hapus kernel lama'))}
-              >
-                Autoremove
-              </Button>
             </div>
           </li>
         {/if}
@@ -524,3 +562,14 @@
     </div>
   </div>
 </section>
+
+<ChoiceDialog
+  open={choosing}
+  title={t('Bersihkan disk {mount}', { mount })}
+  description={t('Hanya menghapus data yang bisa dibuat ulang. Pilih yang mau dibersihkan.')}
+  items={cleanups}
+  bind:selected
+  confirmLabel={t('Bersihkan')}
+  onconfirm={cleanup}
+  onclose={() => (choosing = false)}
+/>

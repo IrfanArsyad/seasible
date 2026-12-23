@@ -2,6 +2,7 @@
   import type { Host } from '@shared/types'
   import { t } from '../../../i18n/index.svelte'
   import { commands } from '../../../stores/commands.svelte'
+  import { hostFixes } from '../../../stores/host-fix.svelte'
   import { monitoring } from '../../../stores/monitoring.svelte'
   import { router } from '../../../stores/router.svelte'
   import { terminals } from '../../../stores/terminal.svelte'
@@ -19,6 +20,7 @@
   import { Alert, Button, Sheet, Tabs } from '../../ui'
   import HostStatusBadge from './HostStatusBadge.svelte'
   import DockerTab from './detail/DockerTab.svelte'
+  import FixProgress from './detail/FixProgress.svelte'
   import LogsTab from './detail/LogsTab.svelte'
   import NetworkTab from './detail/NetworkTab.svelte'
   import OverviewTab from './detail/OverviewTab.svelte'
@@ -33,7 +35,7 @@
    * Detail lengkap satu server. Ringkasan memakai data polling monitoring; tab lain diambil
    * lewat SSH saat pertama dibuka dan diperbarui dengan tombol refresh.
    */
-  let { host, focus, onclose }: { host: Host; focus?: 'services'; onclose: () => void } = $props()
+  let { host, focus, onclose }: { host: Host; focus?: DetailTab; onclose: () => void } = $props()
 
   // svelte-ignore state_referenced_locally
   let tab = $state<DetailTab>(focus ?? 'overview')
@@ -51,6 +53,7 @@
   const online = $derived(metrics?.status === 'online')
   const keyChanged = $derived(canForgetHostKey(metrics))
   const fix = $derived(keyChanged || online ? null : hostFix(host, metrics))
+  const job = $derived(hostFixes.jobs.get(host.id))
   const failed = $derived(metrics?.failedServices?.length ?? 0)
 
   const tabs = $derived(
@@ -166,6 +169,11 @@
       </Alert>
     {/if}
 
+    <!-- Tetap tampil saat server tidak terhubung, misalnya sedang restart karena perbaikan ini. -->
+    {#if job && (tab === 'security' || !online)}
+      <FixProgress {host} {job} onopenform={onclose} />
+    {/if}
+
     {#if online && metrics}
       {#if tab === 'overview'}
         <OverviewTab {host} {metrics} {history} onnavigate={(next) => (tab = next)} />
@@ -180,7 +188,7 @@
       {:else if tab === 'logs'}
         <LogsTab {inspector} />
       {:else if tab === 'security'}
-        <SecurityTab {inspector} onfix={openFix} />
+        <SecurityTab {host} {inspector} onmanual={openFix} />
       {:else if tab === 'docker'}
         <DockerTab {inspector} />
       {/if}

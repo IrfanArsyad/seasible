@@ -167,7 +167,12 @@ const api: SeasibleApi = {
     diskAnalyze: (hostId, mount) => invoke(monitoring.diskAnalyze, hostId, mount),
     diskCleanup: (hostId, mount, action) => invoke(monitoring.diskCleanup, hostId, mount, action),
     processAction: (hostId, pid, force) => invoke(monitoring.processAction, hostId, pid, force),
-    containerAction: (hostId, id, action) => invoke(monitoring.containerAction, hostId, id, action)
+    containerAction: (hostId, id, action) => invoke(monitoring.containerAction, hostId, id, action),
+    fixes: () => invoke(monitoring.fixes),
+    startFix: (hostId, ids) => invoke(monitoring.startFix, hostId, ids),
+    resumeFix: (hostId) => invoke(monitoring.resumeFix, hostId),
+    dismissFix: (hostId) => invoke(monitoring.dismissFix, hostId),
+    onFix: (listener) => subscribe(monitoring.fix, listener)
   },
   commands: {
     run: (request) => invoke(commands.run, request)

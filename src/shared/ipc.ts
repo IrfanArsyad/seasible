@@ -4,6 +4,7 @@ import type {
   FileTransfer,
   RemoteListing,
   RemoteTextFile,
+  SecurityFixId,
   UploadRequest,
   AiDocument,
   AiDocumentFormat,
@@ -61,6 +62,7 @@ import type {
   HostImportResult,
   HostInput,
   HostTestResult,
+  HostFixJob,
   HostInspect,
   HostMetrics,
   InspectSection,
@@ -170,7 +172,13 @@ export const IpcChannels = {
     diskAnalyze: 'monitoring:disk-analyze',
     diskCleanup: 'monitoring:disk-cleanup',
     processAction: 'monitoring:process-action',
-    containerAction: 'monitoring:container-action'
+    containerAction: 'monitoring:container-action',
+    fixes: 'monitoring:fixes',
+    startFix: 'monitoring:start-fix',
+    resumeFix: 'monitoring:resume-fix',
+    dismissFix: 'monitoring:dismiss-fix',
+    /** Event main -> renderer. */
+    fix: 'monitoring:fix'
   },
   commands: {
     run: 'commands:run'
@@ -437,6 +445,15 @@ export interface SeasibleApi {
       id: string,
       action: ContainerAction
     ): Promise<ServiceActionResult>
+    /** Perbaikan yang sedang atau baru selesai berjalan, satu per host. */
+    fixes(): Promise<HostFixJob[]>
+    /** Jalankan perbaikan keamanan sebagai root. Kemajuannya dikirim lewat `onFix`. */
+    startFix(hostId: string, ids: SecurityFixId[]): Promise<HostFixJob>
+    /** Ikuti lagi perbaikan yang masih berjalan di server, misalnya setelah aplikasi dibuka ulang. */
+    resumeFix(hostId: string): Promise<HostFixJob>
+    /** Tutup hasil perbaikan yang sudah selesai. */
+    dismissFix(hostId: string): Promise<void>
+    onFix(listener: (job: HostFixJob) => void): Unsubscribe
   }
   commands: {
     /** Jalankan perintah bash di host target. Hasilnya run biasa yang tampil di Runs. */

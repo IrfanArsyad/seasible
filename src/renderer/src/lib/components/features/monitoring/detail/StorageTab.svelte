@@ -16,9 +16,27 @@
   {#snippet children(data)}
     <section class="flex flex-col gap-2">
       <SectionLabel>Filesystem</SectionLabel>
+      {#if data.filesystems?.length}
+        <p class="text-xs text-zinc-500">
+          {t(
+            'Klik satu disk untuk mencari apa yang memenuhinya: folder dan file terbesar, log, Docker, cache, dan file terhapus yang masih dipakai proses.'
+          )}
+        </p>
+      {/if}
       <div class="grid gap-3 lg:grid-cols-2">
         {#each data.filesystems ?? [] as fs (fs.device + fs.mount)}
-          <div class="flex flex-col gap-2 rounded-lg border border-border p-3">
+          <button
+            type="button"
+            title={t('Analisa {mount}', { mount: fs.mount })}
+            aria-pressed={mount === fs.mount}
+            class={[
+              'group flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
+              mount === fs.mount
+                ? 'border-primary-500/50 bg-white/[0.04]'
+                : 'border-border hover:border-white/20 hover:bg-white/[0.02]'
+            ]}
+            onclick={() => (mount = fs.mount)}
+          >
             <Meter
               label={fs.mount}
               percent={fs.sizeKb ? (fs.usedKb / fs.sizeKb) * 100 : 0}
@@ -32,44 +50,34 @@
                   inode {fs.inodePercent}%
                 </span>
               {/if}
-              <Button
-                size="sm"
-                variant={mount === fs.mount ? 'soft' : 'ghost'}
-                icon="search"
-                class="ml-auto"
-                onclick={() => (mount = fs.mount)}
-              >
-                {t('Analisa')}
-              </Button>
+              <Icon
+                name="chevronRight"
+                size={13}
+                class={[
+                  'ml-auto transition-transform',
+                  mount === fs.mount
+                    ? 'rotate-90 text-zinc-300'
+                    : 'text-zinc-600 group-hover:text-zinc-300'
+                ]}
+              />
             </div>
-          </div>
+          </button>
         {:else}
-          <p class="text-xs text-zinc-500">{t('Tidak ada filesystem dari disk fisik.')}</p>
+          <div class="flex items-center gap-3">
+            <p class="text-xs text-zinc-500">{t('Tidak ada filesystem dari disk fisik.')}</p>
+            <!-- ZFS, LXC, dan root lewat jaringan tidak muncul sebagai disk, tetapi bisa dianalisa. -->
+            {#if !mount}
+              <Button size="sm" variant="secondary" icon="search" onclick={() => (mount = '/')}>
+                {t('Analisa {mount}', { mount: '/' })}
+              </Button>
+            {/if}
+          </div>
         {/each}
       </div>
     </section>
 
     {#if mount}
       <DiskAnalysisPanel hostId={inspector.hostId} {mount} />
-    {:else}
-      <div
-        class="flex items-center gap-3 rounded-lg border border-dashed border-border px-3 py-3 text-[13px] text-zinc-400"
-      >
-        <Icon name="search" size={15} class="text-amber-400" />
-        <span class="flex-1">
-          {t(
-            'Cari apa yang memenuhi disk: folder dan file terbesar, file terhapus yang masih dipakai proses, log, Docker, cache, dan selisih yang tidak terlihat.'
-          )}
-        </span>
-        <Button
-          size="sm"
-          variant="secondary"
-          icon="search"
-          onclick={() => (mount = data.filesystems?.[0]?.mount ?? '/')}
-        >
-          {t('Analisa {mount}', { mount: data.filesystems?.[0]?.mount ?? '/' })}
-        </Button>
-      </div>
     {/if}
 
     {#if data.blockDevices}

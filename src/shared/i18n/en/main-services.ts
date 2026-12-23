@@ -344,6 +344,53 @@ export const MAIN_SERVICES: Record<string, string> = {
   'Group tidak ditemukan.': 'Group not found.',
 
   /* ---------- Monitoring ---------- */
+  '{n} paket terpasang.': 'Packages installed: {n}.',
+  'Sebagian repo tidak bisa diambil, jadi paket dari sana belum diperbarui.':
+    'Some repositories could not be fetched, so packages from them were not updated.',
+  'Belum didukung di sistem server ini.': "Not supported on this server's system yet.",
+  'Port yang sedang dipakai tidak bisa dibaca, jadi firewall tidak dinyalakan.':
+    'The ports in use could not be read, so the firewall was not turned on.',
+  'Dilewati karena langkah sebelumnya gagal.': 'Skipped because an earlier step failed.',
+  'Firewall lain sudah aktif di server ini, jadi UFW tidak dinyalakan supaya aturannya tidak bentrok.':
+    'Another firewall is already active on this server, so UFW was not enabled, to avoid conflicting rules.',
+  'Server ini memakai VRRP, IPsec, atau tunnel yang bisa terputus oleh UFW, jadi firewall tidak dinyalakan. Atur aturannya sendiri dulu.':
+    'This server uses VRRP, IPsec, or a tunnel that UFW could cut off, so the firewall was not enabled. Set up its rules yourself first.',
+  'Firewall tidak bisa menyala dengan benar, jadi dimatikan lagi supaya server tetap bisa diakses.':
+    'The firewall could not start correctly, so it was turned off again to keep the server reachable.',
+  'Koneksi ke {host} putus sebelum perbaikan dimulai. Coba lagi.':
+    'The connection to {host} was lost before the fix started. Try again.',
+  'Server sudah selesai restart.': 'The server has finished restarting.',
+  'Proses paket lain (biasanya update otomatis) masih berjalan setelah ditunggu 10 menit. Coba lagi nanti.':
+    'Another package process (usually automatic updates) was still running after 10 minutes. Try again later.',
+  'Disk server penuh. Kosongkan dulu lewat tab Penyimpanan, lalu coba lagi.':
+    'The server disk is full. Free some space in the Storage tab, then try again.',
+  'Server tidak bisa mengunduh paket. Periksa koneksi internet dan DNS di server.':
+    'The server cannot download packages. Check its internet connection and DNS.',
+  'Kunci salah satu repo paket kedaluwarsa atau belum terpasang. Lihat output di bawah.':
+    'The key of a package repository has expired or is not installed. See the output below.',
+  'Paket {name} gagal dipasang. Lihat output di bawah.':
+    'Package {name} failed to install. See the output below.',
+  'Ada paket yang saling bentrok di server. Lihat output di bawah.':
+    'Some packages on the server conflict with each other. See the output below.',
+  'Gagal (exit code {code}). Lihat output di bawah.':
+    'Failed (exit code {code}). See the output below.',
+  'Pilih minimal satu perbaikan.': 'Choose at least one fix.',
+  'Seasible masuk ke {host} sebagai root dengan password, jadi mematikan login itu akan mengunci diri sendiri. Pasang SSH key dulu di Edit host.':
+    'Seasible signs in to {host} as root with a password, so turning that off would lock itself out. Set up an SSH key in Edit host first.',
+  'Perbaikan lain masih berjalan di {host}.': 'Another fix is still running on {host}.',
+  '{host} memakai su untuk root, jadi perbaikan dijalankan lewat halaman Perintah.':
+    '{host} uses su for root, so fixes run from the Commands page.',
+  'Perbaikan tidak bisa dimulai di {host}. {detail}': 'The fix could not start on {host}. {detail}',
+  'Perbaikan berhenti di tengah jalan: server restart atau prosesnya dihentikan.':
+    'The fix stopped partway: the server restarted or the process was killed.',
+  'Koneksi ke {host} putus dan belum bisa disambung lagi. Perbaikannya tetap berjalan di server; buka lagi tab Keamanan nanti untuk melihat hasilnya.':
+    'The connection to {host} was lost and could not be restored yet. The fix keeps running on the server; open the Security tab again later to see the result.',
+  'Server sedang restart. Biasanya kembali online dalam 1-2 menit.':
+    'The server is restarting. It is usually back online in 1-2 minutes.',
+  'Tidak bisa menjadi root di {host}. Password sudo yang tersimpan mungkin salah.':
+    'Could not become root on {host}. The saved sudo password may be wrong.',
+  'Perbaikan butuh akses root di {host}. Isi password sudo-nya dulu.':
+    'Fixes need root access on {host}. Enter its sudo password first.',
   'Path tidak valid.': 'Invalid path.',
   'Nama service tidak valid.': 'Invalid service name.',
   'Aksi tidak dikenal.': 'Unknown action.',

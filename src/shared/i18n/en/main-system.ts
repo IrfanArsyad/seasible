@@ -197,6 +197,8 @@ export const MAIN_SYSTEM: Record<string, string> = {
     'connection refused, the SSH port is closed or wrong',
   'alamat tidak ditemukan': 'address not found',
   'host tidak terjangkau dari jaringan ini': 'host is unreachable from this network',
+  'koneksi ditutup server sebelum login selesai':
+    'the server closed the connection before login finished',
   'waktu habis. Biasanya sementara, coba lagi sebentar. Bila sering terjadi, host mati, port SSH diblokir firewall, atau IP Anda dibatasi sementara (ufw limit / fail2ban) karena terlalu banyak koneksi':
     'timed out. Usually temporary, try again shortly. If it happens often, the host is down, the SSH port is blocked by a firewall, or your IP is temporarily limited (ufw limit / fail2ban) for too many connections',
   'Periksa user SSH dan private key.': 'Check the SSH user and private key.',

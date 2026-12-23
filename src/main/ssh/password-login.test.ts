@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import type { AddressInfo } from 'node:net'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Server, utils, type Connection } from 'ssh2'
@@ -167,4 +167,23 @@ describe('login key dan password berdampingan', () => {
     await login(host({ privateKeyPath }), PASSWORD)
     expect(attempts).not.toContain('password')
   })
+})
+
+it('server yang menutup koneksi sebelum login selesai: gagal, tidak menggantung', async () => {
+  // Seperti sshd yang sedang dimatikan: banner terkirim, lalu koneksi ditutup baik-baik.
+  const closing = createServer((socket) => {
+    socket.on('error', () => undefined)
+    socket.end('SSH-2.0-OpenSSH_9.6\r\n')
+  })
+  await new Promise<void>((resolve) => closing.listen(0, '127.0.0.1', resolve))
+  try {
+    const { port } = closing.address() as AddressInfo
+    const error = await connectSsh(
+      { host: '127.0.0.1', port, username: 'deploy', password: PASSWORD, readyTimeout: 60_000 },
+      null
+    ).catch((reason: unknown) => reason)
+    expect(issueOf(error)).toBe('network')
+  } finally {
+    closing.close()
+  }
 })

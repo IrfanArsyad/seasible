@@ -51,6 +51,7 @@ function start(): void {
         container.runs.cancelAll()
         container.alerts.stop()
         container.monitoring.stop()
+        container.fixes.dispose()
         container.terminal.closeAll()
         container.files.dispose()
       })

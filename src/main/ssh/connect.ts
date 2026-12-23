@@ -156,6 +156,16 @@ export function connectSsh(
       client.end()
       reject(verifyError ?? describeSshError(error, target, authKindOf(config)))
     })
+    // Server yang menutup koneksi baik-baik sebelum login (misalnya sedang restart) tidak memicu
+    // `error`, hanya `close`.
+    client.on('close', () => {
+      if (settled) return
+      settled = true
+      reject(
+        verifyError ??
+          new SshNetworkError(`${target}: ${t('koneksi ditutup server sebelum login selesai')}.`)
+      )
+    })
     // Banyak server meminta password lewat keyboard-interactive, bukan metode password biasa.
     const password = typeof config.password === 'string' ? config.password : undefined
     if (password !== undefined) {

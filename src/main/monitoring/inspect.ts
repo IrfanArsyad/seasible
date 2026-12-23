@@ -36,6 +36,32 @@ export function rootPrelude(sudoPassword: string | null): string {
   ].join('\n')
 }
 
+/**
+ * Folder kerja perbaikan yang dilepas di server (lihat `fix-script.ts`), hanya bisa dibaca root.
+ * Isi /run hilang sendiri saat server restart.
+ */
+export const FIX_WORK_DIR =
+  'D=/run; [ -d "$D" ] && [ -w "$D" ] || D=${HOME:-/root}; D=$D/seasible-fix'
+/** Benar bila perbaikan itu masih berjalan. */
+export const FIX_RUNNING =
+  '[ -f "$D/pid" ] && [ ! -f "$D/code" ] && kill -0 "$(cat "$D/pid")" 2>/dev/null'
+
+/** Fungsi shell: mencetak nama firewall selain UFW yang sedang menyaring koneksi masuk. */
+export const OTHER_FIREWALL = String.raw`other_firewall() {
+  # UFW yang menyala juga memakai iptables, jadi bukan "firewall lain".
+  ufw status 2>/dev/null | grep -qi '^Status: active' && return 1
+  for fw in firewalld csf shorewall; do
+    [ "$(systemctl is-active "$fw" 2>/dev/null)" = active ] && { echo "$fw"; return 0; }
+  done
+  if nft list ruleset 2>/dev/null | awk '
+    /hook input/ { i = 1; if (/policy drop/) f = 1 }
+    /^\t}/ { i = 0 }
+    i && /^\t\t(counter packets [0-9]+ bytes [0-9]+ )?(drop|reject)/ { f = 1 }
+    END { exit !f }'; then echo nftables; return 0; fi
+  { iptables -S INPUT; ip6tables -S INPUT; } 2>/dev/null | grep -qE '^-(P INPUT DROP|A INPUT -j (DROP|REJECT))' || return 1
+  echo iptables
+}`
+
 const SCRIPTS: Record<InspectSection, string> = {
   processes: [
     'echo @@top',
@@ -84,15 +110,26 @@ const SCRIPTS: Record<InspectSection, string> = {
     "run journalctl -u ssh -u sshd --since -24h --no-pager -o short-iso 2>/dev/null | grep -E 'Failed password|Invalid user|authentication failure|Connection closed by invalid' | tail -n 80"
   ].join('\n'),
   security: [
-    'echo @@updates',
-    'if command -v apt >/dev/null 2>&1; then apt list --upgradable 2>/dev/null | tail -n +2 | head -n 400;',
-    'elif command -v dnf >/dev/null 2>&1; then dnf -q check-update 2>/dev/null | head -n 400; fi',
+    // Simulasi apt menunjukkan yang benar-benar akan dipasang; `apt list` juga memuat paket yang
+    // ditahan, sehingga daftarnya tidak pernah kosong walau sudah diperbarui.
+    'if command -v apt-get >/dev/null 2>&1; then echo "@@pm apt"; echo @@updates; apt list --upgradable 2>/dev/null | tail -n +2 | head -n 400',
+    "  echo @@sim; apt-get -s -o APT::Get::Upgrade-Allow-New=true upgrade 2>/dev/null | grep -E '^(Inst |[0-9]+ upgraded)' | head -n 800",
+    // Jumlah daftar paket, kapan terakhir diambil, dan jam server: daftar lama terlihat "terbaru".
+    '  echo @@lists; [ -d /var/lib/apt/lists ] && { ls /var/lib/apt/lists | grep -c _Packages; stat -c %Y /var/lib/apt/lists /var/lib/apt/lists/partial /var/lib/apt/periodic/update-success-stamp 2>/dev/null | sort -n | tail -n 1; date +%s; }',
+    // check-update: 0 tidak ada, 100 ada update, selain itu gagal dibaca.
+    'else for pm in dnf yum; do command -v $pm >/dev/null 2>&1 || continue; echo "@@pm $pm"',
+    '  out=$(run timeout 35 $pm -q check-update 2>/dev/null); code=$?; echo @@updates; printf "%s\\n" "$out" | head -n 400; echo "@@pmcode $code"; break; done; fi',
     'echo @@reboot',
-    '[ -f /var/run/reboot-required ] && echo yes && cat /var/run/reboot-required.pkgs 2>/dev/null',
+    'if [ -f /var/run/reboot-required ]; then echo yes; cat /var/run/reboot-required.pkgs 2>/dev/null',
+    'elif command -v needs-restarting >/dev/null 2>&1; then needs-restarting -r >/dev/null 2>&1; [ $? = 1 ] && echo yes; fi',
+    'echo @@fix',
+    `run sh -c ${quote(`${FIX_WORK_DIR}; ${FIX_RUNNING} && echo yes`)} 2>/dev/null`,
     'echo @@ufw',
     'run ufw status verbose 2>/dev/null | head -n 80',
     'echo @@nft',
     'command -v ufw >/dev/null 2>&1 || run nft list ruleset 2>/dev/null | head -n 60',
+    'echo @@otherfw',
+    `run sh -c ${quote(`${OTHER_FIREWALL}\nother_firewall`)} 2>/dev/null`,
     'echo @@f2b',
     'run fail2ban-client status sshd 2>/dev/null',
     'echo @@sshd',
@@ -355,6 +392,53 @@ export function parseContainers(parts: Map<string, string[]>): InspectContainer[
   return rows.sort((a, b) => rank(a.state) - rank(b.state) || a.name.localeCompare(b.name))
 }
 
+type Updates = Pick<
+  HostInspect,
+  | 'packageManager'
+  | 'updatesUnknown'
+  | 'updatesStaleDays'
+  | 'updates'
+  | 'securityUpdates'
+  | 'heldUpdates'
+>
+
+/** Daftar paket apt yang lebih lama dari ini tidak dipercaya; biasanya diperbarui tiap hari. */
+const STALE_DAYS = 7
+
+export function parseUpdates(parts: Map<string, string[]>): Updates {
+  const pm = (lines(parts, 'pm')[0]?.trim() ?? '') as NonNullable<Updates['packageManager']>
+  const listed = lines(parts, 'updates')
+  const count = (rows: string[]): Pick<Updates, 'updates' | 'securityUpdates'> => ({
+    updates: rows.map((l) => l.replace(/^Inst /, '').split(/[/\s]/)[0]).filter(Boolean),
+    securityUpdates: rows.filter((l) => /security/i.test(l)).length
+  })
+  if (pm !== 'apt') {
+    const code = lines(parts, 'pmcode')[0]?.trim()
+    // Setelah "Obsoleting Packages" isinya paket pengganti, bukan update.
+    const end = listed.findIndex((l) => /^Obsoleting/i.test(l))
+    const rows = (end < 0 ? listed : listed.slice(0, end)).filter((l) => /^\S+\.\S+\s+\S/.test(l))
+    return {
+      packageManager: pm,
+      updatesUnknown: !pm || (code !== '0' && code !== '100'),
+      ...count(rows)
+    }
+  }
+  const [lists, updated, now] = lines(parts, 'lists').map(Number)
+  const age = lists === 0 ? -1 : Math.floor((now - updated) / 86_400)
+  const stale = age === -1 || age > STALE_DAYS ? { updatesStaleDays: age } : {}
+  const sim = lines(parts, 'sim')
+  if (!sim.some((l) => /^\d+ upgraded/.test(l)))
+    return { packageManager: pm, ...stale, ...count(listed) }
+  // `Inst nama [versi lama] (versi baru ...)`; tanpa versi lama berarti paket tambahan.
+  const planned = count(sim.filter((l) => /^Inst \S+ \[/.test(l)))
+  return {
+    packageManager: pm,
+    ...stale,
+    ...planned,
+    heldUpdates: Math.max(0, listed.length - (planned.updates?.length ?? 0))
+  }
+}
+
 /** Rakit hasil satu bagian dari output skrip. */
 export function parseInspect(section: InspectSection, output: string): HostInspect {
   const parts = sections(output)
@@ -392,7 +476,6 @@ export function parseInspect(section: InspectSection, output: string): HostInspe
         authFailures: lines(parts, 'auth')
       }
     case 'security': {
-      const updates = lines(parts, 'updates').filter((l) => !/^(Listing|Last metadata)/.test(l))
       const reboot = lines(parts, 'reboot')
       const sshd: Record<string, string> = {}
       for (const line of lines(parts, 'sshd')) {
@@ -401,11 +484,12 @@ export function parseInspect(section: InspectSection, output: string): HostInspe
       }
       return {
         ...base,
-        updates: updates.map((l) => l.split(/[/\s]/)[0]).filter(Boolean),
-        securityUpdates: updates.filter((l) => /security/i.test(l)).length,
+        ...parseUpdates(parts),
+        fixRunning: lines(parts, 'fix')[0]?.trim() === 'yes',
         rebootRequired: reboot[0]?.trim() === 'yes',
         rebootPackages: reboot.slice(1).map((l) => l.trim()),
         firewall: text('ufw') || text('nft'),
+        otherFirewall: text('otherfw').trim(),
         fail2ban: text('f2b'),
         sshd,
         logins: parseLogins(parts),

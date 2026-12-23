@@ -14,6 +14,7 @@ import { CommandService } from '../services/command.service'
 import { ProvisioningService } from '../services/provisioning.service'
 import { emptyRuns, RunService, type RunData } from '../services/run.service'
 import { CloneService } from '../services/clone.service'
+import { HostFixService } from '../services/host-fix.service'
 import { MonitoringService } from '../services/monitoring.service'
 import { SettingsService } from '../services/settings.service'
 import { SshService } from '../services/ssh.service'
@@ -59,6 +60,7 @@ export interface Container {
   workflows: WorkflowService
   database: DatabaseService
   monitoring: MonitoringService
+  fixes: HostFixService
   alerts: AlertService
   terminal: TerminalService
   files: FileService
@@ -155,6 +157,7 @@ export async function createContainer(): Promise<Container> {
     workflows,
     database: new DatabaseService(runs),
     monitoring,
+    fixes: new HostFixService({ connector, inventory, events: windowEventBus }),
     terminal: new TerminalService({ connector, inventory, events: windowEventBus }),
     files: new FileService({
       connector,

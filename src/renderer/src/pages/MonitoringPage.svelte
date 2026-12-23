@@ -5,6 +5,7 @@
   import Page from '../lib/components/layout/Page.svelte'
   import HostDetailSheet from '../lib/components/features/monitoring/HostDetailSheet.svelte'
   import HostMonitorCard from '../lib/components/features/monitoring/HostMonitorCard.svelte'
+  import type { DetailTab } from '../lib/components/features/monitoring/detail/tabs'
   import ServerAlerts from '../lib/components/features/monitoring/ServerAlerts.svelte'
   import {
     Button,
@@ -37,7 +38,7 @@
   let query = $state('')
   let sort = $state<Sort>('problem')
   let openHostId = $state<string | null>(null)
-  let openFocus = $state<'services' | undefined>(undefined)
+  let openFocus = $state<DetailTab | undefined>(undefined)
 
   providePageContext('monitoring', () => {
     const host = openHostId ? inventory.hosts.find((h) => h.id === openHostId) : null
@@ -131,7 +132,7 @@
   )
   const openHost = $derived(inventory.hosts.find((h) => h.id === openHostId) ?? null)
 
-  function open(host: Host, focus?: 'services'): void {
+  function open(host: Host, focus?: DetailTab): void {
     openFocus = focus
     openHostId = host.id
   }
@@ -293,7 +294,7 @@
 
     <p class="text-xs leading-relaxed text-zinc-500">
       {t(
-        'Seasible hanya membaca /proc dan perintah standar, tidak mengubah apa pun di server. Koneksi memakai user dan private key host (atau ssh-agent dan key default), dan fingerprint server dicek terhadap ~/.ssh/known_hosts.'
+        'Pemantauan hanya membaca /proc dan perintah standar; server baru berubah bila Anda menjalankan aksi atau perbaikan. Koneksi memakai user dan private key host (atau ssh-agent dan key default), dan fingerprint server dicek terhadap ~/.ssh/known_hosts.'
       )}
     </p>
   {/if}

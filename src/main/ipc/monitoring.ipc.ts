@@ -1,10 +1,21 @@
 import { IpcChannels } from '@shared/ipc'
-import type { ContainerAction, DiskCleanup, InspectSection, ServiceAction } from '@shared/types'
+import type {
+  ContainerAction,
+  DiskCleanup,
+  InspectSection,
+  SecurityFixId,
+  ServiceAction
+} from '@shared/types'
 import type { AlertService } from '../services/alert.service'
+import type { HostFixService } from '../services/host-fix.service'
 import type { MonitoringService } from '../services/monitoring.service'
 import { handle } from './handle'
 
-export function registerMonitoringIpc(monitoring: MonitoringService, alerts: AlertService): void {
+export function registerMonitoringIpc(
+  monitoring: MonitoringService,
+  alerts: AlertService,
+  fixes: HostFixService
+): void {
   const ch = IpcChannels.monitoring
   handle(ch.snapshot, async (hostIds: string[]) => {
     const metrics = await monitoring.snapshot(Array.isArray(hostIds) ? hostIds.map(String) : [])
@@ -35,4 +46,10 @@ export function registerMonitoringIpc(monitoring: MonitoringService, alerts: Ale
   handle(ch.containerAction, (hostId: string, id: string, action: ContainerAction) =>
     monitoring.containerAction(String(hostId), String(id), action)
   )
+  handle(ch.fixes, () => fixes.list())
+  handle(ch.startFix, (hostId: string, ids: SecurityFixId[]) =>
+    fixes.start(String(hostId), Array.isArray(ids) ? ids : [])
+  )
+  handle(ch.resumeFix, (hostId: string) => fixes.resume(String(hostId)))
+  handle(ch.dismissFix, (hostId: string) => fixes.dismiss(String(hostId)))
 }

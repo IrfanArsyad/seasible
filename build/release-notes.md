@@ -1,3 +1,7 @@
+- Monitoring, tab Keamanan: "Perbarui paket" sekarang benar-benar berjalan langsung di server, dengan output yang tampil di situ. Sebelumnya tombol itu hanya mengisi halaman Perintah dan menunggu dijalankan lagi.
+- Pembaruan tetap diselesaikan server walau koneksi putus atau Seasible ditutup, menunggu bila apt sedang dipakai proses lain, dan mendukung apt maupun dnf/yum. Bila gagal, penyebabnya ditulis dalam kalimat biasa.
+- Firewall dan fail2ban mengikuti port SSH yang dipakai. Firewall tidak dinyalakan bila firewall lain sudah aktif, dan dimatikan lagi sendiri bila tidak bisa menyala dengan benar, supaya server tidak terkunci.
+- Tombol yang berulang diringkas: satu tombol Perbaiki di Keamanan dan satu tombol Bersihkan di Penyimpanan, keduanya dengan pilihan centang. Disk cukup diklik untuk dianalisa.
 - Seasible sekarang juga ada untuk Mac (macOS 13 ke atas), untuk chip Apple maupun Intel. Shortcut, menu bar, Finder, dan Keychain menyesuaikan kebiasaan di Mac. Versi Windows tetap seperti biasa.
 - Setelan yang diekspor dari Windows bisa diimpor di Mac: private key dicari otomatis di folder .ssh Mac.
 - Memperbesar huruf di terminal dan editor lewat touchpad sekarang bertahap, tidak lagi melompat.

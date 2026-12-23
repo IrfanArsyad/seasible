@@ -34,8 +34,8 @@ export const MONITORING: Record<string, string> = {
   'Nonaktif, tidak dipantau:': 'Disabled, not monitored:',
   '{name} aktif lagi.': '{name} is enabled again.',
   Aktifkan: 'Enable',
-  'Seasible hanya membaca /proc dan perintah standar, tidak mengubah apa pun di server. Koneksi memakai user dan private key host (atau ssh-agent dan key default), dan fingerprint server dicek terhadap ~/.ssh/known_hosts.':
-    'Seasible only reads /proc and standard commands and never changes anything on the server. Connections use the host user and private key (or ssh-agent and default keys), and the server fingerprint is checked against ~/.ssh/known_hosts.',
+  'Pemantauan hanya membaca /proc dan perintah standar; server baru berubah bila Anda menjalankan aksi atau perbaikan. Koneksi memakai user dan private key host (atau ssh-agent dan key default), dan fingerprint server dicek terhadap ~/.ssh/known_hosts.':
+    'Monitoring only reads /proc and standard commands; the server only changes when you run an action or a fix. Connections use the host user and private key (or ssh-agent and default keys), and the server fingerprint is checked against ~/.ssh/known_hosts.',
 
   /* ---------- Kartu host dan status ---------- */
   Detail: 'Details',
@@ -225,10 +225,7 @@ export const MONITORING: Record<string, string> = {
   'Tanpa root, sebagian log bisa tidak terbaca.': 'Without root, some logs may be unreadable.',
 
   /* ---------- Tab penyimpanan ---------- */
-  Analisa: 'Analyze',
   'Tidak ada filesystem dari disk fisik.': 'No filesystems from physical disks.',
-  'Cari apa yang memenuhi disk: folder dan file terbesar, file terhapus yang masih dipakai proses, log, Docker, cache, dan selisih yang tidak terlihat.':
-    'Find what is filling the disk: the largest folders and files, deleted files still held by processes, logs, Docker, cache, and hidden differences.',
   'Analisa {mount}': 'Analyze {mount}',
   'Perangkat blok (lsblk)': 'Block devices (lsblk)',
 
@@ -247,10 +244,13 @@ export const MONITORING: Record<string, string> = {
   'UFW aktif.': 'UFW is active.',
   'UFW terpasang tapi tidak aktif. Semua port yang mendengarkan bisa diakses dari luar.':
     'UFW is installed but inactive. All listening ports are reachable from outside.',
-  'Aturan nftables terpasang.': 'nftables rules are in place.',
+  'Firewall {name} aktif.': 'The {name} firewall is active.',
+  'Daftar paket belum pernah diambil, jadi pembaruannya belum diketahui.':
+    'The package lists have never been downloaded, so updates are unknown.',
+  'Daftar paket terakhir diambil {n} hari lalu, jadi pembaruan terbaru belum diketahui.':
+    'The package lists were last downloaded {n} days ago, so newer updates are unknown.',
   'Tidak ditemukan firewall (ufw/nftables).': 'No firewall found (ufw/nftables).',
   'Tidak bisa dicek tanpa root.': 'Cannot be checked without root.',
-  'Aktifkan UFW (SSH tetap dibuka)': 'Enable UFW (keeps SSH open)',
   'Proteksi brute force SSH': 'SSH brute force protection',
   'fail2ban aktif: {banned} IP sedang diblokir, {failed} percobaan gagal tercatat.':
     'fail2ban is active: IPs banned now: {banned}, failed attempts logged: {failed}.',
@@ -282,7 +282,58 @@ export const MONITORING: Record<string, string> = {
   '{n} paket bisa diperbarui': 'Updatable packages: {n}',
   'Aturan firewall': 'Firewall rules',
 
+  /* ---------- Perbaikan keamanan ---------- */
+  Perbaiki: 'Fix',
+  'Perbaiki {name}': 'Fix {name}',
+  'Pilih yang mau dikerjakan. Langsung dijalankan di server ini sebagai root.':
+    'Choose what to do. It runs on this server right away, as root.',
+  'Server ini memakai su untuk root, jadi perintahnya dibuka di halaman Perintah.':
+    'This server uses su for root, so the commands open on the Commands page.',
+  'Buka di Perintah': 'Open in Commands',
+  'Perintah utamanya': 'Main commands',
+  'Memasang semua pembaruan yang tersedia. File konfigurasi yang pernah Anda ubah tetap dipakai. Layanan yang diperbarui bisa restart sebentar.':
+    'Installs all available updates. Configuration files you have changed are kept. Updated services may restart briefly.',
+  'IP yang berulang kali gagal login SSH diblokir sementara.':
+    'IPs that keep failing SSH logins are blocked for a while.',
+  'Login SSH sebagai root dengan password dimatikan. Login root dengan key dan login user lain tidak berubah.':
+    'SSH login as root with a password is turned off. Root login with a key and logins of other users stay the same.',
+  'Nyalakan firewall (UFW)': 'Turn on the firewall (UFW)',
+  'Port SSH, 80, 443, dan semua port yang sedang dipakai layanan tetap terbuka. Port lain tertutup sampai Anda mengizinkannya.':
+    'The SSH port, 80, 443, and every port a service is using now stay open. Other ports are closed until you allow them.',
+  'Semua layanan di server berhenti 1-2 menit. Dikerjakan paling akhir, dan hanya bila langkah lain berhasil.':
+    'Every service on the server stops for 1-2 minutes. Done last, and only if the other steps succeed.',
+  'Daftar pembaruan tidak bisa dibaca dari {name}.':
+    'The list of updates could not be read from {name}.',
+  'Hanya bisa dicek di sistem yang memakai apt, dnf, atau yum.':
+    'Can only be checked on systems that use apt, dnf, or yum.',
+  'Sudah terbaru. {n} paket masih ditahan apt karena dirilis bertahap atau di-hold.':
+    'Up to date. Packages still held back by apt (phased release or on hold): {n}.',
+  Perbaikan: 'Fix progress',
+  'Perbaikan selesai': 'Fix finished',
+  'Perbaikan gagal': 'Fix failed',
+  'Memulai…': 'Starting…',
+  'Menunggu proses lain di server selesai…': 'Waiting for another process on the server to finish…',
+  'Koneksi putus': 'Connection lost',
+  'Koneksi putus, menyambung lagi…': 'Connection lost, reconnecting…',
+  'Sedang dikerjakan di server…': 'Working on the server…',
+  'Sembunyikan output': 'Hide output',
+  'Tampilkan output': 'Show output',
+  'Berjalan di server, jadi tetap diselesaikan walau halaman ini atau Seasible ditutup. Update besar bisa beberapa menit.':
+    'This runs on the server, so it finishes even if you close this page or Seasible. Large updates can take several minutes.',
+  '{host}: perbaikan selesai': '{host}: fix finished',
+  '{host}: perbaikan gagal': '{host}: fix failed',
+  '{host}: koneksi putus': '{host}: connection lost',
+  'Lihat kemajuannya': 'View progress',
+  Diperbaiki: 'Fixing',
+
   /* ---------- Analisa disk ---------- */
+  'Klik satu disk untuk mencari apa yang memenuhinya: folder dan file terbesar, log, Docker, cache, dan file terhapus yang masih dipakai proses.':
+    'Click a disk to find what is filling it: the largest folders and files, logs, Docker, cache, and deleted files still held by processes.',
+  '+{n} file lagi': '+{n} more files',
+  'Membersihkan {label} ({step}/{total})…': 'Cleaning {label} ({step}/{total})…',
+  'Bersihkan disk {mount}': 'Clean up disk {mount}',
+  'Hanya menghapus data yang bisa dibuat ulang. Pilih yang mau dibersihkan.':
+    'Only deletes data that can be recreated. Choose what to clean up.',
   'Log journal lama dihapus sampai ukurannya 200 MB. Log terbaru tetap ada.':
     'Old journal logs are deleted until the journal is 200 MB. Recent logs are kept.',
   'File log hasil rotasi (.gz, .1, .old) di /var/log dihapus. Log yang sedang ditulis tidak disentuh.':
@@ -299,10 +350,6 @@ export const MONITORING: Record<string, string> = {
   Bersihkan: 'Clean up',
   'Service ini masih memegang file yang sudah dihapus. Restart menutup file itu sehingga ruangnya kembali. Layanan akan berhenti sebentar.':
     'This service still holds files that were deleted. Restarting closes them so the space is freed. The service stops briefly.',
-  'Pangkas ke 200 MB': 'Trim to 200 MB',
-  'Hapus log lama': 'Delete old logs',
-  'Bersihkan image lama': 'Clean up old images',
-  'Hapus revisi lama': 'Delete old revisions',
   'Analisa disk {mount}': 'Disk analysis {mount}',
   'Menghitung… disk besar bisa butuh sampai 1 menit.':
     'Calculating… large disks can take up to 1 minute.',
@@ -332,7 +379,6 @@ export const MONITORING: Record<string, string> = {
   'tab Proses': 'Processes tab',
   'Pemakan disk umum': 'Common disk hogs',
   'Kernel lama': 'Old kernels',
-  'Hapus kernel lama': 'Remove old kernels',
   '{n} kernel terpasang, yang berjalan {running}. Kernel lama dan paket yang tidak dipakai bisa dihapus dengan apt autoremove.':
     'Installed kernels: {n}, running: {running}. Old kernels and unused packages can be removed with apt autoremove.',
   'Tidak ada tempat umum yang memakan lebih dari 50 MB.':
