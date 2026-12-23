@@ -32,6 +32,7 @@ export function parentOf(path: string): string | null {
  * di main process, jadi tetap jalan saat pindah halaman; kemajuannya datang lewat event.
  */
 class FilesStore {
+  /** Server yang dipilih; baru terhubung setelah `connectHost` dan `listing` terisi. */
   hostId = $state('')
   listing = $state.raw<RemoteListing | null>(null)
   loading = $state(false)
@@ -128,14 +129,33 @@ class FilesStore {
     }
   }
 
-  /** Buka server: folder terakhir yang dibuka di server itu, atau folder home. */
-  async selectHost(hostId: string): Promise<void> {
-    if (!hostId) return
+  /**
+   * Pilih server tanpa menghubungkannya. Server yang sedang terbuka ditutup, supaya daftar yang
+   * tampil tidak pernah milik server lain dari yang terpilih.
+   */
+  choose(hostId: string): void {
+    if (hostId === this.hostId) return
+    this.disconnect()
     this.hostId = hostId
-    this.listing = null
-    this.history = []
+  }
+
+  /** Buka server terpilih: folder terakhir yang dibuka di server itu, atau folder home. */
+  async connectHost(): Promise<void> {
     // Folder terakhir bisa sudah tidak ada: main process membuka home sebagai gantinya.
-    await this.open(savedPaths()[hostId] ?? null, { remember: false, orHome: true })
+    await this.open(savedPaths()[this.hostId] ?? null, { remember: false, orHome: true })
+  }
+
+  /** Tutup server (atau batalkan koneksi yang sedang dibuka). Transfer yang berjalan tetap lanjut. */
+  disconnect(): void {
+    if (this.listing || this.loading) void api.files.reset(this.hostId).catch(() => undefined)
+    this.request++
+    this.listing = null
+    this.loading = false
+    this.error = null
+    this.selected = []
+    this.filter = ''
+    this.history = []
+    this.requested = null
   }
 
   async open(
@@ -163,15 +183,21 @@ class FilesStore {
       this.listing = listing
       localStorage.setItem(PATH_KEY, JSON.stringify({ ...savedPaths(), [hostId]: listing.path }))
     } catch (error) {
-      if (id === this.request) this.error = (error as Error).message
+      // Sudah diputus atau pindah folder: kegagalannya tidak perlu diberitakan.
+      if (id !== this.request) return
+      this.error = (error as Error).message
       throw error
     } finally {
       if (id === this.request) this.loading = false
     }
   }
 
-  /** Muat ulang folder terbuka, atau coba lagi folder yang terakhir gagal dibuka. */
+  /** Muat ulang folder terbuka, atau coba lagi folder atau koneksi yang terakhir gagal dibuka. */
   refresh(): Promise<void> {
+    if (!this.listing)
+      return this.requested
+        ? this.open(this.requested, { remember: false, orHome: true })
+        : this.connectHost()
     return this.open(this.error ? this.requested : this.path, { remember: this.error !== null })
   }
 

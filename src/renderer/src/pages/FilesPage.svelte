@@ -60,10 +60,12 @@
   onMount(() => {
     void attempt(async () => {
       await inventory.load()
-      const current = inventory.activeHosts.find((h) => h.id === files.hostId)
-      if (current && files.listing) return void files.refresh().catch(() => undefined)
-      const first = current ?? inventory.activeHosts[0]
-      if (first) await files.selectHost(first.id)
+      const hosts = inventory.activeHosts
+      // Server baru dibuka setelah pengguna menekan Hubungkan. Yang masih terbuka dari kunjungan
+      // sebelumnya cukup dimuat ulang.
+      if (!hosts.some((h) => h.id === files.hostId))
+        files.choose(hosts.length === 1 ? hosts[0].id : '')
+      else if (files.listing) await files.refresh().catch(() => undefined)
     })
   })
 
@@ -226,7 +228,7 @@
     {
       label: t('Ke folder home'),
       icon: 'user',
-      disabled: !listing?.home,
+      disabled: !!listing && !listing.home,
       onselect: () => void attempt(() => files.open(listing?.home ?? null))
     },
     {
@@ -271,9 +273,11 @@
   }
 
   async function forgetKey(): Promise<void> {
-    if (!host) return
-    await forgetHostKey(host)
-    await attempt(() => files.refresh())
+    const target = host
+    const { error } = files
+    if (!target || !(await forgetHostKey(target))) return
+    // Selama menunggu, pengguna bisa sudah memutus atau memilih server lain: jangan dibuka lagi.
+    if (files.hostId === target.id && files.error === error) await attempt(() => files.refresh())
   }
 
   function hasFiles(event: DragEvent): boolean {
@@ -302,9 +306,27 @@
         placeholder={t('Pilih server')}
         options={hostOptions}
         value={files.hostId}
-        onchange={(value: string) => void attempt(() => files.selectHost(value))}
+        onchange={(value: string) => files.choose(value)}
         triggerClass="w-56"
       />
+      {#if listing}
+        <Button variant="secondary" icon="power" onclick={() => files.disconnect()}>
+          {t('Putuskan')}
+        </Button>
+      {:else}
+        <Button
+          variant="primary"
+          icon="plug"
+          disabled={!host}
+          loading={files.loading}
+          onclick={(event: MouseEvent) => {
+            // Klik kedua dari klik ganda di "Putuskan" jatuh di tombol ini.
+            if (event.detail <= 1) void attempt(() => files.connectHost())
+          }}
+        >
+          {t('Hubungkan')}
+        </Button>
+      {/if}
       <Button
         variant={showTransfers ? 'soft' : 'secondary'}
         icon="download"
@@ -356,85 +378,88 @@
           }}
           ondrop={drop}
         >
-          <!-- Panel sempit (mis. panel transfer terbuka): lokasi folder pindah ke baris sendiri. -->
-          <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2.5">
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              icon="chevronLeft"
-              tooltip={t('Kembali')}
-              disabled={!files.canGoBack || files.loading}
-              onclick={() => attempt(() => files.back())}
-            />
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              icon="arrowUp"
-              tooltip={t('Folder induk (Backspace)')}
-              disabled={!files.path || files.path === '/' || files.loading}
-              onclick={() => attempt(() => files.up())}
-            />
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              icon="refresh"
-              tooltip={t('Muat ulang')}
-              disabled={!files.hostId || files.loading}
-              onclick={refresh}
-            />
-            <div
-              class="order-last flex min-w-0 basis-full @4xl:order-none @4xl:flex-1 @4xl:basis-0"
-            >
-              <PathBar
-                path={files.path}
-                home={listing?.home}
-                onopen={(path) => void attempt(() => files.open(path))}
+          <!-- Juga saat gagal terhubung: folder terakhir bisa bermasalah, jadi folder lain bisa dituju. -->
+          {#if listing || (host && files.error)}
+            <!-- Panel sempit (mis. panel transfer terbuka): lokasi folder pindah ke baris sendiri. -->
+            <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                icon="chevronLeft"
+                tooltip={t('Kembali')}
+                disabled={!files.canGoBack || files.loading}
+                onclick={() => attempt(() => files.back())}
               />
-            </div>
-            <div class="min-w-28 flex-1 @4xl:w-48 @4xl:flex-none">
-              <Input
-                icon="search"
-                placeholder={t('Saring folder ini')}
-                bind:value={files.filter}
-                aria-label={t('Saring folder ini')}
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                icon="arrowUp"
+                tooltip={t('Folder induk (Backspace)')}
+                disabled={!files.path || files.path === '/' || files.loading}
+                onclick={() => attempt(() => files.up())}
               />
-            </div>
-            <DropdownMenu items={viewMenu}>
-              {#snippet trigger(props)}
-                <Button
-                  {...props}
-                  size="icon-sm"
-                  variant="ghost"
-                  icon="more"
-                  tooltip={t('Tampilan')}
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                icon="refresh"
+                tooltip={t('Muat ulang')}
+                disabled={!files.hostId || files.loading}
+                onclick={refresh}
+              />
+              <div
+                class="order-last flex min-w-0 basis-full @4xl:order-none @4xl:flex-1 @4xl:basis-0"
+              >
+                <PathBar
+                  path={files.path}
+                  home={listing?.home}
+                  onopen={(path) => void attempt(() => files.open(path))}
                 />
-              {/snippet}
-            </DropdownMenu>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="plus"
-              aria-label={t('Folder baru')}
-              title={t('Folder baru')}
-              disabled={!files.path}
-              onclick={() => (newFolderOpen = true)}
-            >
-              <span class="hidden @md:inline">{t('Folder baru')}</span>
-            </Button>
-            <DropdownMenu items={uploadMenu}>
-              {#snippet trigger(props)}
-                <Button
-                  {...props}
-                  size="sm"
-                  variant="primary"
-                  icon="arrowUp"
-                  disabled={!files.path}
-                >
-                  {t('Unggah')}
-                </Button>
-              {/snippet}
-            </DropdownMenu>
-          </div>
+              </div>
+              <div class="min-w-28 flex-1 @4xl:w-48 @4xl:flex-none">
+                <Input
+                  icon="search"
+                  placeholder={t('Saring folder ini')}
+                  bind:value={files.filter}
+                  aria-label={t('Saring folder ini')}
+                />
+              </div>
+              <DropdownMenu items={viewMenu}>
+                {#snippet trigger(props)}
+                  <Button
+                    {...props}
+                    size="icon-sm"
+                    variant="ghost"
+                    icon="more"
+                    tooltip={t('Tampilan')}
+                  />
+                {/snippet}
+              </DropdownMenu>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="plus"
+                aria-label={t('Folder baru')}
+                title={t('Folder baru')}
+                disabled={!files.path}
+                onclick={() => (newFolderOpen = true)}
+              >
+                <span class="hidden @md:inline">{t('Folder baru')}</span>
+              </Button>
+              <DropdownMenu items={uploadMenu}>
+                {#snippet trigger(props)}
+                  <Button
+                    {...props}
+                    size="sm"
+                    variant="primary"
+                    icon="arrowUp"
+                    disabled={!files.path}
+                  >
+                    {t('Unggah')}
+                  </Button>
+                {/snippet}
+              </DropdownMenu>
+            </div>
+          {/if}
 
           {#if listing && !listing.asRoot}
             <Alert tone="warning" variant="banner" icon="lock">
@@ -484,6 +509,21 @@
             <div class="flex flex-1 items-center justify-center gap-2 text-sm text-zinc-500">
               <Spinner />
               {t('Menghubungkan ke {host}…', { host: host?.name ?? '' })}
+              <Button size="sm" variant="ghost" onclick={() => files.disconnect()}>
+                {t('Batal')}
+              </Button>
+            </div>
+          {:else if !listing && !files.error}
+            <div class="flex flex-1 items-center justify-center">
+              <EmptyState
+                icon="plug"
+                title={host
+                  ? t('Belum terhubung ke {host}', { host: host.name })
+                  : t('Pilih server')}
+                description={host
+                  ? t('Tekan Hubungkan untuk membuka file di server ini.')
+                  : t('Pilih server di kanan atas, lalu tekan Hubungkan untuk membuka filenya.')}
+              />
             </div>
           {:else if listing}
             <!-- svelte-ignore a11y_no_static_element_interactions -->

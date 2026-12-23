@@ -450,6 +450,40 @@ code {
   right: 336px;
 }
 
+/* ---------- Editor file: skema Mariana dari Sublime Text ---------- */
+
+/*
+ * Sama di tema terang dan gelap. Variabel aplikasi diganti di dalam kelas ini, jadi panel dan
+ * baris status di sekitar editor ikut sewarna. Warna sintaksnya di lib/editor/mariana.ts.
+ */
+.editor-mariana {
+  color-scheme: dark;
+  --font-mono: Consolas, 'Cascadia Mono', 'JetBrains Mono Variable', monospace;
+  --code-line-height: 1.45;
+  --code-bg: #303841;
+  --code-active-line: transparent;
+  --code-selection: rgb(89 102 115 / 0.7);
+  --code-guide: rgb(166 172 185 / 0.16);
+  --code-guide-active: rgb(95 180 180 / 0.55);
+  --color-card: #303841;
+  --color-popover: #2b323a;
+  --color-muted: #3d4751;
+  --color-border: #46525c;
+  --color-input: #596673;
+  --color-white: #ffffff;
+  --color-zinc-50: #ffffff;
+  --color-zinc-100: #f0f3f7;
+  --color-zinc-200: #d8dee9;
+  --color-zinc-300: #d8dee9;
+  --color-zinc-400: #a6acb9;
+  --color-zinc-500: #a6acb9;
+  --color-zinc-600: #848b95;
+  --color-amber-400: #f9ae58;
+  --color-sky-400: #6699cc;
+  --scrollbar: rgb(166 172 185 / 0.35);
+  --scrollbar-hover: rgb(166 172 185 / 0.55);
+}
+
 /* ---------- Editor kode: penanda khusus Ansible ---------- */
 
 /* Nama modul (ansible.builtin.apt:) dan isi `- name:` (judul task) dibuat menonjol. */

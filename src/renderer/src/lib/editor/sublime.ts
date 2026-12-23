@@ -42,6 +42,7 @@ import {
   type Command
 } from '@codemirror/view'
 import { tk } from '@shared/i18n'
+import { currentColumn, isColumnDrag } from './table'
 
 /**
  * Perilaku ala Sublime Text untuk `CodeEditor`: shortcut keyboard, banyak kursor, pilihan
@@ -259,7 +260,7 @@ const openReplace: Command = (view) => {
 /* ---------- Ukuran huruf ---------- */
 
 const FONT_KEY = 'seasible.editor-font'
-const FONT = { min: 9, max: 28, initial: 12.5 }
+const FONT = { min: 9, max: 28, initial: 13.5 }
 
 function applyFont(view: EditorView, size: number): void {
   view.dom.style.setProperty('--editor-font-size', `${size}px`)
@@ -320,9 +321,7 @@ export function sublime({ onclose }: SublimeOptions = {}): Extension {
     EditorState.allowMultipleSelections.of(true),
     // Seperti Sublime, `$` dan `-` memisahkan kata: Ctrl+D di `$port` memilih `port` saja.
     Prec.highest(EditorState.languageData.of(() => [{ wordChars: '' }])),
-    rectangularSelection({
-      eventFilter: (event) => event.button === 1 || (event.button === 0 && event.altKey)
-    }),
+    rectangularSelection({ eventFilter: isColumnDrag }),
     crosshairCursor(),
     scrollPastEnd(),
     mouseAndFont,
@@ -393,6 +392,8 @@ export interface EditorStatus {
   cursors: number
   /** Jumlah karakter terpilih. */
   selected: number
+  /** Kolom tabel di posisi kursor, untuk TSV dan CSV. */
+  cell: { index: number; title: string } | null
 }
 
 export function readStatus(state: EditorState): EditorStatus {
@@ -402,7 +403,8 @@ export function readStatus(state: EditorState): EditorStatus {
     line: line.number,
     column: countColumn(line.text.slice(0, main.head - line.from), state.tabSize) + 1,
     cursors: ranges.length,
-    selected: ranges.reduce((n, r) => n + r.to - r.from, 0)
+    selected: ranges.reduce((n, r) => n + r.to - r.from, 0),
+    cell: currentColumn(state)
   }
 }
 

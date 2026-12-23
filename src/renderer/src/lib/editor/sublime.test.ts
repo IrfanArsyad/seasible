@@ -130,7 +130,8 @@ it('status menghitung kolom, kursor, dan karakter terpilih', () => {
     line: 2,
     column: 6,
     cursors: 1,
-    selected: 0
+    selected: 0,
+    cell: null
   })
   expect(readStatus(parse('‹ab› ‹cd›'))).toMatchObject({ cursors: 2, selected: 4 })
 })

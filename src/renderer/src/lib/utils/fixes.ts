@@ -25,7 +25,8 @@ export function canForgetHostKey(metrics: HostMetrics | undefined): boolean {
   return metrics?.issue === 'hostKey' && /berubah|\bchanged\b/i.test(metrics.error ?? '')
 }
 
-export async function forgetHostKey(host: Host): Promise<void> {
+/** false: pengguna membatalkan. */
+export async function forgetHostKey(host: Host): Promise<boolean> {
   const ok = await confirmDialog.ask({
     title: t('Lupakan fingerprint lama?'),
     message: t(
@@ -36,6 +37,7 @@ export async function forgetHostKey(host: Host): Promise<void> {
     danger: true
   })
   if (ok) await attempt(() => monitoring.forgetHostKey(host.id), t('Fingerprint lama dilupakan.'))
+  return ok
 }
 
 /** Langkah perbaikan untuk host yang belum bisa dihubungi, atau null bila tidak ada. */

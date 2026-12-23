@@ -30,6 +30,11 @@ export const FILES: Record<string, string> = {
   'Folder ini berisi sangat banyak item; hanya 5000 pertama yang ditampilkan.':
     'This folder has a lot of items; only the first 5000 are shown.',
   'Menghubungkan ke {host}…': 'Connecting to {host}…',
+  'Belum terhubung ke {host}': 'Not connected to {host}',
+  'Tekan Hubungkan untuk membuka file di server ini.':
+    'Press Connect to open the files on this server.',
+  'Pilih server di kanan atas, lalu tekan Hubungkan untuk membuka filenya.':
+    'Choose a server at the top right, then press Connect to open its files.',
   'Folder kosong': 'Empty folder',
   'Tidak ada item yang namanya mengandung “{query}”.': 'No items with “{query}” in their name.',
   'Seret file atau folder dari Explorer ke sini untuk mengunggah.':

@@ -1,3 +1,3 @@
-- Editor file di menu File sekarang seperti Sublime Text: banyak kursor (Ctrl+D, Alt+F3, Ctrl+klik), pindahkan, gandakan, gabungkan, dan urutkan baris, komentar (Ctrl+/), cari dan ganti (Ctrl+H), ke nomor baris (Ctrl+G), dan lainnya. Daftar lengkapnya ada di tombol Shortcut.
-- Editor hampir selebar layar, dengan warna sintaks sesuai jenis file (PHP, Nginx, .env, Shell, JavaScript, Python, dan lainnya), indentasi mengikuti file, dan ukuran huruf yang bisa diubah (Ctrl+gulir).
-- Unduhan yang tidak cocok di pemeriksaan akhir kini diperbaiki per potongan, tidak lagi diulang dari awal.
+- Menu File tidak lagi membuka server sendiri: pilih server, tekan Hubungkan, baru filenya tampil. Memilih server lain atau menekan Putuskan menutup daftar yang sedang terbuka; unggahan dan unduhan yang berjalan tetap lanjut.
+- Warna editor file sekarang sama dengan Sublime Text (skema Mariana), termasuk tag template seperti Edge, Blade, Handlebars, EJS, dan Jinja di dalam HTML.
+- Setiap jenis file tampil sesuai formatnya: TSV dan CSV sebagai kolom yang rata dan berwarna, file log dengan warna untuk waktu dan tingkat pesan, dan jauh lebih banyak bahasa pemrograman dikenali. Isi file yang tersimpan tidak berubah.

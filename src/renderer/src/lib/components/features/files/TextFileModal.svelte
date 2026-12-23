@@ -5,14 +5,15 @@
   import { toast } from '../../../stores/toast.svelte'
   import { formatBytes } from '../../../utils/format'
   import type { Extension } from '@codemirror/state'
-  import { detectIndent, detectLanguage, loadLanguage } from '../../../editor/language'
+  import { detectFormat, detectIndent } from '../../../editor/language'
+  import { mariana } from '../../../editor/mariana'
   import { editorStatus, sublime, type EditorStatus } from '../../../editor/sublime'
   import { Alert, Button, CodeEditor, Modal, Spinner } from '../../ui'
   import EditorShortcuts from './EditorShortcuts.svelte'
 
   /**
-   * Sunting file teks kecil (maksimal 1 MB) langsung di server, dengan shortcut dan warna
-   * sintaks ala Sublime Text. Penyimpanan ditolak bila file diubah di server sejak dibuka,
+   * Sunting file teks kecil (maksimal 1 MB) langsung di server, dengan shortcut dan skema warna
+   * Sublime Text. Tampilannya mengikuti format file: kode, tabel TSV/CSV, atau log. Penyimpanan ditolak bila file diubah di server sejak dibuka,
    * supaya perubahan orang lain tidak tertimpa diam-diam.
    */
   interface Props {
@@ -42,12 +43,12 @@
   const dirty = $derived(content !== original)
 
   let editor = $state<CodeEditor | null>(null)
-  let language = $state.raw<{ name: string | null; support: Extension }>({
+  let format = $state.raw<{ name: string | null; support: Extension }>({
     name: null,
     support: []
   })
   let indent = $state('    ')
-  const START: EditorStatus = { line: 1, column: 1, cursors: 1, selected: 0 }
+  const START: EditorStatus = { line: 1, column: 1, cursors: 1, selected: 0, cell: null }
   let status = $state.raw(START)
   let shortcutsOpen = $state(false)
   const extensions = [
@@ -70,11 +71,11 @@
     content = original = ''
     try {
       const text = await api.files.readText(hostId, file)
-      const kind = detectLanguage(file, text.content)
-      const support = await loadLanguage(kind)
+      const kind = detectFormat(file, text.content)
+      const support = await kind.load()
       if (id !== request) return
-      language = { name: kind?.name ?? null, support }
-      indent = detectIndent(text.content, kind?.name)
+      format = { name: kind.name, support }
+      indent = kind.indent ?? detectIndent(text.content, kind.name)
       status = START
       // Hanya bila semua baris CRLF; campuran dibiarkan jadi LF seperti editor lain.
       crlf = text.content.includes('\r\n') && !/(^|[^\r])\n/.test(text.content)
@@ -163,7 +164,13 @@
       {/snippet}
     </Alert>
   {/if}
-  <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
+  <div
+    class={[
+      'flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card text-zinc-200',
+      // Pesan galat memakai warna tema aplikasi, yang tidak terbaca di atas latar editor.
+      !error && 'editor-mariana'
+    ]}
+  >
     {#if loading}
       <div class="flex flex-1 items-center justify-center"><Spinner /></div>
     {:else if error}
@@ -175,7 +182,8 @@
             bind:this={editor}
             bind:value={content}
             onsave={() => save()}
-            language={language.support}
+            language={format.support}
+            colors={mariana(format.name)}
             {indent}
             {extensions}
           />
@@ -195,6 +203,13 @@
         <span>
           {t('Baris {line}, Kolom {column}', { line: status.line, column: status.column })}
         </span>
+        {#if status.cell}
+          <span class="max-w-60 truncate text-zinc-200">
+            {t('Kolom {n}', { n: status.cell.index })}{status.cell.title
+              ? `: ${status.cell.title}`
+              : ''}
+          </span>
+        {/if}
         {#if status.cursors > 1}<span>{t('{n} kursor', { n: status.cursors })}</span>{/if}
         {#if status.selected}
           <span>{t('{n} karakter dipilih', { n: status.selected })}</span>
@@ -205,7 +220,7 @@
         <span>{indent === '\t' ? 'Tab' : t('Spasi: {n}', { n: indent.length })}</span>
         <span>{crlf ? 'CRLF' : 'LF'}</span>
         <span>{formatBytes(size)}</span>
-        <span>{language.name ?? t('Teks polos')}</span>
+        <span>{format.name ?? t('Teks polos')}</span>
       </div>
     {/if}
   </div>

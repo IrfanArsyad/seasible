@@ -37,7 +37,7 @@
    * Editor kode (CodeMirror 6): warna sintaks, garis bantu indentasi, lipat blok, cari
    * (Ctrl+F), dan Ctrl+S untuk menyimpan. Bawaannya YAML; bahasa lain lewat `language`. Fitur
    * khusus (saran, cek error, shortcut ala Sublime) masuk lewat `extensions`. `language`,
-   * `indent`, dan `extensions` dibaca sekali saat editor dipasang.
+   * `indent`, `colors`, dan `extensions` dibaca sekali saat editor dipasang.
    */
   interface Props {
     value?: string
@@ -47,6 +47,8 @@
     language?: Extension
     /** Satuan indentasi: tab atau beberapa spasi. */
     indent?: string
+    /** Warna sintaks pengganti; bawaannya mengikuti tema aplikasi. */
+    colors?: Extension
     extensions?: Extension[]
   }
 
@@ -57,6 +59,7 @@
     onsave,
     language = yaml(),
     indent = '  ',
+    colors,
     extensions = []
   }: Props = $props()
 
@@ -65,7 +68,7 @@
   const readonlyMode = new Compartment()
 
   /** Warna dari variabel CSS di app.css, jadi ikut tema terang/gelap. */
-  const highlight = HighlightStyle.define([
+  const appColors = HighlightStyle.define([
     {
       tag: [
         tags.definition(tags.propertyName),
@@ -132,7 +135,7 @@
       fontSize: 'var(--editor-font-size, 12.5px)',
       backgroundColor: 'transparent'
     },
-    '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65' },
+    '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--code-line-height, 1.65)' },
     '.cm-content': { padding: '10px 0', caretColor: 'var(--color-zinc-50)' },
     '.cm-gutters': {
       backgroundColor: 'var(--color-card)',
@@ -232,7 +235,7 @@
           EditorState.tabSize.of(indent === '\t' ? 4 : indent.length),
           EditorState.phrases.of(phrases()),
           language,
-          syntaxHighlighting(highlight),
+          colors ?? syntaxHighlighting(appColors),
           indentationMarkers({
             hideFirstIndent: false,
             markerType: 'codeOnly',

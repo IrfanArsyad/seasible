@@ -6,6 +6,7 @@ export const EDITOR: Record<string, string> = {
   '{n} karakter dipilih': 'Selected: {n}',
   'Spasi: {n}': 'Spaces: {n}',
   'Teks polos': 'Plain text',
+  'Kolom {n}': 'Field {n}',
 
   /* ---------- Panel cari ---------- */
   'Ganti dengan': 'Replace with',
