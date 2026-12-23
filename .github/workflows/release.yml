@@ -3,8 +3,8 @@ name: Release
 # Push tag versi (misalnya v0.7.1) untuk membangun installer Windows dan menerbitkannya di
 # halaman Releases repo ini memakai token bawaan Actions, tanpa secret tambahan.
 #
-# Versi Mac dibangun terpisah lalu ditambahkan ke rilis yang sama. Bila gagal, rilis Windows
-# tetap terbit lengkap.
+# Tag hanya menerbitkan versi Windows. Versi Mac ditambahkan ke rilis yang sama bila workflow ini
+# dijalankan manual dengan pilihan `mac`; bila gagal, rilis Windows tetap terbit lengkap.
 #
 # Aplikasi membaca update otomatis dari Releases repo publik ini.
 #
@@ -20,6 +20,10 @@ on:
       tag:
         description: Tag yang diterbitkan (misalnya v0.7.1)
         required: true
+      mac:
+        description: Terbitkan juga versi Mac
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       tag:
@@ -122,8 +126,7 @@ jobs:
         run: bash -c "$PUBLISH"
 
   mac:
-    # Tag lama yang diterbitkan ulang (checks: false) belum mendukung Mac.
-    if: format('{0}', inputs.checks) != 'false'
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
     uses: ./.github/workflows/mac.yml
     with:
       ref: ${{ inputs.tag || github.ref }}

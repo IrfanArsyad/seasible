@@ -42,10 +42,12 @@
   // svelte-ignore state_referenced_locally
   const inspector = new HostInspector(host.id)
 
-  // Output aksi milik tab sebelumnya tidak ikut tampil di tab lain.
+  // Output aksi dan posisi gulir milik tab sebelumnya tidak terbawa ke tab lain.
+  let body = $state<HTMLElement>()
   $effect(() => {
     void tab
     inspector.result = null
+    if (body) body.scrollTop = 0
   })
 
   const metrics = $derived(monitoring.metrics.get(host.id))
@@ -113,7 +115,7 @@
     </div>
   {/if}
 
-  <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+  <div bind:this={body} class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
     {#if metrics && !online}
       <Alert
         tone={metrics.status === 'offline' ? 'danger' : 'warning'}

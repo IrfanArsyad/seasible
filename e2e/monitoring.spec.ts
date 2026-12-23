@@ -40,6 +40,15 @@ esac`,
     }
   })
 
+  // Ukuran jendela terkecil: panel yang tergencet atau terpotong langsung ketahuan.
+  test.beforeEach(async ({ app, page }) => {
+    await app.evaluate(({ BrowserWindow }) => {
+      const [window] = BrowserWindow.getAllWindows()
+      window.setSize(...(window.getMinimumSize() as [number, number]))
+    })
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThan(1000)
+  })
+
   test.afterAll(() => {
     server?.close()
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
@@ -91,12 +100,14 @@ esac`,
 
     const progress = sheet.getByRole('region', { name: 'Perbaikan' })
     await expect(progress.getByText('Setting up libssl3 (2)')).toBeVisible({ timeout: 15_000 })
+    // Panelnya muncul di atas daftar yang sudah tergulir, jadi harus dibawa ke layar.
+    await expect(progress.getByText('Sedang dikerjakan di server…')).toBeInViewport()
     // Selesai saat tab lain terbuka: hasilnya tetap ada, dan pemeriksaannya tidak memakai data lama.
     await sheet.getByRole('tab', { name: 'Ringkasan' }).click()
     await expect(progress).toBeHidden()
     await expect(page.getByText('uji-update: perbaikan selesai')).toBeVisible({ timeout: 15_000 })
     await sheet.getByRole('tab', { name: 'Keamanan' }).click()
-    await expect(progress.getByText('Perbaikan selesai')).toBeVisible()
+    await expect(progress.getByText('Perbaikan selesai')).toBeInViewport()
     await expect(progress.getByText('1 paket terpasang.')).toBeVisible()
     // Pemeriksaan diulang sendiri, dan tidak pindah ke halaman Perintah.
     await expect(sheet.getByText('Semua paket sudah terbaru.')).toBeVisible({ timeout: 15_000 })

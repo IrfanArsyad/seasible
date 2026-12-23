@@ -37,7 +37,7 @@ Ambil versi terbaru di [halaman Releases](../../releases/latest).
 
 Windows SmartScreen mungkin memperingatkan karena installer belum bertanda tangan digital. Klik **More info**, lalu **Run anyway**.
 
-**macOS 13 ke atas**
+**macOS 13 ke atas** (menyusul, belum ada di halaman Releases)
 
 - `seasible-<versi>-mac-arm64.dmg`: Mac dengan chip Apple (M1 dan seterusnya).
 - `seasible-<versi>-mac-x64.dmg`: Mac dengan prosesor Intel.
@@ -91,7 +91,7 @@ Ya. Key PuTTY versi 2 dan 3 (RSA, ECDSA, Ed25519, DSA), dengan atau tanpa passph
 AWX, Ansible Tower, dan Semaphore adalah aplikasi web yang perlu dipasang di server. Seasible adalah aplikasi desktop: cukup dipasang di komputer Anda, langsung terhubung ke server lewat SSH, dan juga memantau server, mengirim notifikasi, serta punya Asisten AI.
 
 **Adakah aplikasi gratis untuk kelola dan monitoring VPS dari Windows?**
-Seasible bisa diunduh gratis dari GitHub Releases dan berjalan di Windows 10 dan 11. Ada juga versi untuk macOS 13 ke atas.
+Seasible bisa diunduh gratis dari GitHub Releases dan berjalan di Windows 10 dan 11. Versi untuk macOS 13 ke atas menyusul.
 
 **Amankah AI mengelola server Linux saya?**
 Di Seasible, setiap perintah yang mengubah server menunggu persetujuan Anda lewat kartu izin. Ada mode Manual (setiap perintah disetujui) dan mode Otomatis (pengecekan rutin langsung jalan, perubahan berisiko tetap menunggu). Password, key, dan token disamarkan sebelum keluaran apa pun sampai ke AI.

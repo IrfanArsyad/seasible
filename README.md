@@ -39,7 +39,7 @@ Get the latest version from the [Releases page](../../releases/latest).
 
 Windows SmartScreen may warn you because the installer is not code-signed yet. Click **More info**, then **Run anyway**.
 
-**macOS 13 or later**
+**macOS 13 or later** (coming soon, not on the Releases page yet)
 
 - `seasible-<version>-mac-arm64.dmg`: Macs with an Apple chip (M1 and later).
 - `seasible-<version>-mac-x64.dmg`: Macs with an Intel processor.
@@ -93,7 +93,7 @@ Yes. PuTTY keys version 2 and 3 (RSA, ECDSA, Ed25519, DSA), with or without a pa
 AWX, Ansible Tower, and Semaphore are web applications you install on a server. Seasible is a desktop app: install it on your computer and it connects to your servers directly over SSH. It also includes monitoring, alerts, and an AI assistant.
 
 **Is there a free Ansible GUI for Windows?**
-Seasible is free to download from GitHub Releases and runs on Windows 10 and 11. There is also a version for macOS 13 or later.
+Seasible is free to download from GitHub Releases and runs on Windows 10 and 11. A version for macOS 13 or later is coming soon.
 
 **Can an AI assistant manage my Linux servers safely?**
 In Seasible, anything that changes a server waits for your approval on an approval card. You can choose Manual mode (approve every command) or Automatic mode (routine checks run without asking, risky changes still wait). Passwords, keys, and tokens are masked before any output reaches the AI.

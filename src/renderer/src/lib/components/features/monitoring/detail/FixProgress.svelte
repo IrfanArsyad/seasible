@@ -12,6 +12,11 @@
   let { host, job, onopenform }: { host: Host; job: HostFixJob; onopenform: () => void } = $props()
 
   const running = $derived(job.status === 'running')
+  let root: HTMLElement
+  // Panel ini muncul di atas daftar; tanpa ini ia bisa muncul di luar layar saat daftar tergulir.
+  $effect(() => {
+    if (running) root.scrollIntoView({ block: 'start' })
+  })
   /** Output terbuka selama berjalan dan bila gagal; setelah berhasil cukup ringkasannya. */
   let choice = $state<boolean | null>(null)
   const showOutput = $derived(choice ?? job.status !== 'success')
@@ -38,9 +43,11 @@
 </script>
 
 <section
+  bind:this={root}
   aria-label={t('Perbaikan')}
   class={[
-    'flex flex-col overflow-hidden rounded-lg border',
+    // shrink-0: panel detail menggulir, jadi bagian ini tidak boleh tergencet di jendela kecil.
+    'flex shrink-0 flex-col overflow-hidden rounded-lg border',
     running
       ? 'border-sky-500/30 bg-sky-500/[0.05]'
       : job.status === 'success'
