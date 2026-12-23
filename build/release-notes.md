@@ -1,6 +1,5 @@
-- Monitoring, tab Keamanan: "Perbarui paket" sekarang benar-benar berjalan langsung di server, dengan output yang tampil di situ. Sebelumnya tombol itu hanya mengisi halaman Perintah dan menunggu dijalankan lagi.
-- Pembaruan tetap diselesaikan server walau koneksi putus atau Seasible ditutup, menunggu bila apt sedang dipakai proses lain, dan mendukung apt maupun dnf/yum. Bila gagal, penyebabnya ditulis dalam kalimat biasa.
-- Firewall dan fail2ban mengikuti port SSH yang dipakai. Firewall tidak dinyalakan bila firewall lain sudah aktif, dan dimatikan lagi sendiri bila tidak bisa menyala dengan benar, supaya server tidak terkunci.
-- Tombol yang berulang diringkas: satu tombol Perbaiki di Keamanan dan satu tombol Bersihkan di Penyimpanan, keduanya dengan pilihan centang. Disk cukup diklik untuk dianalisa.
-- Memperbesar huruf di terminal dan editor lewat touchpad sekarang bertahap, tidak lagi melompat.
-- Dialog versi baru hanya menampilkan daftar perubahan, dan versi portable tidak lagi menyebut cadangan otomatis yang memang tidak dibuat.
+- Aplikasi tidak lagi macet sekitar setengah detik per server saat membuka Dashboard, Monitoring, Terminal, atau File. Ini terjadi bila server memakai SSH key ber-passphrase: passphrase dihitung ulang di setiap koneksi, sekarang cukup sekali selama aplikasi terbuka.
+- Berpindah halaman tidak lagi login ulang ke semua server. Koneksi ditahan 30 detik, jadi kembali ke Monitoring langsung menampilkan data.
+- Titik "Online" tidak lagi berdenyut terus, sehingga kartu grafis dan baterai tidak dipakai saat tidak ada yang berubah.
+- Pilihan refresh "Tiap menit" memakai koneksi yang sama, tidak login ulang setiap menit.
+- Pembersihan dan analisa disk yang lama tetap diselesaikan walau Anda pindah halaman. Server yang dihapus atau dinonaktifkan langsung diputus.

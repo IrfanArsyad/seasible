@@ -62,8 +62,10 @@ export async function installBackground(options: BackgroundDeps): Promise<void> 
   })
   onLocaleChange(() => refreshTray())
   options.alerts.onChange((list) => {
+    // Refresh Monitoring mengabari beberapa detik sekali; menu tray cukup dibuat ulang bila isinya beda.
+    const same = list.map((a) => a.title).join('\n') === alerts.map((a) => a.title).join('\n')
     alerts = list
-    refreshTray()
+    if (!same) refreshTray()
   })
   options.settings.onChange((s) => {
     const changed = s.background.startAtLogin !== current.startAtLogin

@@ -1,6 +1,6 @@
 import { createDecipheriv, createPrivateKey } from 'node:crypto'
-import { pbkdf as bcryptPbkdf } from 'bcrypt-pbkdf'
 import { t } from '../app/locale'
+import { bcryptPbkdf } from './bcrypt-kdf'
 
 /**
  * Buka private key yang dilindungi passphrase dan kembalikan versi tanpa passphrase.
@@ -9,7 +9,7 @@ import { t } from '../app/locale'
  * folder run di control node (izin 600, dihapus setelah run). Passphrase tidak pernah
  * meninggalkan komputer ini.
  */
-export function decryptPrivateKey(content: string, passphrase: string): string {
+export async function decryptPrivateKey(content: string, passphrase: string): Promise<string> {
   if (content.includes('-----BEGIN OPENSSH PRIVATE KEY-----')) {
     return decryptOpenSsh(content, passphrase)
   }
@@ -104,7 +104,7 @@ function uint32(value: number): Buffer {
   return data
 }
 
-function decryptOpenSsh(content: string, passphrase: string): string {
+async function decryptOpenSsh(content: string, passphrase: string): Promise<string> {
   const body =
     /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]+?)-----END OPENSSH PRIVATE KEY-----/.exec(
       content
@@ -140,11 +140,13 @@ function decryptOpenSsh(content: string, passphrase: string): string {
   const salt = kdf.string()
   const rounds = kdf.uint32()
 
-  const pass = Buffer.from(passphrase, 'utf8')
-  const derived = Buffer.alloc(spec.keyLength + spec.ivLength)
-  if (bcryptPbkdf(pass, pass.length, salt, salt.length, derived, derived.length, rounds) !== 0) {
-    throw new Error(t('Gagal menurunkan kunci dari passphrase.'))
-  }
+  const derived = await bcryptPbkdf(
+    Buffer.from(passphrase, 'utf8'),
+    salt,
+    spec.keyLength + spec.ivLength,
+    rounds
+  )
+  if (!derived) throw new Error(t('Gagal menurunkan kunci dari passphrase.'))
   const key = derived.subarray(0, spec.keyLength)
   const iv = derived.subarray(spec.keyLength)
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pickDefaultKeys } from '@shared/ssh-keys'
+import { bcryptPbkdf } from '../ssh/bcrypt-kdf'
 import type { SecretStore } from '../security/secret-store'
 import { inspectKeyFile, listPrivateKeys, readPrivateKey, verifyPassphrase } from '../ssh/key-files'
 import { JsonStore } from '../storage/json-store'
@@ -12,6 +13,10 @@ import { emptyInventory, InventoryService, type InventoryData } from './inventor
 
 // Tidak ada ssh-agent: host tanpa key hanya bisa memakai key default di .ssh.
 vi.mock('../ssh/connect', () => ({ usableAgent: async () => undefined }))
+vi.mock('../ssh/bcrypt-kdf', async (original) => {
+  const real = await original<typeof import('../ssh/bcrypt-kdf')>()
+  return { bcryptPbkdf: vi.fn(real.bcryptPbkdf) }
+})
 
 const hasKeygen = (() => {
   try {
@@ -169,6 +174,31 @@ describe('format key', () => {
     )
     await expect(verifyPassphrase(locked, 'salah')).rejects.toThrow(/salah/)
     await expect(verifyPassphrase(locked, 'node.js')).resolves.toBeUndefined()
+  })
+
+  it('key berpassphrase cukup dibuka sekali, walau dipakai banyak koneksi', async () => {
+    const key = keygen('id_ed25519', 'rahasia-123')
+    const derive = vi.mocked(bcryptPbkdf)
+    derive.mockClear()
+
+    const [first, second] = await Promise.all([
+      readPrivateKey(key, 'rahasia-123'),
+      readPrivateKey(key, 'rahasia-123')
+    ])
+    expect(second).toBe(first)
+    expect(await readPrivateKey(key, 'rahasia-123')).toBe(first)
+    expect(derive).toHaveBeenCalledTimes(1)
+
+    // Passphrase salah tetap ditolak, tidak diingat, dan tidak memakai hasil yang benar tadi.
+    await expect(readPrivateKey(key, 'salah')).rejects.toThrow(/salah/)
+    await expect(readPrivateKey(key, 'salah')).rejects.toThrow(/salah/)
+    expect(derive).toHaveBeenCalledTimes(3)
+
+    // File key diganti: isi yang baru yang dipakai.
+    rmSync(key)
+    rmSync(`${key}.pub`)
+    keygen('id_ed25519', 'rahasia-123')
+    expect(await readPrivateKey(key, 'rahasia-123')).not.toBe(first)
   })
 
   it('file yang dipilih lewat dialog diperiksa', async () => {

@@ -160,7 +160,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
           <h2 class="truncate text-base font-semibold text-zinc-50">{tunnel.name}</h2>
-          <Badge tone={status.tone} dot pulse={tunnel.status === 'healthy'}>
+          <Badge tone={status.tone} dot>
             {t(status.label)}
           </Badge>
         </div>

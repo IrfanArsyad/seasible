@@ -44,8 +44,13 @@ import type { HostKeyVerifier } from '../ssh/known-hosts'
 import type { InventoryService } from './inventory.service'
 import { t } from '../app/locale'
 
-/** Koneksi ditutup bila halaman monitoring tidak meminta data selama ini. */
-const IDLE_MS = 60_000
+/**
+ * Koneksi ditutup bila tidak ada yang meminta data selama ini. Harus lebih lama dari pilihan
+ * refresh terlama (tiap menit), kalau tidak setiap refresh membuka koneksi baru ke semua server.
+ */
+const IDLE_MS = 90_000
+/** Setelah halaman yang memantau ditinggalkan, cukup selama ini untuk sekadar pindah halaman. */
+const RELEASE_MS = 30_000
 const CONNECT_TIMEOUT_MS = 15_000
 const COLLECT_TIMEOUT_MS = 15_000
 const ACTION_TIMEOUT_MS = 60_000
@@ -142,6 +147,8 @@ interface Connection {
   at?: number
   /** Hasil cek sudo pada pengambilan pertama koneksi ini. */
   sudo?: SudoAccess
+  /** Ulangi cek pertama, karena akses sudo bisa diubah pengguna selama halaman ditinggalkan. */
+  recheck?: boolean
 }
 
 interface MonitoringDeps {
@@ -178,20 +185,30 @@ export class MonitoringService {
   private readonly pending = new Map<string, Promise<Connection>>()
   private readonly running = new Map<string, Promise<HostMetrics>>()
   private idleTimer: NodeJS.Timeout | null = null
+  /** Aksi yang sedang berjalan. Pembersihan disk bisa sampai 10 menit dan tidak boleh diputus. */
+  private busy = 0
 
   constructor(private readonly deps: MonitoringDeps) {}
 
   async snapshot(hostIds: string[]): Promise<HostMetrics[]> {
     this.touch()
     const wanted = new Set(hostIds)
-    const hosts = (await this.deps.inventory.listHosts()).filter(
-      (h) => wanted.has(h.id) && !h.disabled
-    )
-    // Host yang baru dinonaktifkan langsung diputus.
+    const active = (await this.deps.inventory.listHosts()).filter((h) => !h.disabled)
+    const hosts = active.filter((h) => wanted.has(h.id))
+    // Host yang dihapus atau dinonaktifkan langsung diputus, walau yang diminta host lain.
     for (const id of [...this.connections.keys()]) {
-      if (!hosts.some((h) => h.id === id) && wanted.has(id)) this.close(id)
+      if (!active.some((h) => h.id === id)) this.close(id)
     }
     return Promise.all(hosts.map((host) => this.collectOnce(host)))
+  }
+
+  /**
+   * Halaman yang memantau ditinggalkan. Koneksi ditahan sebentar supaya berpindah halaman tidak
+   * login ulang ke semua server.
+   */
+  release(): void {
+    for (const conn of this.connections.values()) conn.recheck = true
+    this.touch(RELEASE_MS)
   }
 
   stop(): void {
@@ -461,16 +478,21 @@ export class MonitoringService {
     script: (sudoPassword: string | null) => string,
     timeout: number
   ): Promise<string> {
-    this.touch()
-    const conn = await withTimeout(
-      this.connection(host),
-      CONNECT_TIMEOUT_MS,
-      t('Waktu habis saat menghubungi host.')
-    )
-    const password =
-      host.becomeMethod === 'su' ? null : await this.deps.inventory.sudoPasswordFor(host.id)
-    const raw = await execScript(conn.client, script(password), timeout)
-    return raw.replace(/\r/g, '')
+    this.busy++
+    try {
+      const conn = await withTimeout(
+        this.connection(host),
+        CONNECT_TIMEOUT_MS,
+        t('Waktu habis saat menghubungi host.')
+      )
+      const password =
+        host.becomeMethod === 'su' ? null : await this.deps.inventory.sudoPasswordFor(host.id)
+      const raw = await execScript(conn.client, script(password), timeout)
+      return raw.replace(/\r/g, '')
+    } finally {
+      this.busy--
+      this.touch()
+    }
   }
 
   /** Satu pengambilan per host pada satu waktu, walau polling datang bertumpuk. */
@@ -492,7 +514,9 @@ export class MonitoringService {
         CONNECT_TIMEOUT_MS,
         t('Waktu habis saat menghubungi host.')
       )
-      const output = await execScript(conn.client, collectScript(!conn.cpu), COLLECT_TIMEOUT_MS)
+      const first = !conn.cpu || Boolean(conn.recheck)
+      conn.recheck = false
+      const output = await execScript(conn.client, collectScript(first), COLLECT_TIMEOUT_MS)
       const sample = parseSample(output)
       const now = Date.now()
 
@@ -569,8 +593,8 @@ export class MonitoringService {
     conn.client.end()
   }
 
-  private touch(): void {
+  private touch(ms = IDLE_MS): void {
     if (this.idleTimer) clearTimeout(this.idleTimer)
-    this.idleTimer = setTimeout(() => this.stop(), IDLE_MS)
+    this.idleTimer = setTimeout(() => (this.busy ? this.touch() : this.stop()), ms)
   }
 }

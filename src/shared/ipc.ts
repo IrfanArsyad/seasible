@@ -164,7 +164,7 @@ export const IpcChannels = {
   },
   monitoring: {
     snapshot: 'monitoring:snapshot',
-    stop: 'monitoring:stop',
+    release: 'monitoring:release',
     forgetHostKey: 'monitoring:forget-host-key',
     serviceAction: 'monitoring:service-action',
     inspect: 'monitoring:inspect',
@@ -423,8 +423,8 @@ export interface SeasibleApi {
      * Koneksi dibiarkan terbuka di antara pemanggilan agar polling ringan.
      */
     snapshot(hostIds: string[]): Promise<HostMetrics[]>
-    /** Tutup semua koneksi monitoring. */
-    stop(): Promise<void>
+    /** Halaman yang memantau ditinggalkan; koneksinya ditutup sebentar lagi bila tidak dipakai. */
+    release(): Promise<void>
     /** Lupakan fingerprint host yang diingat Seasible, misalnya setelah server diinstal ulang. */
     forgetHostKey(hostId: string): Promise<void>
     /** Lihat log, restart, atau abaikan (reset-failed) satu service systemd. */

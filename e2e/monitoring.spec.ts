@@ -117,6 +117,41 @@ esac`,
     expect(errors).toEqual([])
   })
 
+  test('Pindah halaman tidak membuka ulang koneksi, dan halaman yang diam tidak terus menggambar', async ({
+    page,
+    errors
+  }) => {
+    await openDetail(page, 'uji-pindah')
+    await page.keyboard.press('Escape')
+    const card = page.getByRole('article').getByText('Online', { exact: true })
+    await expect(card).toBeVisible({ timeout: 20_000 })
+
+    const before = server.connections()
+    await openPage(page, 'Settings')
+    await openPage(page, 'Dashboard')
+    await expect(page.getByText('Online', { exact: true })).toBeVisible()
+    await openPage(page, 'Monitoring')
+    await expect(card).toBeVisible()
+    // Tunggu sampai data baru benar-benar diambil lagi lewat koneksi yang sama.
+    const updated = page.getByText(/\d{2}\.\d{2}\.\d{2}/).first()
+    const time = await updated.textContent()
+    await expect(updated).not.toHaveText(time ?? '', { timeout: 15_000 })
+    expect(server.connections()).toBe(before)
+
+    // Animasi tanpa akhir membuat GPU bekerja terus walau tidak ada yang berubah.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getComputedTiming().iterations === Infinity).length
+        )
+      )
+      .toBe(0)
+    expect(errors).toEqual([])
+  })
+
   test('Penyimpanan: klik disk untuk analisa, bersihkan beberapa hal sekaligus', async ({
     app,
     page

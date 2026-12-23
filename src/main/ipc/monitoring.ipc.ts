@@ -23,7 +23,7 @@ export function registerMonitoringIpc(
     void alerts.ingest(metrics).catch(() => undefined)
     return metrics
   })
-  handle(ch.stop, () => monitoring.stop())
+  handle(ch.release, () => monitoring.release())
   handle(ch.forgetHostKey, (hostId: string) => monitoring.forgetHostKey(String(hostId)))
   handle(ch.serviceAction, (hostId: string, unit: string, action: ServiceAction) =>
     monitoring.serviceAction(String(hostId), String(unit), action)

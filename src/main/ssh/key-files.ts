@@ -140,13 +140,15 @@ async function readKeyFile(path: string): Promise<{ fullPath: string; content: s
   return { fullPath, content: cleanKeyText(content) }
 }
 
-const ppkCache = new Map<string, string>()
+const unlockedKeys = new Map<string, Promise<string>>()
 
 /**
- * Konversi .ppk ke OpenSSH. Argon2 pada .ppk versi 3 sengaja lambat, jadi hasilnya diingat
- * selama isi file dan passphrase sama (kuncinya hash, bukan passphrase itu sendiri).
+ * Buka key menjadi format OpenSSH tanpa passphrase; .ppk ikut dikonversi. Membuka key sengaja
+ * dibuat lambat (bcrypt pada OpenSSH, Argon2 pada .ppk versi 3) dan dibutuhkan setiap koneksi
+ * SSH, jadi hasilnya diingat selama aplikasi terbuka, seperti ssh-agent. Berlaku selama isi file
+ * dan passphrase sama; kuncinya hash, bukan passphrase itu sendiri.
  */
-async function ppkToOpenSsh(
+function unlockKey(
   fullPath: string,
   content: string,
   passphrase: string | null | undefined
@@ -154,12 +156,16 @@ async function ppkToOpenSsh(
   const id = createHash('sha256')
     .update(`${fullPath.toLowerCase()}\0${passphrase ?? ''}\0${content}`)
     .digest('hex')
-  const cached = ppkCache.get(id)
-  if (cached) return cached
-  const text = await convertPpk(content, passphrase)
-  if (ppkCache.size >= 32) ppkCache.clear()
-  ppkCache.set(id, text)
-  return text
+  const known = unlockedKeys.get(id)
+  if (known) return known
+  const task = isPuttyKey(content)
+    ? convertPpk(content, passphrase)
+    : decryptPrivateKey(content, passphrase ?? '')
+  if (unlockedKeys.size >= 32) unlockedKeys.clear()
+  unlockedKeys.set(id, task)
+  // Yang gagal (passphrase salah) tidak diingat.
+  task.catch(() => unlockedKeys.delete(id))
+  return task
 }
 
 /** Pastikan passphrase membuka key. Dipanggil saat host disimpan. */
@@ -173,8 +179,7 @@ export async function verifyPassphrase(path: string, passphrase: string): Promis
     )
   }
   try {
-    if (isPuttyKey(content)) await ppkToOpenSsh(fullPath, content, passphrase)
-    else decryptPrivateKey(content, passphrase)
+    await unlockKey(fullPath, content, passphrase)
   } catch (error) {
     if (error instanceof WrongPassphraseError) {
       throw new Error(t('Passphrase untuk key {name} salah.', { name: basename(fullPath) }), {
@@ -208,9 +213,7 @@ export async function readPrivateKey(
       )
     }
     try {
-      content = isPuttyKey(raw)
-        ? await ppkToOpenSsh(fullPath, raw, passphrase)
-        : decryptPrivateKey(raw, passphrase)
+      content = await unlockKey(fullPath, raw, passphrase)
     } catch (error) {
       if (error instanceof WrongPassphraseError) {
         throw new SshIssueError(
@@ -222,7 +225,7 @@ export async function readPrivateKey(
       throw error
     }
   } else if (isPuttyKey(raw)) {
-    content = await ppkToOpenSsh(fullPath, raw, null)
+    content = await unlockKey(fullPath, raw, null)
   }
 
   const normalized = content.replace(/\r\n/g, '\n')

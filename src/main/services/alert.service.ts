@@ -132,6 +132,8 @@ export class AlertService {
     }
     const fresh = [...found.values()].filter((a) => !this.active.has(a.key))
     const recovered = [...this.active.values()].filter((a) => !found.has(a.key))
+    // Semua tetap normal: tidak ada yang perlu dikabarkan. Ini terjadi di setiap refresh Monitoring.
+    if (!found.size && !this.active.size) return
     this.active = found
     if (fresh.length) this.notify(fresh)
     if (fresh.length || recovered.length) void this.sendTelegram(config.telegram, fresh, recovered)
