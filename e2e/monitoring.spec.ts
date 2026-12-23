@@ -117,27 +117,28 @@ esac`,
     expect(errors).toEqual([])
   })
 
-  test('Pindah halaman tidak membuka ulang koneksi, dan halaman yang diam tidak terus menggambar', async ({
+  test('Titik Online berdenyut setiap data baru, tanpa animasi yang terus berjalan', async ({
     page,
     errors
   }) => {
-    await openDetail(page, 'uji-pindah')
+    await openDetail(page, 'uji-denyut')
     await page.keyboard.press('Escape')
     const card = page.getByRole('article').getByText('Online', { exact: true })
     await expect(card).toBeVisible({ timeout: 20_000 })
 
-    const before = server.connections()
-    await openPage(page, 'Settings')
-    await openPage(page, 'Dashboard')
-    await expect(page.getByText('Online', { exact: true })).toBeVisible()
-    await openPage(page, 'Monitoring')
-    await expect(card).toBeVisible()
-    // Tunggu sampai data baru benar-benar diambil lagi lewat koneksi yang sama.
-    const updated = page.getByText(/\d{2}\.\d{2}\.\d{2}/).first()
-    const time = await updated.textContent()
-    await expect(updated).not.toHaveText(time ?? '', { timeout: 15_000 })
-    expect(server.connections()).toBe(before)
-
+    // Dua kali, supaya yang teruji denyut dari refresh, bukan dari kartu yang baru muncul.
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            document.addEventListener('animationstart', function beat(event) {
+              if (event.animationName !== 'ping') return
+              document.removeEventListener('animationstart', beat)
+              resolve()
+            })
+          )
+      )
+    }
     // Animasi tanpa akhir membuat GPU bekerja terus walau tidak ada yang berubah.
     await expect
       .poll(() =>

@@ -13,7 +13,7 @@
     {t('Menghubungkan')}
   </span>
 {:else if metrics.status === 'online'}
-  <Badge tone="success" dot>{t('Online')}</Badge>
+  <Badge tone="success" dot beat={metrics.collectedAt}>{t('Online')}</Badge>
 {:else if metrics.issue === 'passphrase'}
   <Badge tone="warning"><Icon name="lock" size={11} />{t('Terkunci')}</Badge>
 {:else if metrics.status === 'offline'}

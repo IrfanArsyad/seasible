@@ -159,7 +159,7 @@ const api: SeasibleApi = {
   },
   monitoring: {
     snapshot: (hostIds) => invoke(monitoring.snapshot, hostIds),
-    release: () => invoke(monitoring.release),
+    stop: () => invoke(monitoring.stop),
     forgetHostKey: (hostId) => invoke(monitoring.forgetHostKey, hostId),
     serviceAction: (hostId, unit, action) => invoke(monitoring.serviceAction, hostId, unit, action),
     inspect: (hostId, section) => invoke(monitoring.inspect, hostId, section),

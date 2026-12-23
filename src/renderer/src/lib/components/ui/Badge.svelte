@@ -8,11 +8,17 @@
   interface Props {
     tone?: BadgeTone
     dot?: boolean
+    /** Titik berdenyut terus, untuk sesuatu yang sedang berjalan. */
     pulse?: boolean
+    /**
+     * Titik berdenyut sekali setiap kali nilai ini berubah, misalnya waktu data terakhir masuk.
+     * Untuk status yang tampil lama: denyut tanpa akhir membuat GPU menggambar ulang terus.
+     */
+    beat?: unknown
     children: Snippet
   }
 
-  let { tone = 'neutral', dot = false, pulse = false, children }: Props = $props()
+  let { tone = 'neutral', dot = false, pulse = false, beat, children }: Props = $props()
 
   const tones: Record<BadgeTone, string> = {
     neutral: 'border-white/10 bg-white/[0.04] text-zinc-300',
@@ -35,6 +41,12 @@
       {#if pulse}
         <span class="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60"
         ></span>
+      {:else if beat !== undefined}
+        {#key beat}
+          <span
+            class="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60 [animation-iteration-count:1]"
+          ></span>
+        {/key}
       {/if}
       <span class="relative inline-flex size-1.5 rounded-full bg-current"></span>
     </span>

@@ -1,5 +1,3 @@
-- Aplikasi tidak lagi macet sekitar setengah detik per server saat membuka Dashboard, Monitoring, Terminal, atau File. Ini terjadi bila server memakai SSH key ber-passphrase: passphrase dihitung ulang di setiap koneksi, sekarang cukup sekali selama aplikasi terbuka.
-- Berpindah halaman tidak lagi login ulang ke semua server. Koneksi ditahan 30 detik, jadi kembali ke Monitoring langsung menampilkan data.
-- Titik "Online" tidak lagi berdenyut terus, sehingga kartu grafis dan baterai tidak dipakai saat tidak ada yang berubah.
-- Pilihan refresh "Tiap menit" memakai koneksi yang sama, tidak login ulang setiap menit.
-- Pembersihan dan analisa disk yang lama tetap diselesaikan walau Anda pindah halaman. Server yang dihapus atau dinonaktifkan langsung diputus.
+- Aplikasi tidak lagi macet saat membuka Dashboard, Monitoring, Terminal, atau File. Ini terjadi bila server memakai SSH key ber-passphrase: passphrase dihitung ulang di setiap koneksi, sekitar setengah detik per server. Sekarang cukup sekali selama aplikasi terbuka.
+- Titik "Online" berdenyut setiap data baru masuk, tidak lagi terus-menerus, sehingga kartu grafis dan baterai lebih hemat.
+- Tidak ada fungsi yang dihapus. Pemantauan, notifikasi, dan koneksi ke server bekerja seperti sebelumnya.

@@ -89,9 +89,8 @@ const OFFLINE_RETRY_MS = 30_000
 /**
  * Polling kondisi host selama halaman yang memakainya terbuka. Setiap host punya jadwal
  * sendiri, jadi host yang lambat atau mati tidak menahan host lain. Beberapa pemakai
- * (Dashboard, Monitoring) boleh berlangganan sekaligus; polling berhenti saat jendela tidak
- * terlihat atau tidak ada pemakai lagi. Koneksinya ditahan main process sebentar, jadi
- * berpindah halaman tidak membuka ulang koneksi ke semua server.
+ * (Dashboard, Monitoring) boleh berlangganan sekaligus; polling berhenti saat jendela
+ * tidak terlihat dan koneksi ditutup saat tidak ada pemakai lagi.
  */
 class MonitoringStore {
   metrics = new SvelteMap<string, HostMetrics>()
@@ -138,7 +137,7 @@ class MonitoringStore {
       this.subscribers.delete(id)
       if (!this.subscribers.size) {
         this.clearTimers()
-        void api.monitoring.release()
+        void api.monitoring.stop()
       }
     }
   }
