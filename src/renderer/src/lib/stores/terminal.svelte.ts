@@ -1,7 +1,9 @@
 import type { FitAddon } from '@xterm/addon-fit'
 import type { Terminal } from '@xterm/xterm'
+import { tk } from '@shared/i18n'
 import type { TerminalSession, TunnelInfo } from '@shared/types'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import { toast } from './toast.svelte'
 
 export interface TerminalTab {
@@ -34,14 +36,14 @@ function savedFontSize(): number {
 
 /** Pintasan keyboard terminal, ditampilkan sebagai bantuan di halaman Terminal. */
 export const TERMINAL_SHORTCUTS: [string, string][] = [
-  ['Ctrl+Shift+C / Ctrl+Insert', 'Salin teks yang dipilih'],
-  ['Ctrl+C saat ada pilihan', 'Salin (tanpa pilihan: hentikan perintah)'],
-  ['Ctrl+V / Ctrl+Shift+V / Shift+Insert', 'Tempel'],
-  ['Klik kanan', 'Salin bila ada pilihan, selain itu tempel'],
-  ['Ctrl+klik link', 'Buka link di browser'],
-  ['Ctrl+= / Ctrl+- / Ctrl+0', 'Perbesar, perkecil, reset huruf (juga Ctrl+scroll)'],
-  ['Shift+PageUp / PageDown', 'Gulir riwayat layar'],
-  ['Tombol lain', 'Diteruskan ke server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, panah, dll.']
+  ['Ctrl+Shift+C / Ctrl+Insert', tk('Salin teks yang dipilih')],
+  [tk('Ctrl+C saat ada pilihan'), tk('Salin (tanpa pilihan: hentikan perintah)')],
+  ['Ctrl+V / Ctrl+Shift+V / Shift+Insert', tk('Tempel')],
+  [tk('Klik kanan'), tk('Salin bila ada pilihan, selain itu tempel')],
+  [tk('Ctrl+klik link'), tk('Buka link di browser')],
+  ['Ctrl+= / Ctrl+- / Ctrl+0', tk('Perbesar, perkecil, reset huruf (juga Ctrl+scroll)')],
+  ['Shift+PageUp / PageDown', tk('Gulir riwayat layar')],
+  [tk('Tombol lain'), tk('Diteruskan ke server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, panah, dll.')]
 ]
 
 /**
@@ -168,7 +170,7 @@ class TerminalStore {
 
   async becomeRoot(id: string): Promise<void> {
     const result = await api.terminal.becomeRoot(id)
-    if (result === 'already-root') toast.info('Terminal ini sudah login sebagai root.')
+    if (result === 'already-root') toast.info(t('Terminal ini sudah login sebagai root.'))
     this.find(id)?.term.focus()
   }
 

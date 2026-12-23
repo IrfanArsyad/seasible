@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../i18n/index.svelte'
   import Icon from './Icon.svelte'
 
   /**
@@ -35,7 +36,7 @@
     <span class="flex items-center gap-1 font-medium text-zinc-400">
       {label}
       {#if level === 'critical'}
-        <span class="text-red-400" title="Kritis"><Icon name="alert" size={11} /></span>
+        <span class="text-red-400" title={t('Kritis')}><Icon name="alert" size={11} /></span>
       {/if}
     </span>
     <span class="flex min-w-0 items-baseline gap-1.5 tabular-nums">

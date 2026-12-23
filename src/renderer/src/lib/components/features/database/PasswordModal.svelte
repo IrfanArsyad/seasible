@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DbOperation, DbUser } from '@shared/types'
   import { DB_PASSWORD_MAX, DB_PASSWORD_MIN } from '@shared/validation'
+  import { t } from '../../../i18n/index.svelte'
   import { Button, Modal, PasswordInput } from '../../ui'
 
   interface Props {
@@ -22,9 +23,9 @@
 
   const error = $derived(
     password.length < DB_PASSWORD_MIN
-      ? `Minimal ${DB_PASSWORD_MIN} karakter.`
+      ? t('Minimal {n} karakter.', { n: DB_PASSWORD_MIN })
       : password.length > DB_PASSWORD_MAX || /[\r\n]/.test(password)
-        ? 'Password tidak valid.'
+        ? t('Password tidak valid.')
         : undefined
   )
 
@@ -40,18 +41,20 @@
 <Modal
   bind:open
   size="sm"
-  title="Ganti password"
+  title={t('Ganti password')}
   description={user ? `User ${user.name}${user.host ? '@' + user.host : ''}` : ''}
 >
   <form id="db-password" onsubmit={submit}>
     <PasswordInput
-      label="Password baru"
+      label={t('Password baru')}
       bind:value={password}
       error={submitted ? error : undefined}
     />
   </form>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (open = false)}>Batal</Button>
-    <Button variant="primary" type="submit" form="db-password" icon="key">Simpan password</Button>
+    <Button variant="ghost" onclick={() => (open = false)}>{t('Batal')}</Button>
+    <Button variant="primary" type="submit" form="db-password" icon="key">
+      {t('Simpan password')}
+    </Button>
   {/snippet}
 </Modal>

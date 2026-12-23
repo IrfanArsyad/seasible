@@ -2,6 +2,7 @@ import { StringDecoder } from 'node:string_decoder'
 import type { Client, ConnectConfig } from 'ssh2'
 import { toMessage } from '@shared/errors'
 import type { SshSettings } from '@shared/types'
+import { t } from '../app/locale'
 import { connectSsh, defaultAgent, describeExecError } from '../ssh/connect'
 import { SshIssueError } from '../ssh/issue'
 import { PASSPHRASE_FIX_CONTROL_NODE, readPrivateKey } from '../ssh/key-files'
@@ -42,7 +43,7 @@ export class SshExecutor extends ShellExecutor {
   private async buildConnectConfig(): Promise<ConnectConfig> {
     const { host, port, username, authMethod, privateKeyPath, secret } = this.config
     if (!host || !username) {
-      throw new Error('Host dan username control node belum diisi di Settings.')
+      throw new Error(t('Host dan username control node belum diisi di Settings.'))
     }
 
     const base: ConnectConfig = {
@@ -55,14 +56,16 @@ export class SshExecutor extends ShellExecutor {
 
     switch (authMethod) {
       case 'password':
-        if (!secret) throw new Error('Password SSH belum disimpan di Settings.')
+        if (!secret) throw new Error(t('Password SSH belum disimpan di Settings.'))
         return { ...base, password: secret }
 
       case 'agent': {
         const agent = defaultAgent()
         if (!agent) {
           throw new Error(
-            'SSH agent tidak ditemukan. Di Windows, nyalakan service "OpenSSH Authentication Agent".'
+            t(
+              'SSH agent tidak ditemukan. Di Windows, nyalakan service "OpenSSH Authentication Agent".'
+            )
           )
         }
         return { ...base, agent }
@@ -84,10 +87,9 @@ export class SshExecutor extends ShellExecutor {
  * Jenis error (network, auth, ...) dipertahankan supaya UI tetap bisa menawarkan perbaikan.
  */
 function controlNodeError(error: unknown): Error {
-  const message =
-    `Control node ${toMessage(error)} ` +
-    'Playbook belum dijalankan dan host target belum dihubungi. ' +
-    'Perbaiki atau ganti "Host control node" di Settings, atau ubah Mode ke "WSL di komputer ini".'
+  const message = `Control node ${toMessage(error)} ${t(
+    'Playbook belum dijalankan dan host target belum dihubungi. Perbaiki atau ganti "Host control node" di Settings, atau ubah Mode ke "WSL di komputer ini".'
+  )}`
   return error instanceof SshIssueError
     ? new SshIssueError(error.issue, message, { cause: error })
     : new Error(message, { cause: error })

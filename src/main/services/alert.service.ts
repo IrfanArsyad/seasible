@@ -2,6 +2,7 @@ import { BrowserWindow, Notification } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { AlertSettings, Host, HostMetrics, ServerAlert, TelegramSettings } from '@shared/types'
 import type { EventBus } from '../app/event-bus'
+import { t } from '../app/locale'
 import { evaluateHost } from '../monitoring/alerts'
 import { notifyTelegram } from '../monitoring/telegram'
 import type { InventoryService } from './inventory.service'
@@ -153,7 +154,10 @@ export class AlertService {
     } catch (error) {
       // Kegagalan Telegram tidak boleh mengganggu pemantauan; cukup diberitahukan di aplikasi.
       const reason = error instanceof Error ? error.message : String(error)
-      this.deps.events.emit(IpcChannels.app.error, `Notifikasi Telegram gagal: ${reason}`)
+      this.deps.events.emit(
+        IpcChannels.app.error,
+        t('Notifikasi Telegram gagal: {reason}', { reason })
+      )
     }
   }
 
@@ -164,14 +168,14 @@ export class AlertService {
     if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return
     const first = fresh[0]
     const notification = new Notification({
-      title: fresh.length > 1 ? `${fresh.length} masalah server baru` : first.title,
+      title: fresh.length > 1 ? t('{n} masalah server baru', { n: fresh.length }) : first.title,
       body:
         fresh.length > 1
           ? `${fresh
               .slice(0, 4)
               .map((a) => a.title)
-              .join('\n')}\nKlik untuk diagnosa dengan AI.`
-          : `${first.detail} Klik untuk diagnosa dengan AI.`
+              .join('\n')}\n${t('Klik untuk diagnosa dengan AI.')}`
+          : `${first.detail} ${t('Klik untuk diagnosa dengan AI.')}`
     })
     notification.on('click', () => {
       this.deps.focus()

@@ -37,6 +37,8 @@ import { cloudflaredServiceTasks } from '../provisioning/recipes/apps'
 import type { SecretStore } from '../security/secret-store'
 import type { JsonStore } from '../storage/json-store'
 import type { RunService } from './run.service'
+import { t } from '../app/locale'
+import { tk } from '@shared/i18n'
 
 const TOKEN_KEY = 'cloudflare.token'
 const VARS_FILE = 'vars/cloudflare.yml'
@@ -91,8 +93,9 @@ const DNS_ORDER = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA', 'SRV']
 const HOST =
   /^(?=.{1,253}$)([a-z0-9_*]([a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z0-9_]([a-z0-9-]{0,61}[a-z0-9])?\.?$/i
 const SSL_MODES = ['off', 'flexible', 'full', 'strict'] as const
-const SETTINGS_HINT =
+const SETTINGS_HINT = tk(
   'Token belum punya izin Zone › Zone Settings › Edit, jadi SSL dan HTTPS tidak bisa dibaca atau diubah. Tambahkan izin itu di token bila ingin mengaturnya dari sini.'
+)
 
 /**
  * Isi record sebagai teks. Record terstruktur (SRV, CAA, HTTPS, LOC, dsb.) kadang tidak punya
@@ -133,21 +136,25 @@ function recordName(raw: string, zone: string): string {
 export function dnsPayload(input: CloudflareDnsInput, zone: string): Record<string, unknown> {
   const type = String(input.type ?? '').toUpperCase() as CloudflareDnsType
   if (!DNS_TYPES.includes(type))
-    throw new Error(`Jenis record ${type} belum didukung dari aplikasi.`)
+    throw new Error(t('Jenis record {type} belum didukung dari aplikasi.', { type }))
   const name = recordName(String(input.name ?? ''), zone)
-  if (!HOST.test(name)) throw new Error(`Nama record "${name}" tidak valid.`)
+  if (!HOST.test(name)) throw new Error(t('Nama record "{name}" tidak valid.', { name }))
   let content = String(input.content ?? '').trim()
-  if (!content) throw new Error('Isi record wajib diisi.')
+  if (!content) throw new Error(t('Isi record wajib diisi.'))
   if (type === 'A' && !isIPv4(content))
-    throw new Error('Record A harus berisi alamat IPv4, misalnya 192.0.2.10.')
-  if (type === 'AAAA' && !isIPv6(content)) throw new Error('Record AAAA harus berisi alamat IPv6.')
+    throw new Error(t('Record A harus berisi alamat IPv4, misalnya 192.0.2.10.'))
+  if (type === 'AAAA' && !isIPv6(content))
+    throw new Error(t('Record AAAA harus berisi alamat IPv6.'))
   if (['CNAME', 'MX', 'NS'].includes(type)) {
     content = content.toLowerCase().replace(/\.$/, '')
     if (isIPv4(content) || isIPv6(content))
-      throw new Error(`Record ${type} harus berisi nama host, bukan IP. Untuk IP pakai record A.`)
-    if (!HOST.test(content)) throw new Error(`Nama host "${content}" tidak valid.`)
+      throw new Error(
+        t('Record {type} harus berisi nama host, bukan IP. Untuk IP pakai record A.', { type })
+      )
+    if (!HOST.test(content))
+      throw new Error(t('Nama host "{name}" tidak valid.', { name: content }))
   }
-  if (type === 'TXT' && content.length > 4096) throw new Error('Isi TXT terlalu panjang.')
+  if (type === 'TXT' && content.length > 4096) throw new Error(t('Isi TXT terlalu panjang.'))
   const proxied = ['A', 'AAAA', 'CNAME'].includes(type) && Boolean(input.proxied)
   let ttl = Math.round(Number(input.ttl) || 1)
   if (proxied || ttl < 60) ttl = 1
@@ -155,7 +162,8 @@ export function dnsPayload(input: CloudflareDnsInput, zone: string): Record<stri
   const payload: Record<string, unknown> = { type, name, content, proxied, ttl }
   if (type === 'MX') {
     const priority = Math.round(Number(input.priority ?? 10))
-    if (!(priority >= 0 && priority <= 65_535)) throw new Error('Prioritas MX antara 0 dan 65535.')
+    if (!(priority >= 0 && priority <= 65_535))
+      throw new Error(t('Prioritas MX antara 0 dan 65535.'))
     payload.priority = priority
   }
   const comment = String(input.comment ?? '').trim()
@@ -198,12 +206,12 @@ async function listOrEmpty<T>(api: CloudflareApi, path: string, what: string): P
  */
 async function findAccounts(api: CloudflareApi): Promise<Account[]> {
   const byId = new Map<string, Account>()
-  for (const a of await listOrEmpty<Account>(api, '/accounts', 'membaca akun'))
+  for (const a of await listOrEmpty<Account>(api, '/accounts', t('membaca akun')))
     byId.set(a.id, { id: a.id, name: a.name })
   const zones = await listOrEmpty<{ name: string; account?: Partial<Account> }>(
     api,
     '/zones',
-    'membaca zona'
+    t('membaca zona')
   )
   for (const zone of zones) {
     const id = zone.account?.id
@@ -211,9 +219,10 @@ async function findAccounts(api: CloudflareApi): Promise<Account[]> {
   }
   if (byId.size) return [...byId.values()]
   throw new Error(
-    'Token valid, tetapi tidak bisa melihat akun maupun domain (zona) mana pun. Biasanya izinnya sudah benar tapi resource-nya belum dipilih. ' +
-      'Edit token di dashboard Cloudflare: bagian Account Resources pilih "Include" lalu akun Anda, dan bagian Zone Resources pilih "Include › All zones" (atau domain tertentu). ' +
-      `Izin yang dibutuhkan: ${REQUIRED_PERMISSIONS}.`
+    t(
+      'Token valid, tetapi tidak bisa melihat akun maupun domain (zona) mana pun. Biasanya izinnya sudah benar tapi resource-nya belum dipilih. Edit token di dashboard Cloudflare: bagian Account Resources pilih "Include" lalu akun Anda, dan bagian Zone Resources pilih "Include › All zones" (atau domain tertentu). Izin yang dibutuhkan: {permissions}.',
+      { permissions: t(REQUIRED_PERMISSIONS) }
+    )
   )
 }
 
@@ -229,8 +238,10 @@ async function checkTunnelAccess(api: CloudflareApi, accounts: Account[]): Promi
   }
   const names = accounts.map((a) => a.name).join(', ')
   throw new Error(
-    `Token bisa membaca akun ${names}, tetapi belum punya izin Cloudflare Tunnel. ` +
-      'Edit token: tambahkan izin Account › Cloudflare Tunnel › Edit, dan pastikan Account Resources memilih akun tersebut.'
+    t(
+      'Token bisa membaca akun {names}, tetapi belum punya izin Cloudflare Tunnel. Edit token: tambahkan izin Account › Cloudflare Tunnel › Edit, dan pastikan Account Resources memilih akun tersebut.',
+      { names }
+    )
   )
 }
 
@@ -263,8 +274,9 @@ export class CloudflareService {
 
   async connect(rawToken: string): Promise<CloudflareStatus> {
     const token = String(rawToken ?? '').trim()
-    if (!token) throw new Error('Isi API token Cloudflare.')
-    if (/\s/.test(token)) throw new Error('Token tidak boleh berisi spasi. Salin ulang tokennya.')
+    if (!token) throw new Error(t('Isi API token Cloudflare.'))
+    if (/\s/.test(token))
+      throw new Error(t('Token tidak boleh berisi spasi. Salin ulang tokennya.'))
 
     const api = new CloudflareApi(token, this.fetcher, this.base)
     this.access = null
@@ -287,7 +299,7 @@ export class CloudflareService {
   async selectAccount(accountId: string): Promise<CloudflareStatus> {
     const data = await this.store.read()
     const account = data.accounts.find((a) => a.id === accountId)
-    if (!account) throw new Error('Akun Cloudflare tidak ditemukan. Hubungkan ulang token.')
+    if (!account) throw new Error(t('Akun Cloudflare tidak ditemukan. Hubungkan ulang token.'))
     this.access = null
     await this.store.update((d) => ({ ...d, account }))
     return this.status()
@@ -297,7 +309,7 @@ export class CloudflareService {
     const { api, account } = await this.client()
     const zones = await api.list<ApiZone>(
       `/zones?account.id=${account.id}`,
-      'membaca domain (Zone › Zone › Read)'
+      t('membaca domain (Zone › Zone › Read)')
     )
     return zones.map(toZone).sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -310,7 +322,7 @@ export class CloudflareService {
       'GET',
       `/zones/${cleanId(zoneId)}`,
       undefined,
-      'membaca domain'
+      t('membaca domain')
     )
     return toZone(z)
   }
@@ -319,7 +331,7 @@ export class CloudflareService {
     const { api } = await this.client()
     const records = await api.list<ApiDnsRecord>(
       `/zones/${cleanId(zoneId)}/dns_records`,
-      'membaca DNS (Zone › DNS › Read)'
+      t('membaca DNS (Zone › DNS › Read)')
     )
     const rank = (t: string): number => {
       const i = DNS_ORDER.indexOf(t)
@@ -333,20 +345,25 @@ export class CloudflareService {
   async saveDns(input: CloudflareDnsInput): Promise<CloudflareDnsRecord> {
     const zoneId = cleanId(input.zoneId)
     const { api } = await this.client()
-    const zone = await api.request<ApiZone>('GET', `/zones/${zoneId}`, undefined, 'membaca domain')
+    const zone = await api.request<ApiZone>(
+      'GET',
+      `/zones/${zoneId}`,
+      undefined,
+      t('membaca domain')
+    )
     const payload = dnsPayload(input, zone.name)
     const record = input.id
       ? await api.request<ApiDnsRecord>(
           'PATCH',
           `/zones/${zoneId}/dns_records/${cleanId(input.id)}`,
           payload,
-          'mengubah DNS (Zone › DNS › Edit)'
+          t('mengubah DNS (Zone › DNS › Edit)')
         )
       : await api.request<ApiDnsRecord>(
           'POST',
           `/zones/${zoneId}/dns_records`,
           payload,
-          'membuat DNS (Zone › DNS › Edit)'
+          t('membuat DNS (Zone › DNS › Edit)')
         )
     return toRecord(record)
   }
@@ -357,7 +374,7 @@ export class CloudflareService {
       'DELETE',
       `/zones/${cleanId(zoneId)}/dns_records/${cleanId(recordId)}`,
       undefined,
-      'menghapus DNS (Zone › DNS › Edit)'
+      t('menghapus DNS (Zone › DNS › Edit)')
     )
   }
 
@@ -370,7 +387,7 @@ export class CloudflareService {
           'GET',
           `/zones/${id}/settings/${key}`,
           undefined,
-          'membaca pengaturan'
+          t('membaca pengaturan')
         )
         .then((r) => r.value)
         .catch((error: unknown) => {
@@ -383,7 +400,7 @@ export class CloudflareService {
         ? (ssl as CloudflareZoneSettings['ssl'])
         : null,
       alwaysUseHttps: https === null ? null : https === 'on',
-      ...(ssl === null && https === null ? { permissionHint: SETTINGS_HINT } : {})
+      ...(ssl === null && https === null ? { permissionHint: t(SETTINGS_HINT) } : {})
     }
   }
 
@@ -396,17 +413,17 @@ export class CloudflareService {
     let body: string
     if (key === 'ssl') {
       if (!SSL_MODES.includes(value as (typeof SSL_MODES)[number]))
-        throw new Error('Mode SSL tidak dikenal.')
+        throw new Error(t('Mode SSL tidak dikenal.'))
       body = String(value)
     } else if (key === 'always_use_https') {
       body = value ? 'on' : 'off'
     } else {
-      throw new Error('Pengaturan tidak dikenal.')
+      throw new Error(t('Pengaturan tidak dikenal.'))
     }
     try {
       await api.request('PATCH', `/zones/${cleanId(zoneId)}/settings/${key}`, { value: body })
     } catch (error) {
-      if (forbidden(error)) throw new Error(SETTINGS_HINT, { cause: error })
+      if (forbidden(error)) throw new Error(t(SETTINGS_HINT), { cause: error })
       throw error
     }
     return this.zoneSettings(zoneId)
@@ -419,7 +436,9 @@ export class CloudflareService {
     } catch (error) {
       if (forbidden(error))
         throw new Error(
-          'Token belum punya izin Zone › Cache Purge › Purge. Tambahkan izin itu di token untuk mengosongkan cache dari sini.',
+          t(
+            'Token belum punya izin Zone › Cache Purge › Purge. Tambahkan izin itu di token untuk mengosongkan cache dari sini.'
+          ),
           { cause: error }
         )
       throw error
@@ -439,7 +458,7 @@ export class CloudflareService {
       api
         .list<ApiDnsRecord>(
           `/zones/${zoneId}/dns_records?type=CNAME&content.endswith=.cfargotunnel.com`,
-          'membaca DNS'
+          t('membaca DNS')
         )
         .then((records) => records.map(toRecord))
         .catch(() => this.listDns(zoneId).catch(() => [] as CloudflareDnsRecord[]))
@@ -497,7 +516,7 @@ export class CloudflareService {
     fresh = false
   ): Promise<boolean> {
     if (!fresh && this.access?.accountId === accountId) return this.access.ok
-    const listed = await listOrEmpty<Account>(api, '/accounts', 'membaca akun')
+    const listed = await listOrEmpty<Account>(api, '/accounts', t('membaca akun'))
     const ok = listed.some((a) => a.id === accountId)
     this.access = { accountId, ok }
     return ok
@@ -521,7 +540,7 @@ export class CloudflareService {
     if (!(await this.hasAccountAccess(api, account.id))) return []
     const tunnels = await api.list<ApiTunnel>(
       `/accounts/${account.id}/cfd_tunnel?is_deleted=false`,
-      'membaca tunnel (Account › Cloudflare Tunnel)'
+      t('membaca tunnel (Account › Cloudflare Tunnel)')
     )
     return tunnels.map(toTunnel).sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -529,16 +548,17 @@ export class CloudflareService {
   async createTunnel(rawName: string): Promise<CloudflareTunnel> {
     const name = String(rawName ?? '').trim()
     if (!TUNNEL_NAME.test(name)) {
-      throw new Error('Nama tunnel hanya boleh huruf, angka, titik, minus, dan garis bawah.')
+      throw new Error(t('Nama tunnel hanya boleh huruf, angka, titik, minus, dan garis bawah.'))
     }
     const { api, account } = await this.client()
     const existing = await this.tunnels()
-    if (existing.some((t) => t.name === name)) throw new Error(`Tunnel "${name}" sudah ada.`)
+    if (existing.some((t) => t.name === name))
+      throw new Error(t('Tunnel "{name}" sudah ada.', { name }))
     const created = await api.request<ApiTunnel>(
       'POST',
       `/accounts/${account.id}/cfd_tunnel`,
       { name, config_src: 'cloudflare' },
-      'membuat tunnel (Account › Cloudflare Tunnel › Edit)'
+      t('membuat tunnel (Account › Cloudflare Tunnel › Edit)')
     )
     return toTunnel(created)
   }
@@ -559,14 +579,14 @@ export class CloudflareService {
         'DELETE',
         `/accounts/${account.id}/cfd_tunnel/${id}/connections`,
         undefined,
-        'memutus konektor'
+        t('memutus konektor')
       )
       .catch(() => undefined)
     await api.request(
       'DELETE',
       `/accounts/${account.id}/cfd_tunnel/${id}`,
       undefined,
-      'menghapus tunnel (Account › Cloudflare Tunnel › Edit)'
+      t('menghapus tunnel (Account › Cloudflare Tunnel › Edit)')
     )
   }
 
@@ -581,7 +601,7 @@ export class CloudflareService {
       'GET',
       `/zones/${cleanId(input.zoneId)}`,
       undefined,
-      'membaca domain (Zone › Zone › Read)'
+      t('membaca domain (Zone › Zone › Read)')
     )
     const hostname = buildHostname(String(input.subdomain ?? ''), zone.name)
     const service = normalizeService(String(input.service ?? ''))
@@ -610,7 +630,7 @@ export class CloudflareService {
         'DELETE',
         `/zones/${zone.id}/dns_records/${record.id}`,
         undefined,
-        'mengubah DNS (Zone › DNS › Edit)'
+        t('mengubah DNS (Zone › DNS › Edit)')
       )
     }
     if (!records.some((r) => r.type === 'CNAME' && r.content === target)) {
@@ -624,7 +644,7 @@ export class CloudflareService {
           proxied: true,
           comment: 'Dibuat oleh Seasible untuk Cloudflare Tunnel'
         },
-        'membuat DNS (Zone › DNS › Edit)'
+        t('membuat DNS (Zone › DNS › Edit)')
       )
     }
     return { routes: await this.routes(tunnelId) }
@@ -657,23 +677,23 @@ export class CloudflareService {
     const { api, account } = await this.client()
     const id = cleanId(request.tunnelId)
     const limit = String(request.limit ?? '').trim()
-    if (!limit) throw new Error('Pilih server tujuan.')
+    if (!limit) throw new Error(t('Pilih server tujuan.'))
     const [tunnel, token] = await Promise.all([
       api.request<ApiTunnel>(
         'GET',
         `/accounts/${account.id}/cfd_tunnel/${id}`,
         undefined,
-        'membaca tunnel'
+        t('membaca tunnel')
       ),
       api.request<string>(
         'GET',
         `/accounts/${account.id}/cfd_tunnel/${id}/token`,
         undefined,
-        'mengambil token tunnel (Account › Cloudflare Tunnel › Edit)'
+        t('mengambil token tunnel (Account › Cloudflare Tunnel › Edit)')
       )
     ])
     if (typeof token !== 'string' || !/^[A-Za-z0-9._=+/-]+$/.test(token)) {
-      throw new CloudflareError('Token tunnel dari Cloudflare tidak dikenali. Coba lagi.')
+      throw new CloudflareError(t('Token tunnel dari Cloudflare tidak dikenali. Coba lagi.'))
     }
 
     const label = `Cloudflare Tunnel ${tunnel.name}`
@@ -697,7 +717,7 @@ export class CloudflareService {
       { name, content: renderPlaybook([play]) },
       { playbook: name, limit, checkMode: false, verbosity: 0, extraVars: '' },
       {
-        label: `Pasang ${label}`,
+        label: t('Pasang {name}', { name: label }),
         files: [
           {
             path: VARS_FILE,
@@ -712,9 +732,9 @@ export class CloudflareService {
 
   private async client(): Promise<{ api: CloudflareApi; account: CloudflareAccount }> {
     const token = await this.secrets.get(TOKEN_KEY)
-    if (!token) throw new Error('Cloudflare belum terhubung. Masukkan API token dulu.')
+    if (!token) throw new Error(t('Cloudflare belum terhubung. Masukkan API token dulu.'))
     const { account } = await this.store.read()
-    if (!account) throw new Error('Akun Cloudflare belum dipilih. Hubungkan ulang token.')
+    if (!account) throw new Error(t('Akun Cloudflare belum dipilih. Hubungkan ulang token.'))
     return { api: new CloudflareApi(token, this.fetcher, this.base), account }
   }
 
@@ -724,7 +744,7 @@ export class CloudflareService {
       'GET',
       `/accounts/${account.id}/cfd_tunnel/${tunnelId}/configurations`,
       undefined,
-      'membaca rute tunnel'
+      t('membaca rute tunnel')
     )
     return res?.config?.ingress ?? []
   }
@@ -736,7 +756,7 @@ export class CloudflareService {
         'GET',
         `/accounts/${account.id}/cfd_tunnel/${tunnelId}/configurations`,
         undefined,
-        'membaca rute tunnel'
+        t('membaca rute tunnel')
       )
       .catch(() => null)
     // Pertahankan pengaturan lain (warp-routing, originRequest global) apa adanya.
@@ -745,7 +765,7 @@ export class CloudflareService {
       'PUT',
       `/accounts/${account.id}/cfd_tunnel/${tunnelId}/configurations`,
       { config },
-      'mengubah rute tunnel (Account › Cloudflare Tunnel › Edit)'
+      t('mengubah rute tunnel (Account › Cloudflare Tunnel › Edit)')
     )
   }
 
@@ -757,7 +777,7 @@ export class CloudflareService {
     return api
       .list<ApiDnsRecord>(
         `/zones/${zoneId}/dns_records?name=${encodeURIComponent(hostname)}`,
-        'membaca DNS (Zone › DNS › Read)'
+        t('membaca DNS (Zone › DNS › Read)')
       )
       .then((records) => records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type ?? '')))
   }
@@ -776,7 +796,7 @@ export class CloudflareService {
           'DELETE',
           `/zones/${zoneId}/dns_records/${record.id}`,
           undefined,
-          'menghapus DNS (Zone › DNS › Edit)'
+          t('menghapus DNS (Zone › DNS › Edit)')
         )
       }
     }
@@ -813,7 +833,7 @@ function toTunnel(t: ApiTunnel): CloudflareTunnel {
 /** ID Cloudflare berupa hex atau UUID; tolak isian lain supaya path API tidak bisa dibelokkan. */
 function cleanId(value: string): string {
   const id = String(value ?? '').trim()
-  if (!/^[A-Fa-f0-9-]{16,64}$/.test(id)) throw new Error('ID Cloudflare tidak valid.')
+  if (!/^[A-Fa-f0-9-]{16,64}$/.test(id)) throw new Error(t('ID Cloudflare tidak valid.'))
   return id
 }
 

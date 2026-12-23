@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { RunSummary } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { settings } from '../../../stores/settings.svelte'
@@ -30,9 +31,9 @@
   const origin = $derived.by((): { page: PageId; label: string } | null => {
     const name = run?.playbook ?? ''
     if (name.startsWith('provision-'))
-      return { page: 'provisioning', label: 'Ulangi di Paket & Firewall' }
-    if (name.startsWith('workflow-')) return { page: 'workflow', label: 'Ulangi di Workflow' }
-    if (name.startsWith('database-')) return { page: 'database', label: 'Ulangi di Database' }
+      return { page: 'provisioning', label: t('Ulangi di Paket & Firewall') }
+    if (name.startsWith('workflow-')) return { page: 'workflow', label: t('Ulangi di Workflow') }
+    if (name.startsWith('database-')) return { page: 'database', label: t('Ulangi di Database') }
     return null
   })
 
@@ -48,14 +49,14 @@
   async function cancel(): Promise<void> {
     if (!run) return
     cancelling = true
-    await attempt(() => runs.cancel(run.id), 'Permintaan batal dikirim.')
+    await attempt(() => runs.cancel(run.id), t('Permintaan batal dikirim.'))
     cancelling = false
   }
 
   async function rerun(): Promise<void> {
     if (!run) return
     rerunning = true
-    await attempt(() => runs.rerun(run.id), 'Run dijalankan ulang.')
+    await attempt(() => runs.rerun(run.id), t('Run dijalankan ulang.'))
     rerunning = false
   }
 
@@ -63,12 +64,12 @@
     if (!run) return
     const target = run
     const ok = await confirmDialog.ask({
-      title: `Hapus run ${target.playbook}?`,
-      message: 'Run ini beserta log-nya dihapus dari riwayat. Server tidak diubah.',
-      confirmLabel: 'Hapus run',
+      title: t('Hapus run {name}?', { name: target.playbook }),
+      message: t('Run ini beserta log-nya dihapus dari riwayat. Server tidak diubah.'),
+      confirmLabel: t('Hapus run'),
       danger: true
     })
-    if (ok) await attempt(() => runs.remove(target.id), 'Run dihapus dari riwayat.')
+    if (ok) await attempt(() => runs.remove(target.id), t('Run dihapus dari riwayat.'))
   }
 
   /** Buka Asisten AI dan minta diagnosa run yang gagal ini. */
@@ -77,7 +78,10 @@
     const name = run.label ?? run.playbook
     router.go('assistant')
     void ai.send(
-      `Run "${name}" (id ${run.id}, target ${run.limit || 'semua server'}) gagal. Baca log-nya, cari penyebabnya, lalu bantu perbaiki.`
+      t(
+        'Run "{name}" (id {id}, target {target}) gagal. Baca log-nya, cari penyebabnya, lalu bantu perbaiki.',
+        { name, id: run.id, target: run.limit || t('semua server') }
+      )
     )
   }
 </script>
@@ -91,8 +95,8 @@
 {#if !run}
   <EmptyState
     icon="terminal"
-    title="Pilih run"
-    description="Pilih run di sebelah kiri untuk melihat output-nya."
+    title={t('Pilih run')}
+    description={t('Pilih run di sebelah kiri untuk melihat output-nya.')}
   />
 {:else}
   <div class="flex h-full min-h-0 flex-col">
@@ -103,18 +107,18 @@
         </span>
         <RunStatusBadge status={run.status} />
         {#if run.exitCode !== null}
-          <span class="text-[11px] text-zinc-500">exit {run.exitCode}</span>
+          <span class="text-[11px] text-zinc-500">{t('exit {code}', { code: run.exitCode })}</span>
         {/if}
       </div>
       <div class="flex shrink-0 items-center gap-1.5">
         {#if run.status === 'running'}
           <Button size="sm" variant="danger" icon="stop" loading={cancelling} onclick={cancel}>
-            Batalkan
+            {t('Batalkan')}
           </Button>
         {:else}
           {#if canRerun}
             <Button size="sm" icon="refresh" loading={rerunning} onclick={rerun}>
-              Jalankan ulang
+              {t('Jalankan ulang')}
             </Button>
           {:else if origin}
             <Button size="sm" icon="arrowRight" onclick={() => origin && router.go(origin.page)}>
@@ -122,13 +126,13 @@
             </Button>
           {/if}
           {#if run.status === 'failed' && aiConfigured(settings.current?.ai)}
-            <Button size="sm" icon="bot" onclick={askAi}>Tanya AI</Button>
+            <Button size="sm" icon="bot" onclick={askAi}>{t('Tanya AI')}</Button>
           {/if}
           <Button
             size="icon-sm"
             variant="ghost"
             icon="trash"
-            tooltip="Hapus run"
+            tooltip={t('Hapus run')}
             onclick={remove}
           />
         {/if}
@@ -150,7 +154,7 @@
     <div class="min-h-0 flex-1">
       <LogViewer
         chunks={buffer?.chunks ?? []}
-        placeholder={run.status === 'running' ? 'Menunggu output...' : 'Log tidak tersedia.'}
+        placeholder={run.status === 'running' ? t('Menunggu output...') : t('Log tidak tersedia.')}
       />
     </div>
   </div>

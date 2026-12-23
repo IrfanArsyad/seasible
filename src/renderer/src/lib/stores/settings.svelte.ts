@@ -29,7 +29,7 @@ class SettingsStore {
     return Boolean(
       this.lastTest &&
       !this.lastTest.ok &&
-      /ansible-playbook tidak ditemukan/.test(this.lastTest.message)
+      /ansible-playbook (tidak ditemukan|was not found)/.test(this.lastTest.message)
     )
   }
 

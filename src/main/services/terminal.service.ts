@@ -8,6 +8,7 @@ import type { Host, TerminalSession, TerminalSize, TunnelInfo } from '@shared/ty
 import type { EventBus } from '../app/event-bus'
 import type { HostConnector } from '../ssh/host-connector'
 import type { InventoryService } from './inventory.service'
+import { t } from '../app/locale'
 
 interface Session {
   info: TerminalSession
@@ -54,7 +55,9 @@ export class TerminalService {
 
   async open(hostId: string, size: TerminalSize): Promise<TerminalSession> {
     if (this.sessions.size >= MAX_SESSIONS) {
-      throw new Error(`Maksimal ${MAX_SESSIONS} terminal terbuka. Tutup salah satu dulu.`)
+      throw new Error(
+        t('Maksimal {max} terminal terbuka. Tutup salah satu dulu.', { max: MAX_SESSIONS })
+      )
     }
     const host = await this.deps.connector.findHost(hostId)
     const client = await this.deps.connector.connect(host)
@@ -66,9 +69,12 @@ export class TerminalService {
       )
     }).catch((error: unknown) => {
       client.end()
-      throw new Error(`Terhubung, tetapi shell tidak bisa dibuka: ${toMessage(error)}`, {
-        cause: error
-      })
+      throw new Error(
+        t('Terhubung, tetapi shell tidak bisa dibuka: {error}', { error: toMessage(error) }),
+        {
+          cause: error
+        }
+      )
     })
 
     const info: TerminalSession = {
@@ -99,8 +105,8 @@ export class TerminalService {
       client.end()
       this.deps.events.emit(IpcChannels.terminal.exit, { id: info.id, message })
     }
-    stream.on('close', () => finish('Sesi selesai.'))
-    client.on('close', () => finish('Koneksi ke server terputus.'))
+    stream.on('close', () => finish(t('Sesi selesai.')))
+    client.on('close', () => finish(t('Koneksi ke server terputus.')))
 
     return info
   }
@@ -134,7 +140,7 @@ export class TerminalService {
    */
   async becomeRoot(id: string): Promise<'sent' | 'already-root'> {
     const session = this.sessions.get(id)
-    if (!session) throw new Error('Terminal ini sudah tertutup.')
+    if (!session) throw new Error(t('Terminal ini sudah tertutup.'))
     if ((session.host.user || 'root') === 'root') return 'already-root'
 
     const password = session.host.hasSudoPassword
@@ -164,7 +170,7 @@ export class TerminalService {
    */
   async openTunnel(hostId: string, remotePort: number): Promise<TunnelInfo> {
     const port = Math.trunc(Number(remotePort))
-    if (!(port >= 1 && port <= 65535)) throw new Error('Port harus di antara 1 dan 65535.')
+    if (!(port >= 1 && port <= 65535)) throw new Error(t('Port harus di antara 1 dan 65535.'))
     const existing = [...this.tunnels.values()].find(
       (t) => t.info.hostId === hostId && t.info.remotePort === port
     )
@@ -202,7 +208,9 @@ export class TerminalService {
       localPort = await listen(port).catch(() => listen(0))
     } catch (error) {
       client.end()
-      throw new Error(`Port lokal tidak bisa dibuka: ${toMessage(error)}`, { cause: error })
+      throw new Error(t('Port lokal tidak bisa dibuka: {error}', { error: toMessage(error) }), {
+        cause: error
+      })
     }
 
     const info: TunnelInfo = {

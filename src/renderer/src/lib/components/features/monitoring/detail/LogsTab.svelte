@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HostInspect } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { Button, EmptyState, Input, SectionLabel } from '../../../ui'
   import FilterChips from './FilterChips.svelte'
   import SectionFrame from './SectionFrame.svelte'
@@ -45,14 +46,14 @@
       options={[
         {
           id: 'errors',
-          label: 'Error sistem',
+          label: t('Error sistem'),
           count: linesOf(data, 'errors').length,
           tone: 'warning'
         },
         { id: 'kernel', label: 'Kernel', count: linesOf(data, 'kernel').length },
         {
           id: 'auth',
-          label: 'Login SSH gagal (24 jam)',
+          label: t('Login SSH gagal (24 jam)'),
           count: linesOf(data, 'auth').length,
           tone: 'danger'
         }
@@ -60,10 +61,10 @@
     />
     <Input
       icon="search"
-      placeholder="Saring baris"
+      placeholder={t('Saring baris')}
       bind:value={query}
       class="w-48"
-      aria-label="Saring log"
+      aria-label={t('Saring log')}
     />
   {/snippet}
   {#snippet children(data)}
@@ -73,7 +74,7 @@
       {@const top = attackers(all)}
       {#if top.length}
         <section class="flex flex-col gap-2">
-          <SectionLabel>IP paling sering gagal</SectionLabel>
+          <SectionLabel>{t('IP paling sering gagal')}</SectionLabel>
           <div class="flex flex-wrap gap-1.5">
             {#each top as [ip, count] (ip)}
               <span
@@ -84,22 +85,25 @@
             {/each}
           </div>
           <p class="text-[11px] text-zinc-500">
-            Banyak percobaan dari satu IP biasanya brute force. Pasang fail2ban atau matikan login
-            password SSH (lihat tab Keamanan).
+            {t(
+              'Banyak percobaan dari satu IP biasanya brute force. Pasang fail2ban atau matikan login password SSH (lihat tab Keamanan).'
+            )}
           </p>
         </section>
       {/if}
     {/if}
     {#if lines.length}
       <div class="flex items-center justify-between">
-        <span class="text-[11px] text-zinc-500">{lines.length} baris, terbaru di atas</span>
+        <span class="text-[11px] text-zinc-500">
+          {t('{n} baris, terbaru di atas', { n: lines.length })}
+        </span>
         <Button
           size="sm"
           variant="ghost"
           icon="copy"
           onclick={() => navigator.clipboard.writeText(lines.join('\n'))}
         >
-          Salin
+          {t('Salin')}
         </Button>
       </div>
       <ol
@@ -114,12 +118,12 @@
         compact
         icon={query ? 'search' : 'check'}
         title={query
-          ? 'Tidak ada baris yang cocok'
+          ? t('Tidak ada baris yang cocok')
           : source === 'auth'
-            ? 'Tidak ada login SSH yang gagal'
-            : 'Tidak ada error sejak boot'}
+            ? t('Tidak ada login SSH yang gagal')
+            : t('Tidak ada error sejak boot')}
         description={!query && !data.root
-          ? 'Tanpa root, sebagian log bisa tidak terbaca.'
+          ? t('Tanpa root, sebagian log bisa tidak terbaca.')
           : undefined}
       />
     {/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
+  import { t } from '../../../i18n/index.svelte'
   import type { IconName } from '../../ui/Icon.svelte'
   import Alert from '../../ui/Alert.svelte'
   import Icon from '../../ui/Icon.svelte'
@@ -13,21 +15,21 @@
         label: 'Claude Code',
         icon: 'sparkle',
         color: 'text-orange-400',
-        hint: 'AI menyusun rencana, mencegah duplikat dan bentrok, lalu mengawasi.'
+        hint: tk('AI menyusun rencana, mencegah duplikat dan bentrok, lalu mengawasi.')
       },
       {
         id: 'codex',
         label: 'Codex',
         icon: 'code',
         color: 'text-sky-400',
-        hint: 'AI menyusun rencana, mencegah duplikat dan bentrok, lalu mengawasi.'
+        hint: tk('AI menyusun rencana, mencegah duplikat dan bentrok, lalu mengawasi.')
       },
       {
         id: 'manual',
         label: 'Manual',
         icon: 'hand',
         color: 'text-zinc-400',
-        hint: 'Anda sendiri yang memilih isi yang disalin.'
+        hint: tk('Anda sendiri yang memilih isi yang disalin.')
       }
     ]
 
@@ -42,10 +44,10 @@
 
 <div class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-3">
-    <span class="text-xs font-medium text-zinc-400">Dikerjakan oleh</span>
+    <span class="text-xs font-medium text-zinc-400">{t('Dikerjakan oleh')}</span>
     <div
       role="radiogroup"
-      aria-label="Dikerjakan oleh"
+      aria-label={t('Dikerjakan oleh')}
       class="inline-flex rounded-lg border border-border bg-white/[0.02] p-0.5"
     >
       {#each OPTIONS as option (option.id)}
@@ -76,16 +78,20 @@
                     ? 'bg-red-400'
                     : 'animate-pulse bg-zinc-500'
               ]}
-              title={status === 'ok' ? 'Siap' : status === 'off' ? 'Belum siap' : 'Memeriksa'}
+              title={status === 'ok'
+                ? t('Siap')
+                : status === 'off'
+                  ? t('Belum siap')
+                  : t('Memeriksa')}
             ></span>
           {/if}
         </button>
       {/each}
     </div>
-    <span class="text-xs text-zinc-500">{active.hint}</span>
+    <span class="text-xs text-zinc-500">{t(active.hint)}</span>
   </div>
   {#if clone.useAi && clone.agentStatus && !clone.agentStatus.ok}
-    <Alert tone="warning" title={`${clone.agentStatus.label} belum siap`}>
+    <Alert tone="warning" title={t('{agent} belum siap', { agent: clone.agentStatus.label })}>
       {clone.agentStatus.message}
       {#if clone.agentStatus.fix}
         <code
@@ -99,7 +105,7 @@
         class="mt-1.5 text-xs text-primary-400 hover:underline"
         onclick={() => clone.loadAgents()}
       >
-        Periksa lagi
+        {t('Periksa lagi')}
       </button>
     </Alert>
   {/if}

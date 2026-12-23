@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../../i18n/index.svelte'
   import { formatKb } from '../../../../utils/format'
   import { Badge, Button, Icon, Meter, SectionLabel } from '../../../ui'
   import DiskAnalysisPanel from './DiskAnalysisPanel.svelte'
@@ -38,12 +39,12 @@
                 class="ml-auto"
                 onclick={() => (mount = fs.mount)}
               >
-                Analisa
+                {t('Analisa')}
               </Button>
             </div>
           </div>
         {:else}
-          <p class="text-xs text-zinc-500">Tidak ada filesystem dari disk fisik.</p>
+          <p class="text-xs text-zinc-500">{t('Tidak ada filesystem dari disk fisik.')}</p>
         {/each}
       </div>
     </section>
@@ -56,8 +57,9 @@
       >
         <Icon name="search" size={15} class="text-amber-400" />
         <span class="flex-1">
-          Cari apa yang memenuhi disk: folder dan file terbesar, file terhapus yang masih dipakai
-          proses, log, Docker, cache, dan selisih yang tidak terlihat.
+          {t(
+            'Cari apa yang memenuhi disk: folder dan file terbesar, file terhapus yang masih dipakai proses, log, Docker, cache, dan selisih yang tidak terlihat.'
+          )}
         </span>
         <Button
           size="sm"
@@ -65,7 +67,7 @@
           icon="search"
           onclick={() => (mount = data.filesystems?.[0]?.mount ?? '/')}
         >
-          Analisa {data.filesystems?.[0]?.mount ?? '/'}
+          {t('Analisa {mount}', { mount: data.filesystems?.[0]?.mount ?? '/' })}
         </Button>
       </div>
     {/if}
@@ -76,7 +78,7 @@
           class="flex h-9 cursor-pointer list-none items-center gap-2 px-3 text-[13px] text-zinc-300"
         >
           <Icon name="chevronRight" size={13} class="transition-transform group-open:rotate-90" />
-          Perangkat blok (lsblk)
+          {t('Perangkat blok (lsblk)')}
         </summary>
         <pre
           class="overflow-x-auto border-t border-border p-3 font-mono text-[11px] leading-relaxed text-zinc-400">{data.blockDevices}</pre>

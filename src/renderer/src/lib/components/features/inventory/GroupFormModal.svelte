@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { t } from '../../../i18n/index.svelte'
   import type { Group, GroupInput } from '@shared/types'
   import { inventory } from '../../../stores/inventory.svelte'
   import { attempt } from '../../../utils/action'
@@ -27,30 +28,38 @@
     saving = true
     const saved = await attempt(
       () => inventory.saveGroup(form),
-      group ? 'Group diperbarui.' : 'Group ditambahkan.'
+      group ? t('Group diperbarui.') : t('Group ditambahkan.')
     )
     saving = false
     if (saved) onclose()
   }
 </script>
 
-<Modal open title={group ? `Edit group ${group.name}` : 'Tambah group'} {onclose}>
+<Modal
+  open
+  title={group ? t('Edit group {name}', { name: group.name }) : t('Tambah group')}
+  {onclose}
+>
   <form id="group-form" class="flex flex-col gap-4" onsubmit={submit}>
     <Input
-      label="Nama"
+      label={t('Nama')}
       placeholder="webservers"
       bind:value={form.name}
       required
-      hint="Huruf, angka, dan garis bawah saja."
+      hint={t('Huruf, angka, dan garis bawah saja.')}
     />
-    <Input label="Deskripsi" placeholder="Server web produksi" bind:value={form.description} />
-    <KeyValueEditor label="Variabel group" bind:value={form.vars} />
+    <Input
+      label={t('Deskripsi')}
+      placeholder={t('Server web produksi')}
+      bind:value={form.description}
+    />
+    <KeyValueEditor label={t('Variabel group')} bind:value={form.vars} />
   </form>
 
   {#snippet footer()}
-    <Button variant="ghost" onclick={onclose}>Batal</Button>
+    <Button variant="ghost" onclick={onclose}>{t('Batal')}</Button>
     <Button variant="primary" type="submit" form="group-form" icon="save" loading={saving}>
-      Simpan
+      {t('Simpan')}
     </Button>
   {/snippet}
 </Modal>

@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import type { RecipeOption } from '@shared/types'
 import { allowFromError } from '@shared/validation'
 import {
@@ -26,24 +27,24 @@ function networkOptions(defaultPort: number): RecipeOption[] {
     portOption(defaultPort),
     {
       key: 'access',
-      label: 'Bisa diakses',
+      label: tk('Bisa diakses'),
       type: 'select',
       default: 'local',
       choices: [
-        { value: 'local', label: 'Hanya dari server ini (aman)' },
-        { value: 'network', label: 'Dari jaringan' }
+        { value: 'local', label: tk('Hanya dari server ini (aman)') },
+        { value: 'network', label: tk('Dari jaringan') }
       ],
-      hint: 'Dari komputer Anda tetap bisa lewat tunnel SSH di halaman Database.'
+      hint: tk('Dari komputer Anda tetap bisa lewat tunnel SSH di halaman Database.')
     },
     {
       key: 'allowFrom',
-      label: 'Izinkan dari (bila dari jaringan)',
+      label: tk('Izinkan dari (bila dari jaringan)'),
       type: 'text',
       default: '',
-      placeholder: '10.0.0.0/24 atau any',
-      hint: 'IP atau CIDR server aplikasi. Isi any untuk semua alamat (tidak disarankan).',
+      placeholder: tk('10.0.0.0/24 atau any'),
+      hint: tk('IP atau CIDR server aplikasi. Isi any untuk semua alamat (tidak disarankan).'),
       pattern: '^(any|[0-9A-Fa-f.:/]*)$',
-      patternMessage: 'Isi IP, CIDR, atau any.'
+      patternMessage: tk('Isi IP, CIDR, atau any.')
     }
   ]
 }
@@ -85,12 +86,12 @@ export const postgresqlRecipe: Recipe = {
   meta: {
     id: 'postgresql',
     label: 'PostgreSQL',
-    description: 'Database PostgreSQL, dengan opsi membuat user dan database.',
+    description: tk('Database PostgreSQL, dengan opsi membuat user dan database.'),
     category: 'database',
     options: [
       {
         key: 'dbUser',
-        label: 'User database',
+        label: tk('User database'),
         type: 'text',
         default: '',
         placeholder: 'appuser',
@@ -98,14 +99,14 @@ export const postgresqlRecipe: Recipe = {
       },
       {
         key: 'dbPassword',
-        label: 'Password user',
+        label: tk('Password user'),
         type: 'text',
         default: '',
-        hint: 'Disimpan di playbook sementara saat run. Dukungan Ansible Vault menyusul.'
+        hint: tk('Disimpan di playbook sementara saat run. Dukungan Ansible Vault menyusul.')
       },
       {
         key: 'dbName',
-        label: 'Nama database',
+        label: tk('Nama database'),
         type: 'text',
         default: '',
         placeholder: 'appdb',
@@ -180,7 +181,7 @@ export const mariadbRecipe: Recipe = {
   meta: {
     id: 'mariadb',
     label: 'MariaDB',
-    description: 'Database MariaDB, pengganti MySQL yang kompatibel.',
+    description: tk('Database MariaDB, pengganti MySQL yang kompatibel.'),
     category: 'database',
     options: networkOptions(3306)
   },
@@ -208,18 +209,18 @@ export const redisRecipe: Recipe = {
   meta: {
     id: 'redis',
     label: 'Redis',
-    description: 'Penyimpanan key-value di memori, untuk cache dan antrean.',
+    description: tk('Penyimpanan key-value di memori, untuk cache dan antrean.'),
     category: 'database',
     options: [
       ...networkOptions(6379),
       {
         key: 'password',
-        label: 'Password Redis',
+        label: tk('Password Redis'),
         type: 'text',
         default: '',
-        hint: 'Wajib bila bisa diakses dari jaringan. Kosong = tanpa password.',
+        hint: tk('Wajib bila bisa diakses dari jaringan. Kosong = tanpa password.'),
         pattern: '^[A-Za-z0-9._~!@#%^*+=-]*$',
-        patternMessage: 'Gunakan huruf, angka, dan . _ ~ ! @ # % ^ * + = -'
+        patternMessage: tk('Gunakan huruf, angka, dan . _ ~ ! @ # % ^ * + = -')
       }
     ]
   },

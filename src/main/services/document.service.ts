@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { IpcChannels } from '@shared/ipc'
 import type { AiDocument, AiDocumentFormat, ShareResult, ShareTarget } from '@shared/types'
 import type { EventBus } from '../app/event-bus'
+import { t } from '../app/locale'
 import { documentFileName, markdownToHtml } from '../documents/render'
 
 /** Setelah dibagikan, file dihapus otomatis 10 menit kemudian: cukup waktu untuk memilih chat. */
@@ -51,10 +52,11 @@ export class DocumentService {
 
   async create(input: CreateDocumentInput): Promise<AiDocument> {
     const format: AiDocumentFormat = input.format === 'pdf' ? 'pdf' : 'md'
-    const title = input.title.trim() || 'Dokumen'
+    const title = input.title.trim() || t('Dokumen')
     const content = input.content.replace(/\r\n/g, '\n').trim()
-    if (!content) throw new Error('Isi dokumen kosong.')
-    if (content.length > MAX_CONTENT) throw new Error('Isi dokumen terlalu panjang (maks. 1 MB).')
+    if (!content) throw new Error(t('Isi dokumen kosong.'))
+    if (content.length > MAX_CONTENT)
+      throw new Error(t('Isi dokumen terlalu panjang (maks. 1 MB).'))
 
     const id = randomBytes(6).toString('hex')
     const folder = join(this.dir, id)
@@ -82,7 +84,7 @@ export class DocumentService {
   /** Path file dokumen. Melempar error yang jelas bila sudah dihapus. */
   async pathOf(id: string): Promise<string> {
     const found = await this.find(id)
-    if (!found) throw new Error('File sudah dihapus. Minta asisten membuatnya lagi.')
+    if (!found) throw new Error(t('File sudah dihapus. Minta asisten membuatnya lagi.'))
     return found
   }
 
@@ -102,30 +104,32 @@ export class DocumentService {
       const telegram = await this.platform.telegramPath()
       if (telegram) {
         this.platform.launch(telegram, ['-sendpath', path])
-        result = { method: 'picker', message: 'Pilih chat tujuan di Telegram, lalu kirim.' }
+        result = { method: 'picker', message: t('Pilih chat tujuan di Telegram, lalu kirim.') }
       } else if (await this.platform.hasProtocol('tg')) {
         await this.platform.copyFileToClipboard(path)
         await this.platform.openUrl('tg://')
         result = {
           method: 'clipboard',
-          message: 'File disalin. Di Telegram, buka chat tujuan lalu tekan Ctrl+V.'
+          message: t('File disalin. Di Telegram, buka chat tujuan lalu tekan Ctrl+V.')
         }
       } else {
         throw new Error(
-          'Telegram Desktop belum terpasang. Unduh di desktop.telegram.org, lalu coba lagi.'
+          t('Telegram Desktop belum terpasang. Unduh di desktop.telegram.org, lalu coba lagi.')
         )
       }
     } else {
       if (!(await this.platform.hasProtocol('whatsapp'))) {
         throw new Error(
-          'WhatsApp Desktop belum terpasang. Pasang dari Microsoft Store (cari "WhatsApp"), lalu coba lagi.'
+          t(
+            'WhatsApp Desktop belum terpasang. Pasang dari Microsoft Store (cari "WhatsApp"), lalu coba lagi.'
+          )
         )
       }
       await this.platform.copyFileToClipboard(path)
       await this.platform.openUrl('whatsapp://')
       result = {
         method: 'clipboard',
-        message: 'File disalin. Di WhatsApp, buka chat tujuan lalu tekan Ctrl+V, kemudian kirim.'
+        message: t('File disalin. Di WhatsApp, buka chat tujuan lalu tekan Ctrl+V, kemudian kirim.')
       }
     }
     const deleteAt = await this.scheduleRemoval(id, SHARE_TTL_MS)

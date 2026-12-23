@@ -1,12 +1,13 @@
 # Seasible
 
-> Seasible is a Windows desktop GUI for Ansible. It manages, monitors, and automates Linux servers (VPS or on-premise) over SSH from Windows, with an AI DevOps assistant that diagnoses and fixes servers after the user approves each change. The interface defaults to Indonesian with an English option (menus, page titles, and common components translated so far); the AI assistant replies in the user's language (English or Indonesian). Free to download from GitHub Releases. Made by studiolab.id.
+> Seasible is a Windows desktop GUI for Ansible. It manages, monitors, and automates Linux servers (VPS or on-premise) over SSH from Windows, with an AI DevOps assistant that diagnoses and fixes servers after the user approves each change. The interface defaults to Indonesian with an English option; the AI assistant replies in the user's language (English or Indonesian). Free to download from GitHub Releases. Made by studiolab.id.
 
 Seasible (Indonesian: "aplikasi desktop Ansible untuk Windows", "aplikasi kelola dan monitoring server Linux/VPS dari Windows") runs Ansible on a Linux control node or WSL and shows results in a native Windows app. Monitoring, terminal, ad-hoc commands, and the AI assistant work over plain SSH with no agent on the server.
 
 ## What it does
 
 - Inventory: import hosts from ~/.ssh/config; OpenSSH, PEM, and PuTTY .ppk (v2 and v3) private keys, key passphrases, and per-host sudo passwords, encrypted with Windows DPAPI. A "Test connection" button checks SSH login and sudo/root access before a host is saved.
+- File manager: browse server files over SSH (as root when sudo is available), drag-and-drop upload, download files or whole folders, edit text files, create folders, rename, delete; transfers use 8 MiB chunks with SHA-256 checks and resume after a dropped connection.
 - Monitoring: CPU, RAM, disk, network, top processes, and failed systemd services over SSH, no agent.
 - Alerts: server down, disk or RAM almost full, failed services, sent as Windows notifications and to Telegram, with a one-click "Diagnose with AI" button. Runs in the system tray and can start with Windows.
 - Packages & firewall: install Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban and more on Ubuntu/Debian with checkboxes; each action is an Ansible playbook.

@@ -1,5 +1,7 @@
 import { marked } from 'marked'
+import { localeTag } from '@shared/i18n'
 import type { AiDocumentFormat } from '@shared/types'
+import { getLocale, t } from '../app/locale'
 
 /**
  * Nama file yang aman di Windows dan enak dibaca penerima: huruf kecil, tanpa karakter
@@ -61,14 +63,18 @@ const STYLE = `
  */
 export function markdownToHtml(title: string, markdown: string, createdAt = new Date()): string {
   const body = marked.parse(markdown, { async: false, gfm: true, breaks: false })
-  const date = createdAt.toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })
-  const meta = `<p class="meta">Dibuat dengan Seasible · ${escapeHtml(date)}</p>`
+  const locale = getLocale()
+  const date = createdAt.toLocaleString(localeTag(locale), {
+    dateStyle: 'long',
+    timeStyle: 'short'
+  })
+  const meta = `<p class="meta">${escapeHtml(t('Dibuat dengan Seasible · {date}', { date }))}</p>`
   // Keterangan tanggal tepat di bawah judul: judul dari isi bila ada, selain itu dari `title`.
   const content = /^\s*#\s/.test(markdown)
     ? body.replace('</h1>', `</h1>\n${meta}`)
     : `<h1>${escapeHtml(title)}</h1>\n${meta}\n${body}`
   return `<!doctype html>
-<html lang="id"><head><meta charset="utf-8">
+<html lang="${locale}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
 <title>${escapeHtml(title)}</title><style>${STYLE}</style></head>
 <body>${content}</body></html>`

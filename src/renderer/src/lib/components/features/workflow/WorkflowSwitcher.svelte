@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui'
+  import { t } from '../../../i18n/index.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import { attempt } from '../../../utils/action'
@@ -30,18 +31,21 @@
 
   async function remove(id: string, name: string): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Hapus workflow?',
-      message: `Workflow "${name}" akan dihapus permanen. Riwayat run-nya tetap ada di halaman Runs.`,
-      confirmLabel: 'Hapus',
+      title: t('Hapus workflow?'),
+      message: t(
+        'Workflow "{name}" akan dihapus permanen. Riwayat run-nya tetap ada di halaman Runs.',
+        { name }
+      ),
+      confirmLabel: t('Hapus'),
       danger: true
     })
-    if (ok) await attempt(() => workflows.remove(id), `Workflow "${name}" dihapus.`)
+    if (ok) await attempt(() => workflows.remove(id), t('Workflow "{name}" dihapus.', { name }))
   }
 </script>
 
 <Popover.Root bind:open onOpenChange={(value) => value && (query = '')}>
   <Popover.Trigger
-    aria-label="Kelola workflow"
+    aria-label={t('Kelola workflow')}
     class="flex h-8 shrink-0 items-center gap-2 rounded-md border border-input bg-field px-2.5 text-[13px] text-zinc-300 transition-colors outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring state-open:bg-muted"
   >
     <Icon name="workflow" size={15} class="text-primary-400" />
@@ -69,7 +73,7 @@
         <input
           autofocus
           bind:value={query}
-          placeholder="Cari workflow"
+          placeholder={t('Cari workflow')}
           class="h-8 w-full rounded-md border border-input bg-field pr-2 pl-8 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-primary-500/60"
         />
       </div>
@@ -79,7 +83,7 @@
         class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-primary-400 hover:bg-white/[0.06]"
         onclick={() => choose('')}
       >
-        <Icon name="plus" size={14} />Workflow baru
+        <Icon name="plus" size={14} />{t('Workflow baru')}
       </button>
 
       <div class="my-0.5 h-px bg-border"></div>
@@ -106,7 +110,7 @@
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13px] text-zinc-100">{item.name}</span>
                 <span class="block truncate text-[11px] text-zinc-500">
-                  {item.nodeCount} node · {formatDateTime(item.updatedAt)}
+                  {t('{n} node', { n: item.nodeCount })} · {formatDateTime(item.updatedAt)}
                 </span>
               </span>
             </button>
@@ -114,15 +118,17 @@
               size="icon-sm"
               variant="ghost"
               icon="trash"
-              tooltip="Hapus workflow"
-              aria-label={`Hapus workflow ${item.name}`}
+              tooltip={t('Hapus workflow')}
+              aria-label={t('Hapus workflow {name}', { name: item.name })}
               class="opacity-60 group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-400"
               onclick={() => remove(item.id, item.name)}
             />
           </li>
         {:else}
           <li class="px-2 py-4 text-center text-xs text-zinc-500">
-            {workflows.list.length ? 'Tidak ada yang cocok.' : 'Belum ada workflow tersimpan.'}
+            {workflows.list.length
+              ? t('Tidak ada yang cocok.')
+              : t('Belum ada workflow tersimpan.')}
           </li>
         {/each}
       </ul>

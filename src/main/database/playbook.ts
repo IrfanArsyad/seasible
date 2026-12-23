@@ -1,5 +1,6 @@
 import type { DbEngine, DbOperation } from '@shared/types'
 import type { JobFile } from '../ansible/executor'
+import { t } from '../app/locale'
 import { renderPlaybook } from '../provisioning/composer'
 import type { AnsibleTask } from '../provisioning/recipe'
 import { DOCKER_SCRIPT, dockerInspectScript } from './docker'
@@ -168,7 +169,9 @@ function ensureDriver(engine: DbEngine): AnsibleTask {
 /** Gagal dengan pesan jelas bila user belum ada, supaya modul tidak diam-diam membuat user baru. */
 function requireUser(engine: DbEngine, user: string, host?: string): AnsibleTask[] {
   const register = 'seasible_user_check'
-  const message = `User ${engine === 'mysql' ? mysqlAccount(user, host) : user} tidak ditemukan.`
+  const message = t('User {user} tidak ditemukan.', {
+    user: engine === 'mysql' ? mysqlAccount(user, host) : user
+  })
   if (engine === 'postgresql') {
     return [
       {

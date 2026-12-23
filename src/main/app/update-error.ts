@@ -1,3 +1,5 @@
+import { t } from './locale'
+
 /**
  * Sumber update belum punya rilis (atau repo rilisnya belum ada). Bagi pengguna artinya sama
  * dengan "tidak ada versi baru", jadi bukan kegagalan yang perlu ditampilkan sebagai error.
@@ -11,13 +13,13 @@ export function isNoRelease(error: unknown): boolean {
 export function updateErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   if (isNoRelease(error)) {
-    return 'Belum ada rilis yang bisa diunduh di halaman rilis Seasible. Coba lagi nanti.'
+    return t('Belum ada rilis yang bisa diunduh di halaman rilis Seasible. Coba lagi nanti.')
   }
   if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|ECONNRESET|net::ERR_/i.test(message)) {
-    return 'Tidak bisa menghubungi GitHub. Periksa koneksi internet.'
+    return t('Tidak bisa menghubungi GitHub. Periksa koneksi internet.')
   }
   if (/\b403\b|rate limit/i.test(message)) {
-    return 'GitHub sedang membatasi permintaan. Seasible mencoba lagi otomatis nanti.'
+    return t('GitHub sedang membatasi permintaan. Seasible mencoba lagi otomatis nanti.')
   }
   return message.split('\n')[0].slice(0, 300)
 }

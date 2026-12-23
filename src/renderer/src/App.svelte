@@ -13,10 +13,12 @@
   import { ai } from './lib/stores/ai.svelte'
   import { alerts } from './lib/stores/alerts.svelte'
   import { terminals } from './lib/stores/terminal.svelte'
+  import { files } from './lib/stores/files.svelte'
   import { updates } from './lib/stores/update.svelte'
   import UpdateDialog from './lib/components/layout/UpdateDialog.svelte'
   import PageError from './lib/components/layout/PageError.svelte'
   import { logError } from './lib/utils/error-log'
+  import { t } from './lib/i18n/index.svelte'
 
   type PageModule = { default: Component }
 
@@ -25,6 +27,7 @@
     dashboard: () => import('./pages/DashboardPage.svelte'),
     inventory: () => import('./pages/InventoryPage.svelte'),
     monitoring: () => import('./pages/MonitoringPage.svelte'),
+    files: () => import('./pages/FilesPage.svelte'),
     database: () => import('./pages/DatabasePage.svelte'),
     clone: () => import('./pages/ClonePage.svelte'),
     workflow: () => import('./pages/WorkflowPage.svelte'),
@@ -65,17 +68,22 @@
     }, 2500)
     const offRuns = runs.connect()
     const offTerminals = terminals.connect()
+    const offFiles = files.connect()
     const offAi = ai.connect()
     const offAlerts = alerts.connect()
     const offUpdates = updates.connect()
     // Error tak terduga di main process tampil sebagai notifikasi, bukan dialog crash.
     const offErrors = api.app.onError((message) =>
-      toast.error('Terjadi kesalahan', `${message} Detail tersimpan di logs/main.log.`)
+      toast.error(
+        t('Terjadi kesalahan'),
+        t('{message} Detail tersimpan di logs/main.log.', { message })
+      )
     )
     return () => {
       clearTimeout(prefetch)
       offRuns()
       offTerminals()
+      offFiles()
       offAi()
       offAlerts()
       offUpdates()
@@ -100,7 +108,7 @@
         </svelte:boundary>
       {:else if loadError}
         <div class="flex h-full items-center justify-center p-6 text-sm text-red-400">
-          Halaman gagal dimuat: {loadError}
+          {t('Halaman gagal dimuat: {error}', { error: loadError })}
         </div>
       {:else}
         <div class="flex h-full items-center justify-center"><Spinner /></div>

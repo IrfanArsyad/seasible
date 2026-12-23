@@ -1,5 +1,6 @@
 import { toMessage } from '@shared/errors'
 import type { ConnectionTestResult, Host, InstallAnsibleResult } from '@shared/types'
+import { t } from '../app/locale'
 import type { InventoryService } from '../services/inventory.service'
 import type { HostConnector } from '../ssh/host-connector'
 import { issueOf } from '../ssh/issue'
@@ -66,15 +67,16 @@ export class DirectExecutor implements Executor {
   async test(): Promise<ConnectionTestResult> {
     return {
       ok: true,
-      message:
+      message: t(
         'Mode langsung siap. Seasible terhubung dari komputer ini ke tiap server lewat SSH; Ansible dipasang otomatis di server saat run pertama.'
+      )
     }
   }
 
   async installAnsible(): Promise<InstallAnsibleResult> {
     return {
       ok: true,
-      message: 'Pada mode langsung, Ansible dipasang otomatis di tiap server saat run pertama.',
+      message: t('Pada mode langsung, Ansible dipasang otomatis di tiap server saat run pertama.'),
       output: ''
     }
   }
@@ -87,7 +89,7 @@ export class DirectExecutor implements Executor {
     const targets = resolveLimit(job.request.limit, job.snapshot)
     if (!targets.length) {
       onOutput(
-        `${YELLOW}[seasible] Tidak ada host di inventory yang cocok dengan target "${job.request.limit || 'semua host'}".${RESET}\r\n`
+        `${YELLOW}[seasible] ${t('Tidak ada host di inventory yang cocok dengan target "{target}".', { target: job.request.limit || t('semua host') })}${RESET}\r\n`
       )
       return 1
     }
@@ -169,7 +171,7 @@ export class DirectExecutor implements Executor {
     if (check.code === 0) return
 
     onOutput(
-      `${YELLOW}[seasible] Ansible belum ada di ${host.name}. Memasang otomatis, hanya sekali (1-3 menit)...${RESET}\r\n`
+      `${YELLOW}[seasible] ${t('Ansible belum ada di {host}. Memasang otomatis, hanya sekali (1-3 menit)...', { host: host.name })}${RESET}\r\n`
     )
     const password = host.hasSudoPassword
       ? await this.deps.inventory.sudoPasswordFor(host.id)
@@ -184,18 +186,25 @@ export class DirectExecutor implements Executor {
     const tail = result.output.trim().split('\n').slice(-12).join('\r\n')
     if (result.code === 0) {
       onOutput(`${DIM}${result.output.trim().split('\n').pop() ?? ''}${RESET}\r\n`)
-      onOutput(`\u001b[32m[seasible] Ansible terpasang di ${host.name}.${RESET}\r\n`)
+      onOutput(
+        `\u001b[32m[seasible] ${t('Ansible terpasang di {host}.', { host: host.name })}${RESET}\r\n`
+      )
       return
     }
     if (tail) onOutput(`${DIM}${tail}${RESET}\r\n`)
     const reasons: Record<number, string> = {
-      10: 'butuh akses root, tetapi sudo meminta password. Isi password sudo (atau pilih "su ke root" dan isi password root) di Inventory, Edit host.',
-      11: 'package manager server tidak dikenali. Pasang Ansible manual lewat menu Terminal.',
-      12: 'password sudo yang tersimpan salah. Perbarui di Inventory, Edit host.'
+      10: t(
+        'butuh akses root, tetapi sudo meminta password. Isi password sudo (atau pilih "su ke root" dan isi password root) di Inventory, Edit host.'
+      ),
+      11: t('package manager server tidak dikenali. Pasang Ansible manual lewat menu Terminal.'),
+      12: t('password sudo yang tersimpan salah. Perbarui di Inventory, Edit host.')
     }
-    throw new Error(
-      `Ansible gagal dipasang: ${reasons[result.code] ?? (useSu ? 'password root salah atau su ditolak. Periksa password root di Inventory, Edit host.' : 'lihat output di atas.')}`
-    )
+    const reason =
+      reasons[result.code] ??
+      (useSu
+        ? t('password root salah atau su ditolak. Periksa password root di Inventory, Edit host.')
+        : t('lihat output di atas.'))
+    throw new Error(t('Ansible gagal dipasang: {reason}', { reason }))
   }
 
   /** Pasang Ansible lewat `su` untuk user tanpa sudo. su membaca password dari terminal. */
@@ -211,6 +220,6 @@ export class DirectExecutor implements Executor {
     )
     return session.execWithPassword
       ? session.execWithPassword(`su - root -c ${shQuote(script)}`, password)
-      : { code: 1, output: 'Sesi ini tidak mendukung su.' }
+      : { code: 1, output: t('Sesi ini tidak mendukung su.') }
   }
 }

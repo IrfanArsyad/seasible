@@ -18,6 +18,7 @@ import { MonitoringService } from '../services/monitoring.service'
 import { SettingsService } from '../services/settings.service'
 import { SshService } from '../services/ssh.service'
 import { TerminalService } from '../services/terminal.service'
+import { FileService } from '../services/file.service'
 import { AiService } from '../services/ai.service'
 import { ChatHistoryService } from '../services/chat-history.service'
 import {
@@ -59,6 +60,7 @@ export interface Container {
   monitoring: MonitoringService
   alerts: AlertService
   terminal: TerminalService
+  files: FileService
   ai: AiService
   chats: ChatHistoryService
   skills: SkillService
@@ -153,6 +155,7 @@ export async function createContainer(): Promise<Container> {
     database: new DatabaseService(runs),
     monitoring,
     terminal: new TerminalService({ connector, inventory, events: windowEventBus }),
+    files: new FileService({ connector, inventory, events: windowEventBus }),
     clone: new CloneService({ connector, inventory, settings, events: windowEventBus }),
     ai: new AiService({
       workflows,

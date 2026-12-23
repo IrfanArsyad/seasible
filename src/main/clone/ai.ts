@@ -9,7 +9,9 @@ import type {
   CloneTarget
 } from '@shared/types'
 import { DB_ENGINE_LABEL } from '@shared/clone-db'
+import { tk } from '@shared/i18n'
 import { completeWithClaude, completeWithCodex } from '../ai/cli'
+import { t } from '../app/locale'
 import type { ScanDetails } from './scan'
 
 /**
@@ -42,39 +44,42 @@ export async function askAgent(input: {
 const DANGER: [RegExp, string][] = [
   [
     /\brm\s+(-[a-zA-Z]+\s+)*(\/|\/\*|\/(bin|boot|etc|home|lib|root|usr|var)\/?)(\s|$|;|&)/,
-    'menghapus folder sistem'
+    tk('menghapus folder sistem')
   ],
-  [/\b(mkfs(\.\w+)?|fdisk|sfdisk|parted|wipefs)\b/, 'mengubah disk'],
-  [/\bdd\b[^\n]*\bof=\/dev\//, 'menulis langsung ke disk'],
+  [/\b(mkfs(\.\w+)?|fdisk|sfdisk|parted|wipefs)\b/, tk('mengubah disk')],
+  [/\bdd\b[^\n]*\bof=\/dev\//, tk('menulis langsung ke disk')],
   [
     /\b(reboot|shutdown|poweroff|halt)\b|\binit\s+[06]\b|systemctl\s+(reboot|poweroff|halt|kexec)/,
-    'mematikan atau me-reboot server'
+    tk('mematikan atau me-reboot server')
   ],
-  [/sshd_config|\/etc\/ssh\b|authorized_keys/, 'mengubah akses SSH'],
+  [/sshd_config|\/etc\/ssh\b|authorized_keys/, tk('mengubah akses SSH')],
   [
     /systemctl\s+(stop|disable|mask|restart|kill)\s+(ssh|sshd|ssh\.socket)\b/,
-    'mengganggu layanan SSH'
+    tk('mengganggu layanan SSH')
   ],
-  [/\bufw\s+(--force\s+)?(reset|disable|deny\s+22)\b/, 'mematikan firewall atau menutup SSH'],
-  [/\biptables\s+(-F|--flush|-P\s+INPUT\s+DROP)|\bnft\s+flush/, 'mengosongkan firewall'],
-  [/(^|[;&|(]|\s)(passwd|chpasswd)(\s|$)|\busermod\s[^\n]*-p\s/m, 'mengganti password'],
-  [/\b(userdel|deluser)\b/, 'menghapus user'],
+  [/\bufw\s+(--force\s+)?(reset|disable|deny\s+22)\b/, tk('mematikan firewall atau menutup SSH')],
+  [/\biptables\s+(-F|--flush|-P\s+INPUT\s+DROP)|\bnft\s+flush/, tk('mengosongkan firewall')],
+  [/(^|[;&|(]|\s)(passwd|chpasswd)(\s|$)|\busermod\s[^\n]*-p\s/m, tk('mengganti password')],
+  [/\b(userdel|deluser)\b/, tk('menghapus user')],
   [
     /\/etc\/(fstab|netplan|network\/interfaces|hostname|hosts\b)|\bhostnamectl\b|\bnmcli\b|\bip\s+(link|addr|route)\s+(del|set|flush)/,
-    'mengubah jaringan, hostname, atau mount'
+    tk('mengubah jaringan, hostname, atau mount')
   ],
-  [/:\(\)\s*\{/, 'fork bomb'],
+  [/:\(\)\s*\{/, tk('fork bomb')],
   [
     /\bchmod\s+(-R\s+)?[0-7]{3,4}\s+\/(\s|$)|\bchown\s+-R\s+\S+\s+\/(\s|$)/,
-    'mengubah izin seluruh sistem'
+    tk('mengubah izin seluruh sistem')
   ],
-  [/\bdocker\s+(system|volume|image)\s+prune\b|\bdocker\s+rm\s+-f\s+\$\(/, 'menghapus data Docker'],
-  [/\b(dropdb|DROP\s+DATABASE)\b/i, 'menghapus database']
+  [
+    /\bdocker\s+(system|volume|image)\s+prune\b|\bdocker\s+rm\s+-f\s+\$\(/,
+    tk('menghapus data Docker')
+  ],
+  [/\b(dropdb|DROP\s+DATABASE)\b/i, tk('menghapus database')]
 ]
 
 /** Alasan perintah ditolak, atau null bila boleh dijalankan. */
 export function dangerReason(command: string): string | null {
-  for (const [pattern, reason] of DANGER) if (pattern.test(command)) return reason
+  for (const [pattern, reason] of DANGER) if (pattern.test(command)) return t(reason)
   return null
 }
 
@@ -105,7 +110,7 @@ export function extractJson(text: string): unknown {
       // Coba kandidat berikutnya.
     }
   }
-  throw new Error('Jawaban AI tidak berisi JSON yang valid.')
+  throw new Error(t('Jawaban AI tidak berisi JSON yang valid.'))
 }
 
 /** Teks sebelum blok JSON: analisis yang ditampilkan ke pengguna. */
@@ -141,7 +146,7 @@ export function parseCommands(value: unknown, prefix: string, limit = 8): Parsed
   for (const raw of list(value).slice(0, limit)) {
     const r = record(raw)
     const command = str(r.command, 4000)
-    const title = str(r.title, 120) || 'Perintah AI'
+    const title = str(r.title, 120) || t('Perintah AI')
     if (!command) continue
     const reason = dangerReason(command)
     if (reason) rejected.push({ title, command, reason })

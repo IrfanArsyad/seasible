@@ -9,6 +9,7 @@
     DEFAULT_MYSQL_HOST
   } from '@shared/validation'
   import { slide } from 'svelte/transition'
+  import { t } from '../../../i18n/index.svelte'
   import { Button, Input, Modal, PasswordInput, Select, Switch } from '../../ui'
 
   interface Props {
@@ -50,17 +51,17 @@
   const errors = $derived({
     name: DB_USER_NAME.test(name.trim())
       ? undefined
-      : 'Huruf kecil, angka, atau _, diawali huruf/_ (maks. 32).',
+      : t('Huruf kecil, angka, atau _, diawali huruf/_ (maks. 32).'),
     password:
       password.length < DB_PASSWORD_MIN
-        ? `Minimal ${DB_PASSWORD_MIN} karakter.`
+        ? t('Minimal {n} karakter.', { n: DB_PASSWORD_MIN })
         : password.length > DB_PASSWORD_MAX
-          ? `Maksimal ${DB_PASSWORD_MAX} karakter.`
+          ? t('Maksimal {n} karakter.', { n: DB_PASSWORD_MAX })
           : /[\r\n]/.test(password)
-            ? 'Tidak boleh berisi baris baru.'
+            ? t('Tidak boleh berisi baris baru.')
             : undefined,
-    host: engine === 'mysql' && !DB_MYSQL_HOST.test(host) ? 'Host tidak valid.' : undefined,
-    database: withDatabase && !DB_NAME.test(dbName) ? 'Nama database tidak valid.' : undefined
+    host: engine === 'mysql' && !DB_MYSQL_HOST.test(host) ? t('Host tidak valid.') : undefined,
+    database: withDatabase && !DB_NAME.test(dbName) ? t('Nama database tidak valid.') : undefined
   })
   const valid = $derived(Object.values(errors).every((e) => !e))
 
@@ -81,13 +82,13 @@
 
 <Modal
   bind:open
-  title="Buat user database"
-  description="Password hanya dikirim ke server dan tidak disimpan di Seasible."
+  title={t('Buat user database')}
+  description={t('Password hanya dikirim ke server dan tidak disimpan di Seasible.')}
 >
   <form id="create-db-user" class="flex flex-col gap-4" onsubmit={submit}>
     <div class={['grid gap-4', engine === 'mysql' && 'sm:grid-cols-2']}>
       <Input
-        label="Nama user"
+        label={t('Nama user')}
         placeholder="app_user"
         bind:value={name}
         spellcheck="false"
@@ -96,17 +97,17 @@
       />
       {#if engine === 'mysql'}
         <Select
-          label="Boleh konek dari"
+          label={t('Boleh konek dari')}
           bind:value={hostMode}
           options={[
-            { value: 'localhost', label: 'Server ini saja', description: 'localhost' },
+            { value: 'localhost', label: t('Server ini saja'), description: 'localhost' },
             {
               value: '%',
-              label: defaultHost === '%' ? 'Semua host (container)' : 'Semua host',
+              label: defaultHost === '%' ? t('Semua host (container)') : t('Semua host'),
               description:
-                defaultHost === '%' ? '% untuk aplikasi di container lain' : '% (hati-hati)'
+                defaultHost === '%' ? t('% untuk aplikasi di container lain') : t('% (hati-hati)')
             },
-            { value: 'custom', label: 'Host/IP tertentu' }
+            { value: 'custom', label: t('Host/IP tertentu') }
           ]}
         />
       {/if}
@@ -114,7 +115,7 @@
     {#if engine === 'mysql' && hostMode === 'custom'}
       <div transition:slide={{ duration: 150 }}>
         <Input
-          label="Host atau IP"
+          label={t('Host atau IP')}
           placeholder="10.0.0.%"
           bind:value={customHost}
           mono
@@ -126,16 +127,16 @@
     <PasswordInput
       label="Password"
       bind:value={password}
-      hint="Klik ikon tongkat untuk membuat password acak, lalu salin sebelum menyimpan."
+      hint={t('Klik ikon tongkat untuk membuat password acak, lalu salin sebelum menyimpan.')}
       error={submitted ? errors.password : undefined}
     />
 
     {#if engine === 'postgresql'}
       <div class="grid gap-3 rounded-lg border border-border bg-white/[0.015] p-3 sm:grid-cols-2">
-        <Switch label="Boleh membuat database" bind:checked={createDb} />
+        <Switch label={t('Boleh membuat database')} bind:checked={createDb} />
         <Switch
           label="Superuser"
-          description="Akses penuh ke semua database."
+          description={t('Akses penuh ke semua database.')}
           bind:checked={superuser}
         />
       </div>
@@ -143,20 +144,20 @@
 
     <div class="rounded-lg border border-border bg-white/[0.015] p-3">
       <Switch
-        label="Buat database untuk user ini"
+        label={t('Buat database untuk user ini')}
         description={engine === 'postgresql'
-          ? 'User menjadi pemilik database.'
-          : 'User mendapat semua hak pada database.'}
+          ? t('User menjadi pemilik database.')
+          : t('User mendapat semua hak pada database.')}
         bind:checked={withDatabase}
       />
       {#if withDatabase}
         <div class="mt-3" transition:slide={{ duration: 150 }}>
           <Input
-            label="Nama database"
+            label={t('Nama database')}
             placeholder={name.trim() || 'app_db'}
             bind:value={databaseName}
             spellcheck="false"
-            hint="Kosongkan untuk memakai nama user."
+            hint={t('Kosongkan untuk memakai nama user.')}
             error={submitted ? errors.database : undefined}
           />
         </div>
@@ -165,7 +166,9 @@
   </form>
 
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (open = false)}>Batal</Button>
-    <Button variant="primary" type="submit" form="create-db-user" icon="userPlus">Buat user</Button>
+    <Button variant="ghost" onclick={() => (open = false)}>{t('Batal')}</Button>
+    <Button variant="primary" type="submit" form="create-db-user" icon="userPlus">
+      {t('Buat user')}
+    </Button>
   {/snippet}
 </Modal>

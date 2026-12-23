@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { t } from '../../../i18n/index.svelte'
   import { playbooks } from '../../../stores/playbooks.svelte'
   import { runs } from '../../../stores/runs.svelte'
   import { attempt } from '../../../utils/action'
@@ -10,11 +11,13 @@
 
   const playbookOptions = $derived(playbooks.items.map((p) => ({ value: p.name, label: p.name })))
   const envOptions = $derived([
-    { value: '', label: 'Tanpa environment' },
+    { value: '', label: t('Tanpa environment') },
     ...playbooks.environments.map((e) => ({
       value: e.id,
       label: e.name,
-      description: `${e.variables.length} variabel${e.variables.some((v) => v.secret) ? ', ada rahasia' : ''}`
+      description: e.variables.some((v) => v.secret)
+        ? t('{n} variabel, ada rahasia', { n: e.variables.length })
+        : t('{n} variabel', { n: e.variables.length })
     }))
   ])
   /** Extra vars tersimpan di riwayat run dan tercetak di log, jadi tidak cocok untuk password. */
@@ -24,23 +27,25 @@
 
   onMount(() => void attempt(() => playbooks.loadEnvironments()))
 
-  const verbosityOptions = [0, 1, 2, 3, 4].map((v) => ({
-    value: v,
-    label: v === 0 ? 'Normal' : `-${'v'.repeat(v)}`
-  }))
+  const verbosityOptions = $derived(
+    [0, 1, 2, 3, 4].map((v) => ({
+      value: v,
+      label: v === 0 ? t('Normal') : `-${'v'.repeat(v)}`
+    }))
+  )
 
   async function start(): Promise<void> {
     starting = true
-    await attempt(() => runs.start(runs.draft), 'Run dimulai.')
+    await attempt(() => runs.start(runs.draft), t('Run dimulai.'))
     starting = false
   }
 </script>
 
-<Card title="Jalankan playbook">
+<Card title={t('Jalankan playbook')}>
   <div class="grid grid-cols-[2fr_2fr_1.5fr_1fr] gap-4">
     <Select
       label="Playbook"
-      placeholder="Pilih playbook"
+      placeholder={t('Pilih playbook')}
       options={playbookOptions}
       bind:value={runs.draft.playbook}
     />
@@ -54,14 +59,16 @@
       placeholder="versi=1.2.0 env=production"
       bind:value={runs.draft.extraVars}
       error={secretInExtraVars
-        ? 'Jangan isi password di sini: extra vars tersimpan di riwayat dan tercetak di log. Pakai Rahasia di Environment.'
+        ? t(
+            'Jangan isi password di sini: extra vars tersimpan di riwayat dan tercetak di log. Pakai Rahasia di Environment.'
+          )
         : undefined}
       mono
     />
     <div class="flex items-center gap-4 pb-1">
       <Switch
         label="Check mode"
-        description="Simulasi tanpa mengubah server."
+        description={t('Simulasi tanpa mengubah server.')}
         bind:checked={runs.draft.checkMode}
       />
       <Button
@@ -71,7 +78,7 @@
         disabled={!runs.draft.playbook}
         onclick={start}
       >
-        Jalankan
+        {t('Jalankan')}
       </Button>
     </div>
   </div>

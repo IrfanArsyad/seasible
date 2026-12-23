@@ -11,6 +11,7 @@ import { DEFAULT_CLAUDE_MODEL } from '../ai/models'
 import type { SecretStore } from '../security/secret-store'
 import { keyIsEncrypted } from '../ssh/key-files'
 import type { JsonStore } from '../storage/json-store'
+import { t } from '../app/locale'
 
 const SECRET_KEY = 'ssh.secret'
 const AI_KEY = 'ai.key'
@@ -69,12 +70,12 @@ function withDefaults(stored: Partial<Settings>): Settings {
 
 function normalize(input: Settings): Settings {
   const settings = withDefaults(input)
-  if (!EXECUTORS.includes(settings.executor)) throw new Error('Mode executor tidak dikenal.')
+  if (!EXECUTORS.includes(settings.executor)) throw new Error(t('Mode executor tidak dikenal.'))
   if (!AUTH_METHODS.includes(settings.ssh.authMethod))
-    throw new Error('Metode autentikasi tidak dikenal.')
+    throw new Error(t('Metode autentikasi tidak dikenal.'))
 
   const port = Number(settings.ssh.port) || 22
-  if (port < 1 || port > 65535) throw new Error('Port SSH harus di antara 1 dan 65535.')
+  if (port < 1 || port > 65535) throw new Error(t('Port SSH harus di antara 1 dan 65535.'))
 
   return {
     executor: settings.executor,
@@ -103,15 +104,15 @@ function normalize(input: Settings): Settings {
   }
 }
 
-function normalizeTelegram(t: TelegramSettings): TelegramSettings {
-  const chatId = String(t.chatId ?? '').trim()
+function normalizeTelegram(telegram: TelegramSettings): TelegramSettings {
+  const chatId = String(telegram.chatId ?? '').trim()
   // Chat ID angka (boleh negatif untuk grup) atau @username channel.
   if (chatId && !/^(-?\d{1,20}|@[A-Za-z0-9_]{4,64})$/.test(chatId))
-    throw new Error('Chat ID Telegram berupa angka (misalnya 123456789) atau @nama_channel.')
+    throw new Error(t('Chat ID Telegram berupa angka (misalnya 123456789) atau @nama_channel.'))
   return {
-    enabled: Boolean(t.enabled),
+    enabled: Boolean(telegram.enabled),
     chatId,
-    notifyRecovery: Boolean(t.notifyRecovery)
+    notifyRecovery: Boolean(telegram.notifyRecovery)
   }
 }
 
@@ -130,14 +131,14 @@ function normalizeAi(ai: Settings['ai']): Settings['ai'] {
   const codexModel = String(ai.codexModel ?? '').trim()
   if (!CLI_MODEL.test(claudeModel) || !CLI_MODEL.test(codexModel)) {
     throw new Error(
-      'Nama model hanya boleh berisi huruf, angka, titik, titik dua, dan tanda hubung.'
+      t('Nama model hanya boleh berisi huruf, angka, titik, titik dua, dan tanda hubung.')
     )
   }
   const url = String(ai.baseUrl ?? '')
     .trim()
     .replace(/\/+$/, '')
   if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
-    throw new Error('Alamat API AI harus diawali http:// atau https://')
+    throw new Error(t('Alamat API AI harus diawali http:// atau https://'))
   }
   return {
     provider,
@@ -237,13 +238,17 @@ export class SettingsService {
     const settings = await this.getSettings()
     if (settings.executor !== 'ssh') return null
     if (!settings.ssh.host || !settings.ssh.username) {
-      return 'Control node belum diatur. Buka Settings, lalu isi host dan username control node, atau pilih salah satu host inventory sebagai control node.'
+      return t(
+        'Control node belum diatur. Buka Settings, lalu isi host dan username control node, atau pilih salah satu host inventory sebagai control node.'
+      )
     }
     if (settings.ssh.authMethod === 'key' && !settings.ssh.privateKeyPath) {
-      return 'Private key untuk control node belum dipilih di Settings.'
+      return t('Private key untuk control node belum dipilih di Settings.')
     }
     if (!(await this.secrets.has(SECRET_KEY)) && (await this.usesEncryptedKey(settings))) {
-      return 'Key control node memakai passphrase. Isi passphrase key di Settings, bagian control node.'
+      return t(
+        'Key control node memakai passphrase. Isi passphrase key di Settings, bagian control node.'
+      )
     }
     return null
   }

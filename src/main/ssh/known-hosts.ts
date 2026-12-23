@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { t } from '../app/locale'
 import type { JsonStore } from '../storage/json-store'
 import { SshIssueError } from './issue'
 import { localSshDir } from './local-paths'
@@ -88,7 +89,7 @@ export class HostKeyVerifier {
     if (known.revoked.some((k) => k.equals(key))) {
       throw new SshIssueError(
         'hostKey',
-        `Host key ${name} ditandai @revoked di known_hosts. Koneksi ditolak.`
+        t('Host key {name} ditandai @revoked di known_hosts. Koneksi ditolak.', { name })
       )
     }
     const sameType = known.keys.filter((k) => keyType(k) === type)
@@ -96,8 +97,10 @@ export class HostKeyVerifier {
     if (sameType.length) {
       throw new SshIssueError(
         'hostKey',
-        `Host key ${name} tidak cocok dengan ~/.ssh/known_hosts (sekarang ${fingerprint}). ` +
-          `Bisa jadi server diinstal ulang, atau koneksi disadap. Bila yakin aman, jalankan: ssh-keygen -R "${name}"`
+        t(
+          'Host key {name} tidak cocok dengan ~/.ssh/known_hosts (sekarang {fingerprint}). Bisa jadi server diinstal ulang, atau koneksi disadap. Bila yakin aman, jalankan: ssh-keygen -R "{name}"',
+          { name, fingerprint }
+        )
       )
     }
 
@@ -106,8 +109,10 @@ export class HostKeyVerifier {
       if (stored.key === key.toString('base64')) return
       throw new SshIssueError(
         'hostKey',
-        `Host key ${name} berubah (dulu ${stored.fingerprint}, sekarang ${fingerprint}). ` +
-          'Bisa jadi server diinstal ulang, atau koneksi disadap. Bila yakin aman, lupakan fingerprint lama di halaman Monitoring.'
+        t(
+          'Host key {name} berubah (dulu {old}, sekarang {fingerprint}). Bisa jadi server diinstal ulang, atau koneksi disadap. Bila yakin aman, lupakan fingerprint lama di halaman Monitoring.',
+          { name, old: stored.fingerprint, fingerprint }
+        )
       )
     }
 

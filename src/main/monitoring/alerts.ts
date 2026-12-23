@@ -1,4 +1,5 @@
 import type { AlertSettings, Host, HostMetrics, ServerAlert } from '@shared/types'
+import { t } from '../app/locale'
 
 /** Token "@" untuk nama host, sama dengan aturan mention di chat. */
 function mention(name: string): string {
@@ -28,9 +29,12 @@ export function evaluateHost(
         ...base,
         key: `${host.id}:offline`,
         kind: 'offline',
-        title: `${host.name} tidak bisa dihubungi`,
-        detail: metrics.error ?? 'Koneksi SSH gagal.',
-        prompt: `Server ${at_} tidak bisa dihubungi dari aplikasi (${metrics.error ?? 'koneksi SSH gagal'}). Diagnosa penyebabnya dari sisi jaringan dan SSH, lalu sarankan langkah pemulihan.`
+        title: t('{host} tidak bisa dihubungi', { host: host.name }),
+        detail: metrics.error ?? t('Koneksi SSH gagal.'),
+        prompt: t(
+          'Server {host} tidak bisa dihubungi dari aplikasi ({error}). Diagnosa penyebabnya dari sisi jaringan dan SSH, lalu sarankan langkah pemulihan.',
+          { host: at_, error: metrics.error ?? t('koneksi SSH gagal') }
+        )
       }
     ]
   }
@@ -43,9 +47,19 @@ export function evaluateHost(
       ...base,
       key: `${host.id}:disk:${disk.mount}`,
       kind: 'disk',
-      title: `Disk ${disk.mount} di ${host.name} ${used}% terpakai`,
-      detail: `Sisa ${Math.round((disk.totalKb - disk.usedKb) / 1024 / 1024)} GB dari ${Math.round(disk.totalKb / 1024 / 1024)} GB.`,
-      prompt: `Disk ${disk.mount} di server ${at_} sudah ${used}% terpakai. Cari apa yang paling memakan ruang (folder terbesar, log, journal, cache paket, image/volume Docker), lalu tawarkan pembersihan yang aman. Jangan hapus apa pun sebelum saya setujui.`
+      title: t('Disk {mount} di {host} {used}% terpakai', {
+        mount: disk.mount,
+        host: host.name,
+        used
+      }),
+      detail: t('Sisa {free} GB dari {total} GB.', {
+        free: Math.round((disk.totalKb - disk.usedKb) / 1024 / 1024),
+        total: Math.round(disk.totalKb / 1024 / 1024)
+      }),
+      prompt: t(
+        'Disk {mount} di server {host} sudah {used}% terpakai. Cari apa yang paling memakan ruang (folder terbesar, log, journal, cache paket, image/volume Docker), lalu tawarkan pembersihan yang aman. Jangan hapus apa pun sebelum saya setujui.',
+        { mount: disk.mount, host: at_, used }
+      )
     })
   }
 
@@ -57,9 +71,12 @@ export function evaluateHost(
         ...base,
         key: `${host.id}:memory`,
         kind: 'memory',
-        title: `RAM ${host.name} ${used}% terpakai`,
-        detail: `Tersisa ${Math.round(mem.availableKb / 1024)} MB.`,
-        prompt: `RAM server ${at_} sudah ${used}% terpakai. Cari proses yang paling banyak memakai memori, cek apakah ada kebocoran atau OOM di log, lalu sarankan perbaikannya.`
+        title: t('RAM {host} {used}% terpakai', { host: host.name, used }),
+        detail: t('Tersisa {free} MB.', { free: Math.round(mem.availableKb / 1024) }),
+        prompt: t(
+          'RAM server {host} sudah {used}% terpakai. Cari proses yang paling banyak memakai memori, cek apakah ada kebocoran atau OOM di log, lalu sarankan perbaikannya.',
+          { host: at_, used }
+        )
       })
     }
   }
@@ -69,9 +86,12 @@ export function evaluateHost(
       ...base,
       key: `${host.id}:service:${service}`,
       kind: 'service',
-      title: `Service ${service} gagal di ${host.name}`,
-      detail: 'systemd melaporkan service ini dalam keadaan failed.',
-      prompt: `Service ${service} di server ${at_} dalam keadaan failed. Baca status dan log-nya (systemctl status, journalctl), temukan penyebabnya, lalu tawarkan perbaikan.`
+      title: t('Service {service} gagal di {host}', { service, host: host.name }),
+      detail: t('systemd melaporkan service ini dalam keadaan failed.'),
+      prompt: t(
+        'Service {service} di server {host} dalam keadaan failed. Baca status dan log-nya (systemctl status, journalctl), temukan penyebabnya, lalu tawarkan perbaikan.',
+        { service, host: at_ }
+      )
     })
   }
   return alerts

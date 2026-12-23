@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ServiceActionResult } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { Button, Icon } from '../../../ui'
 
   /** Hasil aksi terakhir (log, restart, kill) dengan output yang bisa disalin. */
@@ -19,9 +20,15 @@
     />
     <span class="min-w-0 flex-1 truncate text-zinc-300">{result.message}</span>
     {#if result.output.trim()}
-      <Button size="icon-sm" variant="ghost" icon="copy" tooltip="Salin output" onclick={copy} />
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        icon="copy"
+        tooltip={t('Salin output')}
+        onclick={copy}
+      />
     {/if}
-    <Button size="icon-sm" variant="ghost" icon="x" tooltip="Tutup" onclick={onclose} />
+    <Button size="icon-sm" variant="ghost" icon="x" tooltip={t('Tutup')} onclick={onclose} />
   </div>
   {#if result.output.trim()}
     <pre

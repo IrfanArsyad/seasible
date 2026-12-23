@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { cloudflare } from '../../../stores/cloudflare.svelte'
   import { toast } from '../../../stores/toast.svelte'
   import { attempt } from '../../../utils/action'
@@ -17,7 +18,7 @@
   const insight = $derived(cloudflare.insight)
   const blocked = $derived(insight?.hidden.filter((h) => h.state === 'no-access') ?? [])
   const missing = $derived(insight?.hidden.filter((h) => h.state === 'missing') ?? [])
-  const account = $derived(cloudflare.status?.account?.name ?? 'akun Anda')
+  const account = $derived(cloudflare.status?.account?.name ?? t('akun Anda'))
 
   async function recheck(): Promise<void> {
     const ok = await attempt(async () => {
@@ -27,13 +28,13 @@
     })
     if (!ok) return
     if (cloudflare.insight?.hidden.some((h) => h.state === 'no-access'))
-      toast.error('Token masih belum bisa melihat tunnel. Periksa lagi Account Resources token.')
-    else toast.success(`${cloudflare.tunnels.length} tunnel terbaca.`)
+      toast.error(t('Token masih belum bisa melihat tunnel. Periksa lagi Account Resources token.'))
+    else toast.success(t('{n} tunnel terbaca.', { n: cloudflare.tunnels.length }))
   }
 
   async function replace(): Promise<void> {
     busy = true
-    const ok = await attempt(() => cloudflare.connect(token.trim()), 'Token diperbarui.')
+    const ok = await attempt(() => cloudflare.connect(token.trim()), t('Token diperbarui.'))
     busy = false
     if (ok === undefined) return
     token = ''
@@ -45,21 +46,24 @@
   <Alert
     tone="warning"
     icon="lock"
-    title={`DNS Anda memakai ${blocked.length} tunnel, tetapi token ini belum bisa melihatnya`}
+    title={t('DNS Anda memakai {n} tunnel, tetapi token ini belum bisa melihatnya', {
+      n: blocked.length
+    })}
     class="mb-5"
   >
     <div class="mt-1 flex flex-col gap-2 text-[13px] leading-relaxed">
       {#if !insight?.accountAccess}
         <p>
-          Token hanya punya akses ke domain (Zone), belum ke akun. Untuk token seperti ini
-          Cloudflare mengembalikan daftar tunnel kosong tanpa pesan error.
+          {t(
+            'Token hanya punya akses ke domain (Zone), belum ke akun. Untuk token seperti ini Cloudflare mengembalikan daftar tunnel kosong tanpa pesan error.'
+          )}
         </p>
       {:else}
-        <p>Token belum punya izin Cloudflare Tunnel di akun ini.</p>
+        <p>{t('Token belum punya izin Cloudflare Tunnel di akun ini.')}</p>
       {/if}
       <ol class="list-decimal space-y-0.5 pl-5">
         <li>
-          Buka
+          {t('Buka')}
           <a
             href="https://dash.cloudflare.com/profile/api-tokens"
             target="_blank"
@@ -67,12 +71,19 @@
             class="font-medium underline"
           >
             API Tokens
-          </a>, lalu klik <b>Edit</b> pada token yang dipakai Seasible.
+          </a>{t(', lalu klik')} <b>Edit</b>
+          {t('pada token yang dipakai Seasible.')}
         </li>
-        <li>Di <b>Permissions</b>, pastikan ada <b>Account › Cloudflare Tunnel › Edit</b>.</li>
-        <li>Di <b>Account Resources</b>, pilih <b>Include › {account}</b>.</li>
         <li>
-          Simpan. Token yang diedit tidak berubah, jadi cukup klik <b>Cek ulang</b>.
+          {t('Di')} <b>Permissions</b>{t(', pastikan ada')}
+          <b>Account › Cloudflare Tunnel › Edit</b>.
+        </li>
+        <li>
+          {t('Di')} <b>Account Resources</b>{t(', pilih')} <b>Include › {account}</b>.
+        </li>
+        <li>
+          {t('Simpan. Token yang diedit tidak berubah, jadi cukup klik')}
+          <b>{t('Cek ulang')}</b>.
         </li>
       </ol>
     </div>
@@ -85,10 +96,10 @@
           loading={cloudflare.loading || cloudflare.insightLoading}
           onclick={recheck}
         >
-          Cek ulang
+          {t('Cek ulang')}
         </Button>
         <Button size="sm" variant="ghost" icon="key" onclick={() => (changing = true)}>
-          Ganti token
+          {t('Ganti token')}
         </Button>
       </div>
     {/snippet}
@@ -96,18 +107,21 @@
 {:else if missing.length}
   <Alert
     tone="info"
-    title={`${missing.length} tunnel yang dirujuk DNS sudah tidak ada di akun ini`}
+    title={t('{n} tunnel yang dirujuk DNS sudah tidak ada di akun ini', { n: missing.length })}
     class="mb-5"
   >
-    Record DNS-nya menggantung: domain tersebut tidak bisa dibuka. Hapus atau arahkan ulang record
-    itu di tab Domain &amp; DNS.
+    {t(
+      'Record DNS-nya menggantung: domain tersebut tidak bisa dibuka. Hapus atau arahkan ulang record itu di tab Domain & DNS.'
+    )}
   </Alert>
 {/if}
 
 <Modal
   bind:open={changing}
-  title="Ganti token Cloudflare"
-  description="Tempel token baru. Pastikan izinnya mencakup Account › Cloudflare Tunnel › Edit dan Account Resources memilih akun Anda."
+  title={t('Ganti token Cloudflare')}
+  description={t(
+    'Tempel token baru. Pastikan izinnya mencakup Account › Cloudflare Tunnel › Edit dan Account Resources memilih akun Anda.'
+  )}
 >
   <form
     id="cf-token-form"
@@ -116,10 +130,10 @@
       void replace()
     }}
   >
-    <PasswordInput bind:value={token} placeholder="Token API Cloudflare" generator={false} />
+    <PasswordInput bind:value={token} placeholder={t('Token API Cloudflare')} generator={false} />
   </form>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (changing = false)}>Batal</Button>
+    <Button variant="ghost" onclick={() => (changing = false)}>{t('Batal')}</Button>
     <Button
       type="submit"
       form="cf-token-form"
@@ -127,7 +141,7 @@
       loading={busy}
       disabled={!token.trim()}
     >
-      Simpan token
+      {t('Simpan token')}
     </Button>
   {/snippet}
 </Modal>

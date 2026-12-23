@@ -752,6 +752,11 @@ export interface RecipeOption {
   choices?: { value: string; label: string }[]
   placeholder?: string
   hint?: string
+  /**
+   * Kunci terjemahan untuk `hint` yang berparameter, misalnya `Bawaan {port}.`. `hint` tetap
+   * berisi teks jadinya (bahasa Indonesia) untuk AI dan tampilan bawaan.
+   */
+  hintI18n?: { text: string; params: Record<string, string | number> }
   /** Regex (string) untuk memvalidasi isian teks. */
   pattern?: string
   /** Pesan bila `pattern` tidak cocok. */
@@ -1634,4 +1639,95 @@ export interface CloneJob {
   agent?: CloneAgent
   /** Perbaikan AI yang menunggu persetujuan. */
   approval?: CloneApproval | null
+}
+
+/* ---------- File manager ---------- */
+
+export type RemoteFileType = 'file' | 'dir' | 'link' | 'other'
+
+export interface RemoteFile {
+  name: string
+  path: string
+  type: RemoteFileType
+  /** Untuk symlink: jenis tujuannya, atau `broken` bila tujuannya tidak ada. */
+  target?: RemoteFileType | 'broken'
+  linkTo?: string
+  size: number
+  /** Waktu ubah (ms epoch). */
+  modified: number
+  /** Mode oktal, misalnya "755". */
+  mode: string
+  owner: string
+  group: string
+  /** Nama bukan UTF-8: hanya ditampilkan, tidak bisa dibuka, diubah, atau dihapus dari sini. */
+  unsupported?: boolean
+}
+
+export interface RemoteListing {
+  hostId: string
+  path: string
+  entries: RemoteFile[]
+  /** Isi folder lebih banyak dari batas tampilan. */
+  truncated: boolean
+  /** true: dijelajahi sebagai root; false: sebagai user login (akses terbatas). */
+  asRoot: boolean
+  user: string
+  home: string
+}
+
+export interface RemoteTextFile {
+  path: string
+  content: string
+  size: number
+  /** Waktu ubah (detik epoch) saat dibaca, untuk deteksi bentrok saat menyimpan. */
+  mtime: number
+  /** Hasil menyimpan: tidak disimpan karena file sudah diubah di server sejak dibuka. */
+  changed?: boolean
+}
+
+export type TransferDirection = 'upload' | 'download'
+export type TransferStatus =
+  'queued' | 'preparing' | 'running' | 'verifying' | 'done' | 'error' | 'cancelled'
+
+export interface FileTransfer {
+  id: string
+  direction: TransferDirection
+  hostId: string
+  hostName: string
+  kind: 'file' | 'folder'
+  name: string
+  /** Upload: sumber di komputer ini. Download: hasil di komputer ini (terisi saat selesai). */
+  localPath: string
+  /** Upload: folder tujuan di server. Download: path sumber di server. */
+  remotePath: string
+  size: number
+  bytes: number
+  status: TransferStatus
+  /** Catatan singkat, misalnya "mengemas folder" atau "menyambung ulang 2/8". */
+  note?: string
+  error?: string
+  /** Gagal karena tujuannya sudah ada; bisa diulang dengan menimpa. */
+  conflict?: boolean
+  /** Byte per detik, rata-rata sejak mulai. */
+  speed?: number
+  /** Byte yang sudah ada dari transfer sebelumnya (dilanjutkan). */
+  resumed?: number
+  createdAt: string
+  finishedAt?: string
+}
+
+export interface UploadRequest {
+  hostId: string
+  localPaths: string[]
+  /** Folder tujuan di server. */
+  remoteDir: string
+  /** Timpa file/folder dengan nama sama di tujuan. */
+  overwrite?: boolean
+}
+
+export interface DownloadRequest {
+  hostId: string
+  remotePaths: string[]
+  /** Folder di komputer ini. */
+  localDir: string
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t } from '../lib/i18n/index.svelte'
+  import { tk } from '@shared/i18n'
+  import { i18n, t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
   import HostDetailSheet from '../lib/components/features/monitoring/HostDetailSheet.svelte'
@@ -49,12 +50,14 @@
   })
 
   const SORT_OPTIONS: { value: Sort; label: string }[] = [
-    { value: 'problem', label: 'Bermasalah dulu' },
-    { value: 'name', label: 'Nama' },
-    { value: 'cpu', label: 'CPU tertinggi' },
-    { value: 'ram', label: 'RAM tertinggi' },
-    { value: 'disk', label: 'Disk terpenuh' }
+    { value: 'problem', label: tk('Bermasalah dulu') },
+    { value: 'name', label: tk('Nama') },
+    { value: 'cpu', label: tk('CPU tertinggi') },
+    { value: 'ram', label: tk('RAM tertinggi') },
+    { value: 'disk', label: tk('Disk terpenuh') }
   ]
+  const sortOptions = $derived(SORT_OPTIONS.map((o) => ({ ...o, label: t(o.label) })))
+  const intervalOptions = $derived(INTERVAL_OPTIONS.map((o) => ({ ...o, label: t(o.label) })))
 
   /** Host aktif di group terpilih; dasar polling dan angka ringkasan. */
   const inGroup = $derived(
@@ -70,7 +73,7 @@
   })
 
   const tabs = $derived<TabItem<string>[]>([
-    { id: 'all', label: 'Semua', count: inventory.activeHosts.length },
+    { id: 'all', label: t('Semua'), count: inventory.activeHosts.length },
     ...inventory.groups.map((g) => ({
       id: g.id,
       label: g.name,
@@ -119,7 +122,7 @@
 
   const updated = $derived(
     monitoring.lastUpdated
-      ? new Date(monitoring.lastUpdated).toLocaleTimeString('id-ID', {
+      ? new Date(monitoring.lastUpdated).toLocaleTimeString(i18n.tag, {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit'
@@ -145,18 +148,18 @@
 >
   {#snippet actions()}
     <Select
-      aria-label="Interval pembaruan"
-      options={INTERVAL_OPTIONS}
+      aria-label={t('Interval pembaruan')}
+      options={intervalOptions}
       value={String(monitoring.interval)}
       onchange={(value) => monitoring.setInterval(Number(value))}
       triggerClass="w-40"
     />
     <Button
       icon={monitoring.paused ? 'play' : 'stop'}
-      tooltip={monitoring.paused ? 'Lanjutkan pembaruan otomatis' : 'Jeda pembaruan otomatis'}
+      tooltip={monitoring.paused ? t('Lanjutkan pembaruan otomatis') : t('Jeda pembaruan otomatis')}
       onclick={() => monitoring.togglePause()}
     >
-      {monitoring.paused ? 'Lanjut' : 'Jeda'}
+      {monitoring.paused ? t('Lanjut') : t('Jeda')}
     </Button>
     <Button
       variant="primary"
@@ -165,19 +168,21 @@
       disabled={!inGroup.length}
       onclick={() => monitoring.refresh()}
     >
-      Perbarui
+      {t('Perbarui')}
     </Button>
   {/snippet}
 
   {#if inventory.hosts.length === 0}
     <EmptyState
       icon="activity"
-      title="Belum ada host untuk dipantau"
-      description="Tambah host atau import dari SSH config. Monitoring memakai user dan private key yang sama dengan host di Inventory."
+      title={t('Belum ada host untuk dipantau')}
+      description={t(
+        'Tambah host atau import dari SSH config. Monitoring memakai user dan private key yang sama dengan host di Inventory.'
+      )}
     >
       {#snippet action()}
         <Button variant="primary" icon="server" onclick={() => router.go('inventory')}>
-          Buka Inventory
+          {t('Buka Inventory')}
         </Button>
       {/snippet}
     </EmptyState>
@@ -185,38 +190,38 @@
     <ServerAlerts />
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatCard
-        label="Online"
+        label={t('Online')}
         value={`${onlineCount}/${inGroup.length}`}
         icon="activity"
         tone="emerald"
-        hint={updated ? `Diperbarui ${updated}` : 'Menghubungkan…'}
+        hint={updated ? t('Diperbarui {time}', { time: updated }) : t('Menghubungkan…')}
         active={filter === 'online'}
         onclick={() => toggle('online')}
       />
       <StatCard
-        label="Perlu perhatian"
+        label={t('Perlu perhatian')}
         value={attention}
         icon="alert"
         tone="amber"
-        hint="Disk/RAM ≥ 90%, service gagal"
+        hint={t('Disk/RAM ≥ 90%, service gagal')}
         active={filter === 'attention'}
         onclick={() => toggle('attention')}
       />
       <StatCard
-        label="Offline / error"
+        label={t('Offline / error')}
         value={downCount}
         icon="power"
         tone="red"
-        hint="Tidak bisa diambil datanya"
+        hint={t('Tidak bisa diambil datanya')}
         active={filter === 'down'}
         onclick={() => toggle('down')}
       />
       <StatCard
-        label="Nonaktif"
+        label={t('Nonaktif')}
         value={disabledHosts.length}
         icon="eyeOff"
         tone="neutral"
-        hint="Tidak dipantau"
+        hint={t('Tidak dipantau')}
         onclick={disabledHosts.length ? () => router.go('inventory') : undefined}
       />
     </div>
@@ -227,14 +232,19 @@
       {/if}
       <Input
         icon="search"
-        placeholder="Cari nama atau IP"
+        placeholder={t('Cari nama atau IP')}
         bind:value={query}
         class="w-full max-w-64 min-w-40 flex-1"
       />
-      <Select aria-label="Urutkan" options={SORT_OPTIONS} bind:value={sort} triggerClass="w-44" />
+      <Select
+        aria-label={t('Urutkan')}
+        options={sortOptions}
+        bind:value={sort}
+        triggerClass="w-44"
+      />
       {#if filter !== 'all'}
         <Button size="sm" variant="ghost" icon="x" onclick={() => (filter = 'all')}>
-          Hapus filter
+          {t('Hapus filter')}
         </Button>
       {/if}
     </div>
@@ -251,15 +261,15 @@
       {:else}
         <p class="col-span-full py-8 text-center text-sm text-zinc-500">
           {inGroup.length
-            ? 'Tidak ada host yang cocok dengan filter.'
-            : 'Group ini belum punya host aktif.'}
+            ? t('Tidak ada host yang cocok dengan filter.')
+            : t('Group ini belum punya host aktif.')}
         </p>
       {/each}
     </div>
 
     {#if disabledHosts.length}
       <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-        <span>Nonaktif, tidak dipantau:</span>
+        <span>{t('Nonaktif, tidak dipantau:')}</span>
         {#each disabledHosts as host (host.id)}
           <span
             class="inline-flex items-center gap-1.5 rounded-full border border-border py-0.5 pr-1 pl-2.5 text-zinc-400"
@@ -271,10 +281,10 @@
               onclick={() =>
                 attempt(
                   () => inventory.setHostDisabled(host.id, false),
-                  `${host.name} aktif lagi.`
+                  t('{name} aktif lagi.', { name: host.name })
                 )}
             >
-              Aktifkan
+              {t('Aktifkan')}
             </button>
           </span>
         {/each}
@@ -282,9 +292,9 @@
     {/if}
 
     <p class="text-xs leading-relaxed text-zinc-500">
-      Seasible hanya membaca /proc dan perintah standar, tidak mengubah apa pun di server. Koneksi
-      memakai user dan private key host (atau ssh-agent dan key default), dan fingerprint server
-      dicek terhadap ~/.ssh/known_hosts.
+      {t(
+        'Seasible hanya membaca /proc dan perintah standar, tidak mengubah apa pun di server. Koneksi memakai user dan private key host (atau ssh-agent dan key default), dan fingerprint server dicek terhadap ~/.ssh/known_hosts.'
+      )}
     </p>
   {/if}
 </Page>

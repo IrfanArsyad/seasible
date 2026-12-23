@@ -2,6 +2,8 @@
   import { untrack } from 'svelte'
   import type { DiskAnalysis, DiskBrowse, DiskCleanup, DiskHog } from '@shared/types'
   import { toMessage } from '@shared/errors'
+  import { tk } from '@shared/i18n'
+  import { t } from '../../../../i18n/index.svelte'
   import { api } from '../../../../api/client'
   import { confirmDialog } from '../../../../stores/confirm.svelte'
   import { toast } from '../../../../stores/toast.svelte'
@@ -102,24 +104,28 @@
   )
   const fullyRead = $derived((analysis?.root ?? true) && (browse?.root ?? true))
 
+  /** Ditampilkan dengan `t()`. */
   const CLEANUP_TEXT: Record<DiskCleanup, string> = {
-    journal: 'Log journal lama dihapus sampai ukurannya 200 MB. Log terbaru tetap ada.',
-    'rotated-logs':
-      'File log hasil rotasi (.gz, .1, .old) di /var/log dihapus. Log yang sedang ditulis tidak disentuh.',
-    apt: 'File .deb di cache apt dihapus. Paket yang terpasang tidak terpengaruh.',
-    docker:
-      'Image Docker tanpa tag dan cache build dihapus. Container, image yang dipakai, dan volume tidak disentuh.',
-    snap: 'Revisi lama snap yang sudah nonaktif dihapus. Versi yang aktif tetap.',
-    crash: 'Laporan crash dan core dump dihapus.',
-    autoremove:
+    journal: tk('Log journal lama dihapus sampai ukurannya 200 MB. Log terbaru tetap ada.'),
+    'rotated-logs': tk(
+      'File log hasil rotasi (.gz, .1, .old) di /var/log dihapus. Log yang sedang ditulis tidak disentuh.'
+    ),
+    apt: tk('File .deb di cache apt dihapus. Paket yang terpasang tidak terpengaruh.'),
+    docker: tk(
+      'Image Docker tanpa tag dan cache build dihapus. Container, image yang dipakai, dan volume tidak disentuh.'
+    ),
+    snap: tk('Revisi lama snap yang sudah nonaktif dihapus. Versi yang aktif tetap.'),
+    crash: tk('Laporan crash dan core dump dihapus.'),
+    autoremove: tk(
       'apt autoremove: kernel lama dan paket yang tidak lagi dibutuhkan dihapus. Kernel yang sedang berjalan aman.'
+    )
   }
 
   async function cleanup(action: DiskCleanup, label: string): Promise<void> {
     const ok = await confirmDialog.ask({
       title: `${label}?`,
-      message: CLEANUP_TEXT[action],
-      confirmLabel: 'Bersihkan'
+      message: t(CLEANUP_TEXT[action]),
+      confirmLabel: t('Bersihkan')
     })
     if (!ok) return
     cleaning = action
@@ -137,10 +143,11 @@
 
   async function restartUnit(unit: string): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: `Restart ${unit}?`,
-      message:
-        'Service ini masih memegang file yang sudah dihapus. Restart menutup file itu sehingga ruangnya kembali. Layanan akan berhenti sebentar.',
-      confirmLabel: 'Restart'
+      title: t('Restart {unit}?', { unit }),
+      message: t(
+        'Service ini masih memegang file yang sudah dihapus. Restart menutup file itu sehingga ruangnya kembali. Layanan akan berhenti sebentar.'
+      ),
+      confirmLabel: t('Restart')
     })
     if (!ok) return
     restarting = unit
@@ -159,32 +166,32 @@
   function hogCleanupLabel(hog: DiskHog): string {
     switch (hog.cleanup) {
       case 'journal':
-        return 'Pangkas ke 200 MB'
+        return t('Pangkas ke 200 MB')
       case 'rotated-logs':
-        return 'Hapus log lama'
+        return t('Hapus log lama')
       case 'docker':
-        return 'Bersihkan image lama'
+        return t('Bersihkan image lama')
       case 'snap':
-        return 'Hapus revisi lama'
+        return t('Hapus revisi lama')
       default:
-        return 'Bersihkan'
+        return t('Bersihkan')
     }
   }
 </script>
 
 <section class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center gap-2">
-    <SectionLabel>Analisa disk {mount}</SectionLabel>
+    <SectionLabel>{t('Analisa disk {mount}', { mount })}</SectionLabel>
     {#if analyzing || browsing}
       <span class="text-[11px] text-zinc-500">
-        Menghitung… disk besar bisa butuh sampai 1 menit.
+        {t('Menghitung… disk besar bisa butuh sampai 1 menit.')}
       </span>
     {/if}
     <Button
       size="icon-sm"
       variant="ghost"
       icon="refresh"
-      tooltip="Analisa ulang"
+      tooltip={t('Analisa ulang')}
       class="ml-auto"
       loading={analyzing}
       onclick={refresh}
@@ -194,20 +201,22 @@
   <!-- Ringkasan: terpakai menurut df dibanding yang terlihat di folder. -->
   <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
     <div class="rounded-lg border border-border px-3 py-2.5">
-      <p class="text-[11px] text-zinc-500">Terpakai (df)</p>
+      <p class="text-[11px] text-zinc-500">{t('Terpakai (df)')}</p>
       <p class="mt-0.5 text-[15px] font-semibold text-zinc-50 tabular-nums">
         {analysis ? formatKb(analysis.usedKb) : '…'}
       </p>
       {#if analysis}
-        <p class="text-[11px] text-zinc-500">dari {formatKb(analysis.sizeKb)}</p>
+        <p class="text-[11px] text-zinc-500">
+          {t('dari {total}', { total: formatKb(analysis.sizeKb) })}
+        </p>
       {/if}
     </div>
     <div class="rounded-lg border border-border px-3 py-2.5">
-      <p class="text-[11px] text-zinc-500">Terlihat di folder (du)</p>
+      <p class="text-[11px] text-zinc-500">{t('Terlihat di folder (du)')}</p>
       <p class="mt-0.5 text-[15px] font-semibold text-zinc-50 tabular-nums">
         {mountTotalKb !== null ? formatKb(mountTotalKb) : '…'}
       </p>
-      <p class="text-[11px] text-zinc-500">jumlah semua folder dan file</p>
+      <p class="text-[11px] text-zinc-500">{t('jumlah semua folder dan file')}</p>
     </div>
     <div
       class={[
@@ -215,7 +224,7 @@
         gapNotable ? 'border-amber-500/40 bg-amber-500/[0.06]' : 'border-border'
       ]}
     >
-      <p class="text-[11px] text-zinc-500">Selisih tak terlihat</p>
+      <p class="text-[11px] text-zinc-500">{t('Selisih tak terlihat')}</p>
       <p
         class={[
           'mt-0.5 text-[15px] font-semibold tabular-nums',
@@ -224,7 +233,7 @@
       >
         {gapKb !== null ? formatKb(gapKb) : '…'}
       </p>
-      <p class="text-[11px] text-zinc-500">terpakai tapi tidak ada di folder</p>
+      <p class="text-[11px] text-zinc-500">{t('terpakai tapi tidak ada di folder')}</p>
     </div>
     <div
       class={[
@@ -232,7 +241,7 @@
         deletedKb > 100 * 1024 ? 'border-red-500/40 bg-red-500/[0.06]' : 'border-border'
       ]}
     >
-      <p class="text-[11px] text-zinc-500">File terhapus masih dipakai</p>
+      <p class="text-[11px] text-zinc-500">{t('File terhapus masih dipakai')}</p>
       <p
         class={[
           'mt-0.5 text-[15px] font-semibold tabular-nums',
@@ -241,39 +250,44 @@
       >
         {analysis ? formatKb(deletedKb) : '…'}
       </p>
-      <p class="text-[11px] text-zinc-500">{analysis?.deleted.length ?? 0} file</p>
+      <p class="text-[11px] text-zinc-500">{t('{n} file', { n: analysis?.deleted.length ?? 0 })}</p>
     </div>
   </div>
 
   {#if analyzeError}
-    <Alert tone="danger" title="Analisa gagal">{analyzeError}</Alert>
+    <Alert tone="danger" title={t('Analisa gagal')}>{analyzeError}</Alert>
   {/if}
   {#if !fullyRead}
     <Alert tone="warning" icon="lock">
-      Dipindai tanpa root, jadi folder milik user lain (misalnya /var/lib/docker, /root, database)
-      tidak terhitung dan angka di atas bisa lebih kecil dari kenyataan. Simpan password sudo host
-      ini di Inventory untuk hasil lengkap.
+      {t(
+        'Dipindai tanpa root, jadi folder milik user lain (misalnya /var/lib/docker, /root, database) tidak terhitung dan angka di atas bisa lebih kecil dari kenyataan. Simpan password sudo host ini di Inventory untuk hasil lengkap.'
+      )}
     </Alert>
   {/if}
   {#if gapNotable && analysis}
     <Alert
       tone="warning"
-      title={`${formatKb(gapKb ?? 0)} terpakai tetapi tidak terlihat di folder`}
+      title={t('{size} terpakai tetapi tidak terlihat di folder', { size: formatKb(gapKb ?? 0) })}
     >
       {#if deletedKb > 0}
-        {formatKb(deletedKb)} di antaranya adalah file yang sudah dihapus tetapi masih dibuka proses (lihat
-        daftar di bawah); restart prosesnya supaya ruang kembali.
+        {t(
+          '{size} di antaranya adalah file yang sudah dihapus tetapi masih dibuka proses (lihat daftar di bawah); restart prosesnya supaya ruang kembali.',
+          { size: formatKb(deletedKb) }
+        )}
       {/if}
-      {deletedKb > 0 ? 'Penyebab lain yang umum' : 'Penyebab yang umum'}: {fullyRead
-        ? ''
-        : 'folder yang tidak bisa dibaca tanpa root, '}file yang tertutup oleh titik mount lain
-      (data ditulis ke folder sebelum disk lain di-mount ke sana), atau metadata filesystem.
+      {t(
+        '{lead}: {extra}file yang tertutup oleh titik mount lain (data ditulis ke folder sebelum disk lain di-mount ke sana), atau metadata filesystem.',
+        {
+          lead: deletedKb > 0 ? t('Penyebab lain yang umum') : t('Penyebab yang umum'),
+          extra: fullyRead ? '' : t('folder yang tidak bisa dibaca tanpa root, ')
+        }
+      )}
     </Alert>
   {/if}
 
   {#if analysis?.deleted.length}
     <div class="flex flex-col gap-2">
-      <SectionLabel>File terhapus yang masih dipakai proses</SectionLabel>
+      <SectionLabel>{t('File terhapus yang masih dipakai proses')}</SectionLabel>
       <ul class="divide-y divide-border rounded-lg border border-red-500/30">
         {#each analysis.deleted as file (file.pid + file.path)}
           <li class="flex items-center gap-3 px-3 py-2 text-[13px]">
@@ -281,7 +295,10 @@
             <div class="min-w-0 flex-1">
               <p class="truncate font-mono text-xs text-zinc-200" title={file.path}>{file.path}</p>
               <p class="text-[11px] text-zinc-500">
-                dibuka {file.process} (PID {file.pid}){file.unit ? ` · ${file.unit}` : ''}
+                {t('dibuka {process} (PID {pid})', {
+                  process: file.process,
+                  pid: file.pid
+                })}{file.unit ? ` · ${file.unit}` : ''}
               </p>
             </div>
             <span class="w-20 text-right text-zinc-300 tabular-nums">{formatKb(file.sizeKb)}</span>
@@ -293,14 +310,16 @@
                 loading={restarting === file.unit}
                 onclick={() => restartUnit(file.unit!)}
               >
-                Restart
+                {t('Restart')}
               </Button>
             {:else}
               <Tooltip
-                content="Bukan service systemd. Hentikan atau mulai ulang proses ini dari tab Proses."
+                content={t(
+                  'Bukan service systemd. Hentikan atau mulai ulang proses ini dari tab Proses.'
+                )}
               >
                 {#snippet trigger(props)}
-                  <span {...props} class="text-[11px] text-zinc-500">tab Proses</span>
+                  <span {...props} class="text-[11px] text-zinc-500">{t('tab Proses')}</span>
                 {/snippet}
               </Tooltip>
             {/if}
@@ -311,7 +330,7 @@
   {/if}
 
   <div class="flex flex-col gap-2">
-    <SectionLabel>Pemakan disk umum</SectionLabel>
+    <SectionLabel>{t('Pemakan disk umum')}</SectionLabel>
     {#if analyzing && !analysis}
       {#each [0, 1, 2] as i (i)}<Skeleton class="h-11 w-full" />{/each}
     {:else if analysis && (analysis.hogs.length || oldKernels)}
@@ -351,10 +370,12 @@
         {#if oldKernels}
           <li class="flex items-center gap-3 px-3 py-2 text-[13px]">
             <div class="min-w-0 flex-1">
-              <p class="text-zinc-200">Kernel lama</p>
+              <p class="text-zinc-200">{t('Kernel lama')}</p>
               <p class="text-[11px] text-zinc-500">
-                {oldKernels} kernel terpasang, yang berjalan {analysis.kernels?.running}. Kernel
-                lama dan paket yang tidak dipakai bisa dihapus dengan apt autoremove.
+                {t(
+                  '{n} kernel terpasang, yang berjalan {running}. Kernel lama dan paket yang tidak dipakai bisa dihapus dengan apt autoremove.',
+                  { n: oldKernels, running: analysis.kernels?.running }
+                )}
               </p>
             </div>
             <div class="flex w-40 justify-end">
@@ -364,7 +385,7 @@
                 icon="wand"
                 loading={cleaning === 'autoremove'}
                 disabled={cleaning !== null}
-                onclick={() => cleanup('autoremove', 'Hapus kernel lama')}
+                onclick={() => cleanup('autoremove', t('Hapus kernel lama'))}
               >
                 Autoremove
               </Button>
@@ -373,15 +394,17 @@
         {/if}
       </ul>
     {:else if analysis}
-      <p class="text-xs text-zinc-500">Tidak ada tempat umum yang memakan lebih dari 50 MB.</p>
+      <p class="text-xs text-zinc-500">
+        {t('Tidak ada tempat umum yang memakan lebih dari 50 MB.')}
+      </p>
     {/if}
   </div>
 
   <div class="grid gap-4 2xl:grid-cols-2">
     <div class="flex min-w-0 flex-col gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <SectionLabel>Folder & file</SectionLabel>
-        <nav class="flex flex-wrap items-center gap-0.5 font-mono text-xs" aria-label="Lokasi">
+        <SectionLabel>{t('Folder & file')}</SectionLabel>
+        <nav class="flex flex-wrap items-center gap-0.5 font-mono text-xs" aria-label={t('Lokasi')}>
           {#each crumbs as crumb, i (crumb.path)}
             {#if i > 1}<span class="text-zinc-600">/</span>{/if}
             <button
@@ -394,7 +417,9 @@
           {/each}
         </nav>
         {#if browse && !browsing}
-          <span class="ml-auto text-[11px] text-zinc-500">total {formatKb(browse.totalKb)}</span>
+          <span class="ml-auto text-[11px] text-zinc-500">
+            {t('total {size}', { size: formatKb(browse.totalKb) })}
+          </span>
         {/if}
       </div>
       {#if browsing}
@@ -404,7 +429,9 @@
       {:else if browseError}
         <p class="text-xs text-red-400">{browseError}</p>
       {:else if browse && !browse.entries.length}
-        <p class="text-xs text-zinc-500">Folder kosong atau tidak bisa dibaca tanpa root.</p>
+        <p class="text-xs text-zinc-500">
+          {t('Folder kosong atau tidak bisa dibaca tanpa root.')}
+        </p>
       {:else if browse}
         <ul class="divide-y divide-border rounded-lg border border-border">
           {#each browse.entries as entry (entry.path)}
@@ -459,11 +486,11 @@
     </div>
 
     <div class="flex min-w-0 flex-col gap-2">
-      <SectionLabel>File terbesar di {mount}</SectionLabel>
+      <SectionLabel>{t('File terbesar di {mount}', { mount })}</SectionLabel>
       {#if analyzing && !analysis}
         {#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-8 w-full" />{/each}
       {:else if analysis && !analysis.largeFiles.length}
-        <p class="text-xs text-zinc-500">Tidak ada file di atas 20 MB.</p>
+        <p class="text-xs text-zinc-500">{t('Tidak ada file di atas 20 MB.')}</p>
       {:else if analysis}
         <ul class="divide-y divide-border rounded-lg border border-border">
           {#each analysis.largeFiles as file (file.path)}
@@ -471,7 +498,7 @@
               <button
                 type="button"
                 class="group flex min-h-9 w-full items-center gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-white/[0.02]"
-                title="Buka foldernya"
+                title={t('Buka foldernya')}
                 onclick={() => open(parent(file.path))}
               >
                 <Icon name="file" size={13} class="shrink-0 text-sky-400" />

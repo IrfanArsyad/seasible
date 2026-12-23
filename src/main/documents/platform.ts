@@ -3,6 +3,7 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { t } from '../app/locale'
 import type { DocumentPlatform } from '../services/document.service'
 
 /** Cetak HTML ke PDF di jendela tersembunyi tanpa JavaScript dan tanpa akses ke luar. */
@@ -46,7 +47,7 @@ function copyFileToClipboard(path: string): Promise<void> {
         'Set-Clipboard -LiteralPath $env:SEASIBLE_FILE'
       ],
       { env: { ...process.env, SEASIBLE_FILE: path }, windowsHide: true, timeout: 15_000 },
-      (error) => (error ? reject(new Error('Gagal menyalin file ke clipboard.')) : resolve())
+      (error) => (error ? reject(new Error(t('Gagal menyalin file ke clipboard.'))) : resolve())
     )
   })
 }

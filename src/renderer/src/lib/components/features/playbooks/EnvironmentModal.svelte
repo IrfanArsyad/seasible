@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
+  import { t } from '../../../i18n/index.svelte'
   import { onMount, untrack } from 'svelte'
   import { envVarNameProblem } from '@shared/env-vars'
   import type { PlaybookEnvironment } from '@shared/types'
@@ -15,8 +17,9 @@
 
   let { initialId = null, onclose }: Props = $props()
 
-  const DESCRIPTION =
+  const DESCRIPTION = tk(
     'Variabel untuk playbook, misalnya production dan staging. Pakai di playbook sebagai {{ nama_variabel }} lalu pilih environment saat menjalankan.'
+  )
 
   interface DraftVariable {
     key: number
@@ -44,9 +47,9 @@
     variables.map((v, i) => {
       if (!v.name.trim() && !v.value) return null
       const problem = envVarNameProblem(v.name.trim())
-      if (problem) return problem
+      if (problem) return t(problem)
       if (variables.findIndex((o) => o.name.trim() === v.name.trim()) !== i)
-        return 'Nama ini sudah dipakai di atas.'
+        return t('Nama ini sudah dipakai di atas.')
       return null
     })
   )
@@ -95,9 +98,9 @@
 
   function discard(): Promise<boolean> {
     return confirmDialog.ask({
-      title: 'Buang perubahan?',
-      message: 'Perubahan environment ini belum disimpan.',
-      confirmLabel: 'Buang',
+      title: t('Buang perubahan?'),
+      message: t('Perubahan environment ini belum disimpan.'),
+      confirmLabel: t('Buang'),
       danger: true
     })
   }
@@ -114,7 +117,7 @@
             .filter((v) => v.name.trim())
             .map((v) => ({ id: v.id, name: v.name.trim(), secret: v.secret, value: v.value }))
         }),
-      'Environment disimpan.'
+      t('Environment disimpan.')
     )
     saving = false
     if (saved) load(saved)
@@ -123,16 +126,20 @@
   async function remove(): Promise<void> {
     if (!current) return
     const ok = await confirmDialog.ask({
-      title: `Hapus environment ${current.name}?`,
-      message:
-        'Semua variabel dan rahasianya ikut dihapus. Playbook yang memakainya perlu environment lain.',
-      confirmLabel: 'Hapus',
+      title: t('Hapus environment {name}?', { name: current.name }),
+      message: t(
+        'Semua variabel dan rahasianya ikut dihapus. Playbook yang memakainya perlu environment lain.'
+      ),
+      confirmLabel: t('Hapus'),
       danger: true
     })
     if (!ok) return
     const id = current.id
     if (
-      await attempt(() => playbooks.removeEnvironment(id).then(() => true), 'Environment dihapus.')
+      await attempt(
+        () => playbooks.removeEnvironment(id).then(() => true),
+        t('Environment dihapus.')
+      )
     )
       load(playbooks.environments[0] ?? null)
   }
@@ -148,7 +155,7 @@
   }
 </script>
 
-<Modal bind:open title="Environment" description={DESCRIPTION} size="xl" onclose={close}>
+<Modal bind:open title="Environment" description={t(DESCRIPTION)} size="xl" onclose={close}>
   <div class="grid min-h-[420px] grid-cols-[180px_1fr] gap-4">
     <div class="flex flex-col gap-1 border-r border-border pr-3">
       {#each playbooks.environments as env (env.id)}
@@ -172,7 +179,7 @@
           class="flex items-center gap-2 rounded-md bg-primary-500/12 px-2 py-1.5 text-[13px] text-primary-300"
         >
           <Icon name="plus" size={13} />
-          <span class="truncate">{name.trim() || 'Environment baru'}</span>
+          <span class="truncate">{name.trim() || t('Environment baru')}</span>
         </div>
       {/if}
       <Button
@@ -182,18 +189,18 @@
         class="mt-1 justify-start"
         onclick={() => select(null)}
       >
-        Environment baru
+        {t('Environment baru')}
       </Button>
     </div>
 
     <div class="flex min-w-0 flex-col gap-3">
       {#if editing}
-        <Input label="Nama environment" placeholder="production" bind:value={name} />
+        <Input label={t('Nama environment')} placeholder="production" bind:value={name} />
         <div class="flex items-center justify-between">
-          <p class="text-xs font-medium text-zinc-300">Variabel</p>
+          <p class="text-xs font-medium text-zinc-300">{t('Variabel')}</p>
           <div class="flex gap-1">
             <Button size="sm" variant="ghost" icon="plus" onclick={() => variables.push(blank())}>
-              Variabel
+              {t('Variabel')}
             </Button>
             <Button
               size="sm"
@@ -201,7 +208,7 @@
               icon="lock"
               onclick={() => variables.push(blank(true))}
             >
-              Rahasia
+              {t('Rahasia')}
             </Button>
           </div>
         </div>
@@ -209,9 +216,9 @@
           <div
             class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto] items-start gap-x-2 gap-y-2"
           >
-            <span class="text-[11px] text-zinc-500">Nama</span>
-            <span class="text-[11px] text-zinc-500">Nilai</span>
-            <span class="text-[11px] text-zinc-500">Rahasia</span>
+            <span class="text-[11px] text-zinc-500">{t('Nama')}</span>
+            <span class="text-[11px] text-zinc-500">{t('Nilai')}</span>
+            <span class="text-[11px] text-zinc-500">{t('Rahasia')}</span>
             <span></span>
             {#each variables as variable, i (variable.key)}
               <Input
@@ -224,14 +231,16 @@
                 <SecretInput
                   bind:value={variable.value}
                   stored={variable.stored}
-                  placeholder={variable.stored ? 'Tersimpan. Isi untuk mengganti' : 'Nilai rahasia'}
+                  placeholder={variable.stored
+                    ? t('Tersimpan. Isi untuk mengganti')
+                    : t('Nilai rahasia')}
                 />
               {:else}
-                <Input placeholder="nilai" bind:value={variable.value} mono />
+                <Input placeholder={t('nilai')} bind:value={variable.value} mono />
               {/if}
               <div class="flex h-8 items-center">
                 <Switch
-                  label="Rahasia"
+                  label={t('Rahasia')}
                   hideLabel
                   bind:checked={variable.secret}
                   onchange={(on) => {
@@ -247,29 +256,31 @@
                 size="icon-sm"
                 variant="ghost"
                 icon="trash"
-                tooltip="Hapus variabel"
+                tooltip={t('Hapus variabel')}
                 class="mt-0.5"
                 onclick={() => variables.splice(i, 1)}
               />
             {/each}
           </div>
         {:else}
-          <p class="text-xs text-zinc-500">Belum ada variabel.</p>
+          <p class="text-xs text-zinc-500">{t('Belum ada variabel.')}</p>
         {/if}
         <Alert tone="info" icon="shieldCheck" class="mt-auto">
-          Nilai rahasia dienkripsi oleh sistem operasi, tidak pernah ditampilkan lagi, tidak
-          terlihat oleh Asisten AI, dan disensor dari log run. Saat run, nilainya dikirim sebagai
-          file sementara yang dihapus setelah selesai.
+          {t(
+            'Nilai rahasia dienkripsi oleh sistem operasi, tidak pernah ditampilkan lagi, tidak terlihat oleh Asisten AI, dan disensor dari log run. Saat run, nilainya dikirim sebagai file sementara yang dihapus setelah selesai.'
+          )}
         </Alert>
       {:else}
         <EmptyState
           icon="lock"
-          title="Belum ada environment"
-          description="Buat environment untuk menyimpan variabel seperti alamat database, dan rahasia seperti password atau token."
+          title={t('Belum ada environment')}
+          description={t(
+            'Buat environment untuk menyimpan variabel seperti alamat database, dan rahasia seperti password atau token.'
+          )}
         >
           {#snippet action()}
             <Button variant="primary" icon="plus" onclick={() => select(null)}>
-              Environment baru
+              {t('Environment baru')}
             </Button>
           {/snippet}
         </EmptyState>
@@ -280,13 +291,13 @@
   {#snippet footer()}
     {#if current && !creating}
       <Button variant="ghost" icon="trash" class="mr-auto" onclick={remove}>
-        Hapus environment
+        {t('Hapus environment')}
       </Button>
     {/if}
-    <Button variant="ghost" onclick={close}>Tutup</Button>
+    <Button variant="ghost" onclick={close}>{t('Tutup')}</Button>
     {#if editing}
       <Button variant="primary" icon="save" loading={saving} disabled={!canSave} onclick={save}>
-        Simpan
+        {t('Simpan')}
       </Button>
     {/if}
   {/snippet}

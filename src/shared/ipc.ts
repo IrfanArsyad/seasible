@@ -1,5 +1,10 @@
 import type { Locale } from './i18n'
 import type {
+  DownloadRequest,
+  FileTransfer,
+  RemoteListing,
+  RemoteTextFile,
+  UploadRequest,
   AiDocument,
   AiDocumentFormat,
   ShareResult,
@@ -205,6 +210,30 @@ export const IpcChannels = {
     startDrag: 'documents:start-drag',
     /** Event main -> renderer: dokumen dihapus (manual atau otomatis). */
     removed: 'documents:removed'
+  },
+  files: {
+    list: 'files:list',
+    mkdir: 'files:mkdir',
+    rename: 'files:rename',
+    remove: 'files:remove',
+    readText: 'files:read-text',
+    writeText: 'files:write-text',
+    upload: 'files:upload',
+    download: 'files:download',
+    transfers: 'files:transfers',
+    cancel: 'files:cancel',
+    retry: 'files:retry',
+    clearFinished: 'files:clear-finished',
+    pickUpload: 'files:pick-upload',
+    pickFolder: 'files:pick-folder',
+    defaultDownloadDir: 'files:default-download-dir',
+    reveal: 'files:reveal',
+    openLocal: 'files:open-local',
+    reset: 'files:reset',
+    /** Event main -> renderer: keadaan terbaru satu transfer. */
+    transfer: 'files:transfer',
+    /** Event main -> renderer: transfer yang sudah selesai dibersihkan dari daftar. */
+    transfersCleared: 'files:transfers-cleared'
   },
   terminal: {
     open: 'terminal:open',
@@ -449,6 +478,46 @@ export interface SeasibleApi {
     actionsList(host?: string): Promise<AiActionRecord[]>
     actionsClear(): Promise<void>
     onEvent(listener: (event: AiEvent) => void): Unsubscribe
+  }
+  files: {
+    /** Isi folder di server; `path` null: folder home. `orHome`: ke home bila tidak bisa dibuka. */
+    list(hostId: string, path: string | null, orHome?: boolean): Promise<RemoteListing>
+    /** Buat folder `name` di `dir`; mengembalikan path baru. */
+    mkdir(hostId: string, dir: string, name: string): Promise<string>
+    /** Ganti nama file/folder; mengembalikan path baru. */
+    rename(hostId: string, path: string, name: string): Promise<string>
+    remove(hostId: string, paths: string[]): Promise<void>
+    readText(hostId: string, path: string): Promise<RemoteTextFile>
+    /** Simpan teks; hasilnya `changed` (tidak disimpan) bila file diubah sejak `expectedMtime`. */
+    writeText(
+      hostId: string,
+      path: string,
+      content: string,
+      expectedMtime?: number
+    ): Promise<RemoteTextFile>
+    upload(request: UploadRequest): Promise<FileTransfer[]>
+    download(request: DownloadRequest): Promise<FileTransfer[]>
+    transfers(): Promise<FileTransfer[]>
+    cancel(id: string): Promise<void>
+    /** Lanjutkan transfer yang gagal atau dibatalkan dari potongan terakhir. */
+    retry(id: string, overwrite?: boolean): Promise<void>
+    /** Bersihkan daftar, termasuk sisa potongan transfer yang tidak tuntas. */
+    clearFinished(): Promise<void>
+    /** Pilih file (atau folder) di komputer ini untuk diunggah; kosong bila dibatalkan. */
+    pickUpload(kind: 'file' | 'folder'): Promise<string[]>
+    /** Pilih folder tujuan unduhan; null bila dibatalkan. */
+    pickFolder(current?: string): Promise<string | null>
+    defaultDownloadDir(): Promise<string>
+    /** Tampilkan file hasil unduhan di Explorer. */
+    reveal(path: string): Promise<void>
+    /** Buka file hasil unduhan dengan aplikasi bawaan Windows. */
+    openLocal(path: string): Promise<void>
+    /** Deteksi ulang akses root host, misalnya setelah password sudo disimpan. */
+    reset(hostId: string): Promise<void>
+    /** Path file yang diseret dari Explorer ke jendela aplikasi. */
+    pathForFile(file: File): string
+    onTransfer(listener: (transfer: FileTransfer) => void): Unsubscribe
+    onTransfersCleared(listener: () => void): Unsubscribe
   }
   terminal: {
     /** Buka shell SSH interaktif ke host, langsung dari komputer ini. */

@@ -1,34 +1,35 @@
+import { tk } from '@shared/i18n'
 import { aptInstall, PATTERNS, type AnsibleTask, type Recipe } from '../recipe'
 
 export const baseRecipe: Recipe = {
   meta: {
     id: 'base',
-    label: 'Update & paket dasar',
-    description: 'Perbarui daftar paket, pasang utilitas umum, dan atur zona waktu.',
+    label: tk('Update & paket dasar'),
+    description: tk('Perbarui daftar paket, pasang utilitas umum, dan atur zona waktu.'),
     category: 'system',
     options: [
       {
         key: 'upgrade',
-        label: 'Upgrade semua paket',
+        label: tk('Upgrade semua paket'),
         type: 'boolean',
         default: false,
-        hint: 'Menjalankan apt upgrade. Bisa memakan waktu lama.'
+        hint: tk('Menjalankan apt upgrade. Bisa memakan waktu lama.')
       },
       {
         key: 'packages',
-        label: 'Paket dasar',
+        label: tk('Paket dasar'),
         type: 'text',
         default: 'curl, wget, git, unzip, htop, ca-certificates',
         ...PATTERNS.packageList
       },
       {
         key: 'timezone',
-        label: 'Zona waktu',
+        label: tk('Zona waktu'),
         type: 'text',
         default: 'Asia/Jakarta',
-        placeholder: 'Kosongkan bila tidak diubah',
+        placeholder: tk('Kosongkan bila tidak diubah'),
         pattern: '^[A-Za-z0-9_+/-]*$',
-        patternMessage: 'Contoh: Asia/Jakarta'
+        patternMessage: tk('Contoh: Asia/Jakarta')
       }
     ]
   },
@@ -60,12 +61,12 @@ export const swapRecipe: Recipe = {
   meta: {
     id: 'swap',
     label: 'Swap file',
-    description: 'Buat swap file. Berguna untuk VPS dengan RAM kecil.',
+    description: tk('Buat swap file. Berguna untuk VPS dengan RAM kecil.'),
     category: 'system',
     options: [
       {
         key: 'size',
-        label: 'Ukuran',
+        label: tk('Ukuran'),
         type: 'select',
         default: '2G',
         choices: ['1G', '2G', '4G', '8G'].map((value) => ({ value, label: value }))

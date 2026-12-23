@@ -1,10 +1,12 @@
 import { posix } from 'node:path'
+import { t } from '../app/locale'
 import { pipeRoot, sq } from '../clone/remote'
 import {
   CRITICAL_FILE,
   cleanPath,
   DENIED,
   findHost,
+  field,
   formatBytes,
   GUNZIP,
   GZIP,
@@ -154,7 +156,7 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
   if (owner && !OWNER.test(owner)) return `Owner "${owner}" tidak valid. Contoh: www-data:www-data.`
 
   const label = `${source.name}:${from} → ${target.name}:${to}`
-  ctx.progress(`Memeriksa ${label}`, 'running')
+  ctx.progress(t('Memeriksa {target}', { target: label }), 'running')
   const sides: Side[] = []
   try {
     const src = await open(ctx, source)
@@ -187,42 +189,52 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
     ])
     const [kind, sizeRaw] = srcInfo.stdout.trim().split('\n')
     if (kind === 'missing') {
-      ctx.progress(`Sumber tidak ada: ${source.name}:${from}`, 'error')
+      ctx.progress(t('Sumber tidak ada: {path}', { path: `${source.name}:${from}` }), 'error')
       return `Sumber ${from} tidak ada di ${source.name}. Cek path dengan read_file atau run_command (ls).`
     }
     const [state, freeRaw] = dstInfo.stdout.trim().split('\n')
     if (state === 'file') {
-      ctx.progress(`Tujuan berupa file: ${target.name}:${to}`, 'error')
+      ctx.progress(t('Tujuan berupa file: {path}', { path: `${target.name}:${to}` }), 'error')
       return `Tujuan ${to} di ${target.name} adalah file, bukan folder. Pilih folder tujuan.`
     }
     const size = Number(sizeRaw) || 0
     const freeBytes = (Number(freeRaw) || 0) * 1024
     if (freeBytes && size > freeBytes * 0.95) {
-      ctx.progress(`Disk ${target.name} tidak cukup`, 'error')
+      ctx.progress(t('Disk {host} tidak cukup', { host: target.name }), 'error')
       return `Disk ${target.name} tidak cukup: perlu sekitar ${formatBytes(size)}, tersedia ${formatBytes(freeBytes)}.`
     }
     const existing = Number(state.split(' ')[1] ?? 0)
     const reasons: string[] = []
     if (existing > 0)
-      reasons.push(`menimpa file bernama sama di ${to} yang sudah berisi ${existing} item`)
-    if (SYSTEM_AREA.test(`${to}/`)) reasons.push('menulis ke folder sistem')
+      reasons.push(
+        t('menimpa file bernama sama di {path} yang sudah berisi {n} item', {
+          path: to,
+          n: existing
+        })
+      )
+    if (SYSTEM_AREA.test(`${to}/`)) reasons.push(t('menulis ke folder sistem'))
 
     const allowed = await ctx.approve({
-      title: 'Salin file antar server',
+      title: t('Salin file antar server'),
       command: [
-        `dari    ${source.name}:${from} (${kind === 'dir' ? 'folder' : 'file'}, ${formatBytes(size)})`,
-        `ke      ${target.name}:${to}${state === 'none' ? ' (folder baru)' : ''}`,
-        excludes.length ? `kecuali ${excludes.join(', ')}` : '',
-        owner ? `pemilik ${owner} (chown -R)` : 'pemilik dan izin file mengikuti sumber'
+        field(
+          t('dari'),
+          `${source.name}:${from} (${kind === 'dir' ? 'folder' : 'file'}, ${formatBytes(size)})`
+        ),
+        field(t('ke'), `${target.name}:${to}${state === 'none' ? ` ${t('(folder baru)')}` : ''}`),
+        excludes.length ? field(t('kecuali'), excludes.join(', ')) : '',
+        owner
+          ? field(t('pemilik'), `${owner} (chown -R)`)
+          : t('pemilik dan izin file mengikuti sumber')
       ]
         .filter(Boolean)
         .join('\n'),
       target: source.id === target.id ? source.name : `${source.name} → ${target.name}`,
       asRoot: true,
-      reason: reasons.join(' dan ')
+      reason: reasons.join(', ')
     })
     if (!allowed) {
-      ctx.progress(`Salin ${label}`, 'denied')
+      ctx.progress(t('Menyalin {target}', { target: label }), 'denied')
       return DENIED
     }
 
@@ -241,13 +253,17 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
       .filter(Boolean)
       .join('\n')
 
-    ctx.progress(`Menyalin ${label}`, 'running')
+    ctx.progress(t('Menyalin {target}', { target: label }), 'running')
     const result = await pipeRoot(
       { client: src.client, command: sourceCmd, password: src.password },
       { client: dst.client, command: targetCmd, password: dst.password },
       {
         signal: ctx.signal,
-        onBytes: (bytes) => ctx.progress(`Menyalin ${label} · ${formatBytes(bytes)}`, 'running')
+        onBytes: (bytes) =>
+          ctx.progress(
+            t('Menyalin {target}', { target: `${label} · ${formatBytes(bytes)}` }),
+            'running'
+          )
       }
     )
     const tarCode = Number(/@@tar (\d+)/.exec(result.source.stderr)?.[1] ?? -1)
@@ -258,7 +274,10 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
       `du -sh ${sq(chownPath)} 2>/dev/null; ls -la ${sq(chownPath)} 2>/dev/null | head -n 25`,
       ctx
     ).catch(() => null)
-    ctx.progress(`Salin ${label} · ${formatBytes(result.bytes)}`, ok ? 'done' : 'error')
+    ctx.progress(
+      t('Menyalin {target}', { target: `${label} · ${formatBytes(result.bytes)}` }),
+      ok ? 'done' : 'error'
+    )
     const noise = (text: string): string =>
       redactSecrets(
         text
@@ -281,7 +300,7 @@ async function copyFiles(args: Record<string, unknown>, ctx: ServerToolContext):
       target_listing: check ? redactSecrets(check.stdout.slice(-3000)) : undefined
     })
   } catch (error) {
-    ctx.progress(`Salin ${label}`, 'error')
+    ctx.progress(t('Menyalin {target}', { target: label }), 'error')
     throw error
   } finally {
     for (const side of sides) side.client.end()
@@ -307,7 +326,7 @@ async function writeFile(args: Record<string, unknown>, ctx: ServerToolContext):
   const owner = String(args.owner ?? '').trim()
   if (owner && !OWNER.test(owner)) return `Owner "${owner}" tidak valid. Contoh: www-data:www-data.`
 
-  const summary = `Menulis ${path} · ${host.name}`
+  const summary = t('Menulis {path} · {host}', { path, host: host.name })
   ctx.progress(summary, 'running')
   const side = await open(ctx, host)
   try {
@@ -341,9 +360,9 @@ async function writeFile(args: Record<string, unknown>, ctx: ServerToolContext):
     let shown: string
     if (isNew) {
       const lines = content.split('\n')
-      shown = `(file baru, ${lines.length - 1} baris)\n${lines.slice(0, 80).join('\n')}${lines.length > 81 ? '\n...' : ''}`
+      shown = `${t('(file baru, {n} baris)', { n: lines.length - 1 })}\n${lines.slice(0, 80).join('\n')}${lines.length > 81 ? '\n...' : ''}`
     } else if (head.startsWith('@@big')) {
-      shown = '(file lama besar, diganti seluruhnya)'
+      shown = t('(file lama besar, diganti seluruhnya)')
     } else {
       const old = out.slice(head.length + 1)
       shown = lineDiff(redactSecrets(old), content)
@@ -354,10 +373,10 @@ async function writeFile(args: Record<string, unknown>, ctx: ServerToolContext):
     }
 
     const allowed = await ctx.approve({
-      title: isNew ? 'Buat file' : 'Ubah file',
+      title: isNew ? t('Buat file di') : t('Ubah file di'),
       command: [
-        `${real}${real !== path ? ` (dari ${path})` : ''}`,
-        [mode && `mode ${mode}`, owner && `pemilik ${owner}`].filter(Boolean).join(', '),
+        `${real}${real !== path ? ` ${t('(dari {path})', { path })}` : ''}`,
+        [mode && `mode ${mode}`, owner && `${t('pemilik')} ${owner}`].filter(Boolean).join(', '),
         shown
       ]
         .filter(Boolean)
@@ -365,7 +384,7 @@ async function writeFile(args: Record<string, unknown>, ctx: ServerToolContext):
       target: host.name,
       asRoot: true,
       reason: CRITICAL_FILE.test(real)
-        ? 'mengubah file sistem penting (SSH, sudo, jaringan, atau boot)'
+        ? t('mengubah file sistem penting (SSH, sudo, jaringan, atau boot)')
         : ''
     })
     if (!allowed) {

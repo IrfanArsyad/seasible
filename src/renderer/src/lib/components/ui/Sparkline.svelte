@@ -20,6 +20,8 @@
 </script>
 
 <script lang="ts">
+  import { i18n, t } from '../../i18n/index.svelte'
+
   interface Props {
     points: SparkPoint[]
     /** Nilai maksimum sumbu Y. Default 100 untuk persen. */
@@ -67,8 +69,8 @@
     return { from: valid[0].t, to: valid[valid.length - 1].t }
   })
 
-  const x = (t: number): number =>
-    span && span.to > span.from ? ((t - span.from) / (span.to - span.from)) * width : width
+  const x = (ms: number): number =>
+    span && span.to > span.from ? ((ms - span.from) / (span.to - span.from)) * width : width
   const y = (v: number): number =>
     PAD + (1 - Math.min(max, Math.max(0, v)) / max) * (height - PAD * 2)
 
@@ -111,8 +113,8 @@
     hover = best
   }
 
-  const time = (t: number): string =>
-    new Date(t).toLocaleTimeString('id-ID', {
+  const time = (ms: number): string =>
+    new Date(ms).toLocaleTimeString(i18n.tag, {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit'
@@ -125,7 +127,11 @@
       {width}
       {height}
       role="img"
-      aria-label={`${label}: ${valid.length} titik, terakhir ${format(valid[valid.length - 1].v)}`}
+      aria-label={t('{label}: {n} titik, terakhir {value}', {
+        label,
+        n: valid.length,
+        value: format(valid[valid.length - 1].v)
+      })}
       class="block overflow-visible"
       onpointermove={move}
       onpointerleave={() => (hover = null)}
@@ -199,14 +205,16 @@
       </div>
     {/if}
   {:else}
-    <div class="flex h-full items-center text-[11px] text-zinc-600">Mengumpulkan data…</div>
+    <div class="flex h-full items-center text-[11px] text-zinc-600">
+      {t('Mengumpulkan data…')}
+    </div>
   {/if}
 </div>
 {#if stats && summary && span}
   <p class="mt-1 flex flex-wrap gap-x-2.5 text-[10.5px] text-zinc-500 tabular-nums">
     <span>min <b class="font-medium text-zinc-300">{format(summary.min)}</b></span>
-    <span>rata² <b class="font-medium text-zinc-300">{format(summary.avg)}</b></span>
-    <span>maks <b class="font-medium text-zinc-300">{format(summary.max)}</b></span>
-    <span class="ml-auto">{summary.minutes} menit terakhir</span>
+    <span>{t('rata²')} <b class="font-medium text-zinc-300">{format(summary.avg)}</b></span>
+    <span>{t('maks')} <b class="font-medium text-zinc-300">{format(summary.max)}</b></span>
+    <span class="ml-auto">{t('{n} menit terakhir', { n: summary.minutes })}</span>
   </p>
 {/if}

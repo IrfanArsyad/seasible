@@ -1,5 +1,6 @@
 import type { Host } from '@shared/types'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import { mentionToken, type MentionOption } from '../utils/mentions'
 import { cloudflare } from './cloudflare.svelte'
 import { inventory } from './inventory.svelte'
@@ -61,7 +62,7 @@ class MentionsStore {
         kind: 'group',
         token: mentionToken(group.name),
         name: group.name,
-        detail: `${members.length} server`,
+        detail: t('{n} server', { n: members.length }),
         context: `group "${group.name}" berisi server: ${members.map((h) => h.name).join(', ') || '(kosong)'}`
       })
     }
@@ -79,7 +80,7 @@ class MentionsStore {
         kind: 'workflow',
         token: mentionToken(wf.name),
         name: wf.name,
-        detail: `${wf.nodeCount} langkah`,
+        detail: t('{n} langkah', { n: wf.nodeCount }),
         context: `workflow "${wf.name}" (workflow_id ${wf.id}${wf.description ? `, ${wf.description}` : ''})`
       })
     }

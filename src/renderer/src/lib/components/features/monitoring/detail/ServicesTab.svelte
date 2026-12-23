@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { InspectService, ServiceAction } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { api } from '../../../../api/client'
   import { confirmDialog } from '../../../../stores/confirm.svelte'
   import { monitoring } from '../../../../stores/monitoring.svelte'
@@ -20,13 +21,13 @@
   let query = $state('')
   let busy = $state<Record<string, ServiceAction | undefined>>({})
 
-  const columns: Column[] = [
-    { key: 'unit', label: 'Service' },
-    { key: 'description', label: 'Keterangan', class: 'w-full max-w-0' },
-    { key: 'enabled', label: 'Saat boot', class: 'w-24' },
-    { key: 'state', label: 'Status', class: 'w-28' },
+  const columns: Column[] = $derived([
+    { key: 'unit', label: t('Service') },
+    { key: 'description', label: t('Keterangan'), class: 'w-full max-w-0' },
+    { key: 'enabled', label: t('Saat boot'), class: 'w-24' },
+    { key: 'state', label: t('Status'), class: 'w-28' },
     { key: 'actions', label: '', class: 'w-10 text-right' }
-  ]
+  ])
 
   const isRunning = (s: InspectService): boolean => s.active === 'active'
   const isFailed = (s: InspectService): boolean => s.active === 'failed'
@@ -47,11 +48,24 @@
   async function act(s: InspectService, action: ServiceAction): Promise<void> {
     if (action === 'stop' || (action === 'restart' && RISKY.test(s.unit))) {
       const ok = await confirmDialog.ask({
-        title: `${action === 'stop' ? 'Hentikan' : 'Restart'} ${s.unit}?`,
+        title:
+          action === 'stop'
+            ? t('Hentikan {unit}?', { unit: s.unit })
+            : t('Restart {unit}?', { unit: s.unit }),
         message: RISKY.test(s.unit)
-          ? `${s.unit} dipakai untuk koneksi ke server ini. Bila gagal jalan lagi, Seasible bisa kehilangan akses ke ${s.unit.startsWith('ssh') ? 'SSH' : 'jaringan'} server.`
-          : `${s.description || s.unit} akan berhenti sampai dijalankan lagi atau server reboot.`,
-        confirmLabel: action === 'stop' ? 'Hentikan' : 'Restart',
+          ? s.unit.startsWith('ssh')
+            ? t(
+                '{unit} dipakai untuk koneksi ke server ini. Bila gagal jalan lagi, Seasible bisa kehilangan akses ke SSH server.',
+                { unit: s.unit }
+              )
+            : t(
+                '{unit} dipakai untuk koneksi ke server ini. Bila gagal jalan lagi, Seasible bisa kehilangan akses ke jaringan server.',
+                { unit: s.unit }
+              )
+          : t('{name} akan berhenti sampai dijalankan lagi atau server reboot.', {
+              name: s.description || s.unit
+            }),
+        confirmLabel: action === 'stop' ? t('Hentikan') : t('Restart'),
         danger: true
       })
       if (!ok) return
@@ -68,15 +82,15 @@
   function menu(s: InspectService): MenuItem[] {
     return [
       { heading: s.unit },
-      { label: 'Lihat log', icon: 'file', onselect: () => act(s, 'logs') },
+      { label: t('Lihat log'), icon: 'file', onselect: () => act(s, 'logs') },
       { separator: true },
       isRunning(s)
-        ? { label: 'Restart', icon: 'refresh', onselect: () => act(s, 'restart') }
-        : { label: 'Jalankan', icon: 'play', onselect: () => act(s, 'start') },
+        ? { label: t('Restart'), icon: 'refresh', onselect: () => act(s, 'restart') }
+        : { label: t('Jalankan'), icon: 'play', onselect: () => act(s, 'start') },
       ...(isRunning(s)
         ? [
             {
-              label: 'Hentikan',
+              label: t('Hentikan'),
               icon: 'stop' as const,
               danger: true,
               onselect: () => act(s, 'stop')
@@ -86,7 +100,7 @@
       ...(isFailed(s)
         ? [
             {
-              label: 'Abaikan status gagal',
+              label: t('Abaikan status gagal'),
               icon: 'eyeOff' as const,
               onselect: () => act(s, 'reset')
             }
@@ -102,22 +116,22 @@
     <FilterChips
       bind:value={filter}
       options={[
-        { id: 'all', label: 'Semua', count: all.length },
-        { id: 'running', label: 'Berjalan', count: all.filter(isRunning).length },
-        { id: 'failed', label: 'Gagal', count: all.filter(isFailed).length, tone: 'danger' },
+        { id: 'all', label: t('Semua'), count: all.length },
+        { id: 'running', label: t('Berjalan'), count: all.filter(isRunning).length },
+        { id: 'failed', label: t('Gagal'), count: all.filter(isFailed).length, tone: 'danger' },
         {
           id: 'stopped',
-          label: 'Mati',
+          label: t('Mati'),
           count: all.filter((s) => !isRunning(s) && !isFailed(s)).length
         }
       ]}
     />
     <Input
       icon="search"
-      placeholder="Cari service"
+      placeholder={t('Cari service')}
       bind:value={query}
       class="w-52"
-      aria-label="Cari service"
+      aria-label={t('Cari service')}
     />
   {/snippet}
   {#snippet children(data)}
@@ -152,7 +166,11 @@
               {s.sub}
             </Badge>
           {:else}
-            <RowMenu label={`Aksi untuk ${s.unit}`} busy={Boolean(busy[s.unit])} items={menu(s)} />
+            <RowMenu
+              label={t('Aksi untuk {name}', { name: s.unit })}
+              busy={Boolean(busy[s.unit])}
+              items={menu(s)}
+            />
           {/if}
         {/snippet}
         {#snippet empty()}
@@ -160,8 +178,8 @@
             compact
             icon={filter === 'failed' ? 'check' : 'search'}
             title={filter === 'failed'
-              ? 'Tidak ada service yang gagal'
-              : 'Tidak ada service yang cocok'}
+              ? t('Tidak ada service yang gagal')
+              : t('Tidak ada service yang cocok')}
           />
         {/snippet}
       </DataTable>

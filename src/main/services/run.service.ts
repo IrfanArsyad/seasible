@@ -19,6 +19,7 @@ import type { EnvironmentService } from './environment.service'
 import type { InventoryService } from './inventory.service'
 import type { PlaybookService } from './playbook.service'
 import type { SettingsService } from './settings.service'
+import { t } from '../app/locale'
 
 export interface RunData {
   runs: RunSummary[]
@@ -50,7 +51,8 @@ export interface RunServiceDeps {
 }
 
 function normalizeRequest(request: RunRequest): RunRequest {
-  if (!PLAYBOOK_FILENAME.test(request.playbook ?? '')) throw new Error('Pilih playbook yang valid.')
+  if (!PLAYBOOK_FILENAME.test(request.playbook ?? ''))
+    throw new Error(t('Pilih playbook yang valid.'))
   return {
     playbook: request.playbook,
     limit: request.limit?.trim() ?? '',
@@ -102,7 +104,7 @@ export class RunService {
     const pending = this.finished.get(id)
     if (pending) return pending
     const run = (await this.deps.store.read()).runs.find((r) => r.id === id)
-    if (!run) throw new Error('Run tidak ditemukan.')
+    if (!run) throw new Error(t('Run tidak ditemukan.'))
     return run
   }
 
@@ -118,7 +120,9 @@ export class RunService {
       .map((name) => name.trim().replace(/^[!&]/, ''))
       .filter((name) => off.includes(name))
     if (named.length) {
-      throw new Error(`Host ${named.join(', ')} sedang nonaktif. Aktifkan dulu di Inventory.`)
+      throw new Error(
+        t('Host {name} sedang nonaktif. Aktifkan dulu di Inventory.', { name: named.join(', ') })
+      )
     }
     const environment = request.environment
       ? await this.resolveEnvironment(request.environment)
@@ -206,7 +210,7 @@ export class RunService {
 
   async cancel(id: string): Promise<void> {
     const controller = this.active.get(id)
-    if (!controller) throw new Error('Run ini sudah tidak berjalan.')
+    if (!controller) throw new Error(t('Run ini sudah tidak berjalan.'))
     controller.abort()
   }
 
@@ -220,10 +224,12 @@ export class RunService {
    */
   async rerun(id: string): Promise<RunSummary> {
     const run = (await this.deps.store.read()).runs.find((r) => r.id === id)
-    if (!run) throw new Error('Run tidak ditemukan.')
+    if (!run) throw new Error(t('Run tidak ditemukan.'))
     if (run.rerunnable === false) {
       throw new Error(
-        'Run ini membawa data rahasia sementara (misalnya password database) yang tidak disimpan, jadi tidak bisa diulang dari sini. Ulangi dari halaman asalnya.'
+        t(
+          'Run ini membawa data rahasia sementara (misalnya password database) yang tidak disimpan, jadi tidak bisa diulang dari sini. Ulangi dari halaman asalnya.'
+        )
       )
     }
 
@@ -233,7 +239,9 @@ export class RunService {
         ? { name: run.playbook, content }
         : await this.deps.playbooks.read(run.playbook).catch(() => {
             throw new Error(
-              `Playbook ${run.playbook} tidak ada lagi di workspace, jadi run ini tidak bisa diulang.`
+              t('Playbook {name} tidak ada lagi di workspace, jadi run ini tidak bisa diulang.', {
+                name: run.playbook
+              })
             )
           })
 
@@ -253,7 +261,8 @@ export class RunService {
 
   /** Hapus satu run dari riwayat beserta log dan salinan playbook-nya. */
   async remove(id: string): Promise<void> {
-    if (this.active.has(id)) throw new Error('Run masih berjalan. Batalkan dulu sebelum menghapus.')
+    if (this.active.has(id))
+      throw new Error(t('Run masih berjalan. Batalkan dulu sebelum menghapus.'))
     await this.deps.store.update((data) => {
       data.runs = data.runs.filter((r) => r.id !== id)
     })
@@ -281,7 +290,7 @@ export class RunService {
           ? {
               ...r,
               status: 'failed',
-              error: 'Aplikasi ditutup saat run masih berjalan.',
+              error: t('Aplikasi ditutup saat run masih berjalan.'),
               finishedAt: r.finishedAt ?? new Date().toISOString()
             }
           : r
@@ -377,7 +386,10 @@ export class RunService {
         if (!stuck.length) continue
         const names = stuck.map((h) => h.name).join(', ')
         warnings.push(
-          `Key untuk ${names} tidak bisa dibuka: ${toMessage(error)} Host tersebut akan gagal login di run ini; host lain tetap dijalankan.`
+          t(
+            'Key untuk {names} tidak bisa dibuka: {error} Host tersebut akan gagal login di run ini; host lain tetap dijalankan.',
+            { names, error: toMessage(error) }
+          )
         )
       }
     }
@@ -422,11 +434,14 @@ export class RunService {
     file: JobFile
     secrets: string[]
   }> {
-    if (!this.deps.environments) throw new Error('Environment tidak tersedia.')
+    if (!this.deps.environments) throw new Error(t('Environment tidak tersedia.'))
     const env = await this.deps.environments.resolve(id)
     if (env.missing.length) {
       throw new Error(
-        `Rahasia ${env.missing.join(', ')} di environment "${env.name}" belum diisi. Isi dulu lewat tombol Environment di halaman Playbooks.`
+        t(
+          'Rahasia {names} di environment "{env}" belum diisi. Isi dulu lewat tombol Environment di halaman Playbooks.',
+          { names: env.missing.join(', '), env: env.name }
+        )
       )
     }
     return env
@@ -455,13 +470,13 @@ export class RunService {
   }
 
   private logPath(id: string): string {
-    if (!RUN_ID.test(id)) throw new Error('ID run tidak valid.')
+    if (!RUN_ID.test(id)) throw new Error(t('ID run tidak valid.'))
     return join(this.deps.logsDir, `${id}.log`)
   }
 
   /** Salinan playbook yang dijalankan, untuk "Jalankan ulang". */
   private playbookPath(id: string): string {
-    if (!RUN_ID.test(id)) throw new Error('ID run tidak valid.')
+    if (!RUN_ID.test(id)) throw new Error(t('ID run tidak valid.'))
     return join(this.deps.logsDir, `${id}.playbook.yml`)
   }
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AiDocument, ShareTarget } from '@shared/types'
   import { api } from '../../../api/client'
+  import { i18n, t } from '../../../i18n/index.svelte'
   import { toast } from '../../../stores/toast.svelte'
   import { attempt } from '../../../utils/action'
   import { formatBytes } from '../../../utils/format'
@@ -29,7 +30,7 @@
 
   const until = $derived(
     deleteAt
-      ? new Date(deleteAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+      ? new Date(deleteAt).toLocaleTimeString(i18n.tag, { hour: '2-digit', minute: '2-digit' })
       : ''
   )
 
@@ -40,14 +41,14 @@
     if (!result) return
     deleteAt = result.deleteAt
     toast.success(
-      target === 'whatsapp' ? 'Siap dikirim ke WhatsApp' : 'Siap dikirim ke Telegram',
+      target === 'whatsapp' ? t('Siap dikirim ke WhatsApp') : t('Siap dikirim ke Telegram'),
       result.message
     )
   }
 
   async function saveAs(): Promise<void> {
     const path = await attempt(() => api.documents.saveAs(document.id))
-    if (path) toast.success('Dokumen disimpan', path)
+    if (path) toast.success(t('Dokumen disimpan'), path)
   }
 
   function onDragStart(event: DragEvent): void {
@@ -67,9 +68,9 @@
     draggable={status === 'ready'}
     ondragstart={onDragStart}
     role="group"
-    aria-label={`Dokumen ${document.name}`}
+    aria-label={t('Dokumen {name}', { name: document.name })}
     title={status === 'ready'
-      ? 'Seret ke jendela chat WhatsApp atau Telegram untuk mengirim'
+      ? t('Seret ke jendela chat WhatsApp atau Telegram untuk mengirim')
       : undefined}
   >
     <span
@@ -86,11 +87,11 @@
       <p class="truncate text-[13px] font-medium text-zinc-100">{document.name}</p>
       <p class="truncate text-[11.5px] text-zinc-500">
         {#if status === 'gone'}
-          Sudah dihapus dari komputer ini
+          {t('Sudah dihapus dari komputer ini')}
         {:else if deleteAt}
-          {formatBytes(document.size)} · dihapus otomatis pukul {until}
+          {formatBytes(document.size)} · {t('dihapus otomatis pukul {time}', { time: until })}
         {:else}
-          {formatBytes(document.size)} · file sementara, bisa diseret ke chat
+          {formatBytes(document.size)} · {t('file sementara, bisa diseret ke chat')}
         {/if}
       </p>
     </div>
@@ -99,21 +100,21 @@
         size="icon-sm"
         variant="ghost"
         icon="eye"
-        tooltip="Buka"
+        tooltip={t('Buka')}
         onclick={() => attempt(() => api.documents.open(document.id))}
       />
       <Button
         size="icon-sm"
         variant="ghost"
         icon="download"
-        tooltip="Simpan salinan…"
+        tooltip={t('Simpan salinan…')}
         onclick={saveAs}
       />
       <Button
         size="icon-sm"
         variant="ghost"
         icon="trash"
-        tooltip="Hapus sekarang"
+        tooltip={t('Hapus sekarang')}
         onclick={() => attempt(() => api.documents.remove(document.id))}
       />
     {/if}
@@ -141,7 +142,7 @@
       {#if deleteAt}
         <span class="flex items-center gap-1 text-[11.5px] text-zinc-500">
           <Icon name="clock" size={12} />
-          Sudah terkirim? Hapus sekarang dengan ikon tempat sampah.
+          {t('Sudah terkirim? Hapus sekarang dengan ikon tempat sampah.')}
         </span>
       {/if}
     </div>

@@ -5,6 +5,7 @@ import { sq } from '../clone/remote'
 import { connectSsh, hostConnectConfig } from './connect'
 import { issueOf } from './issue'
 import type { HostKeyVerifier } from './known-hosts'
+import { t } from '../app/locale'
 
 /** Rahasia yang dipakai uji koneksi: isian form, atau yang tersimpan untuk host yang diedit. */
 export interface HostTestSecrets {
@@ -62,7 +63,7 @@ function probe(client: Client, sudoPassword: string | null): Promise<string> {
       let output = ''
       const timer = setTimeout(() => {
         stream.close()
-        reject(new Error('Server tidak menjawab perintah pemeriksaan.'))
+        reject(new Error(t('Server tidak menjawab perintah pemeriksaan.')))
       }, 20_000)
       stream.on('data', (chunk: Buffer) => (output += decoder.write(chunk)))
       stream.stderr.on('data', () => undefined)
@@ -81,24 +82,26 @@ function successMessage(
   become: 'sudo' | 'su',
   sudoPassword: string | null
 ): string {
-  const who = result.user ? `sebagai ${result.user}` : ''
-  const base = `Login berhasil ${who}`.trim() + '.'
+  const base = result.user
+    ? t('Login berhasil sebagai {user}.', { user: result.user })
+    : t('Login berhasil.')
   if (become === 'su') {
     return sudoPassword
-      ? `${base} Password root untuk su tidak diuji di sini; dipakai saat perintah root dijalankan.`
-      : `${base} Isi password root supaya Seasible bisa menjadi root lewat su.`
+      ? `${base} ${t('Password root untuk su tidak diuji di sini; dipakai saat perintah root dijalankan.')}`
+      : `${base} ${t('Isi password root supaya Seasible bisa menjadi root lewat su.')}`
   }
   switch (result.sudo) {
     case 'root':
     case 'nopasswd':
-      return `${base} Akses root siap.`
+      return `${base} ${t('Akses root siap.')}`
     case 'none':
-      return `${base} User ini tidak punya sudo; pilih "su ke root" dan isi password root bila butuh akses root.`
+      return `${base} ${t('User ini tidak punya sudo; pilih "su ke root" dan isi password root bila butuh akses root.')}`
     case 'password':
-      if (result.sudoPasswordOk === true) return `${base} Password sudo cocok, akses root siap.`
+      if (result.sudoPasswordOk === true)
+        return `${base} ${t('Password sudo cocok, akses root siap.')}`
       if (result.sudoPasswordOk === false)
-        return `${base} Tetapi sudo menolak password yang diisi: password salah, atau user ini tidak punya hak sudo.`
-      return `${base} Sudo meminta password; isi password sudo supaya perintah root bisa jalan.`
+        return `${base} ${t('Tetapi sudo menolak password yang diisi: password salah, atau user ini tidak punya hak sudo.')}`
+      return `${base} ${t('Sudo meminta password; isi password sudo supaya perintah root bisa jalan.')}`
     default:
       return base
   }
@@ -115,11 +118,11 @@ export async function testHostInput(
 ): Promise<HostTestResult> {
   const address = input.address?.trim() ?? ''
   const port = Number(input.port) || 22
-  if (!address) return { ok: false, issue: 'network', message: 'Isi alamat host dulu.' }
+  if (!address) return { ok: false, issue: 'network', message: t('Isi alamat host dulu.') }
   if (/\s/.test(address))
-    return { ok: false, issue: 'network', message: 'Alamat host tidak boleh mengandung spasi.' }
+    return { ok: false, issue: 'network', message: t('Alamat host tidak boleh mengandung spasi.') }
   if (port < 1 || port > 65535)
-    return { ok: false, issue: 'network', message: 'Port harus di antara 1 dan 65535.' }
+    return { ok: false, issue: 'network', message: t('Port harus di antara 1 dan 65535.') }
 
   const authMethod: HostAuthMethod =
     input.authMethod === 'password' || input.authMethod === 'both' ? input.authMethod : 'key'

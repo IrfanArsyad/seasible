@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DbAccess, DbConnection, DbEngine, DbOperation } from '@shared/types'
   import { allowFromError, portError } from '@shared/validation'
+  import { t } from '../../../i18n/index.svelte'
   import { Alert, Button, Input, Modal, Select, type SelectOption } from '../../ui'
 
   interface Props {
@@ -31,23 +32,27 @@
   const label = $derived(engine === 'postgresql' ? 'PostgreSQL' : 'MariaDB')
   const defaultPort = $derived(engine === 'postgresql' ? 5432 : 3306)
 
-  const accessOptions: SelectOption<DbAccess>[] = [
+  const accessOptions: SelectOption<DbAccess>[] = $derived([
     {
       value: 'local',
-      label: 'Hanya dari server ini',
-      description: 'Paling aman. Dari komputer Anda pakai tunnel SSH.'
+      label: t('Hanya dari server ini'),
+      description: t('Paling aman. Dari komputer Anda pakai tunnel SSH.')
     },
     {
       value: 'network',
-      label: 'Dari jaringan',
-      description: 'Aplikasi di server lain bisa konek langsung.'
+      label: t('Dari jaringan'),
+      description: t('Aplikasi di server lain bisa konek langsung.')
     }
-  ]
+  ])
 
-  const sourceOptions: SelectOption<'any' | 'custom'>[] = [
-    { value: 'custom', label: 'IP atau CIDR tertentu', description: 'Disarankan' },
-    { value: 'any', label: 'Semua alamat', description: 'Siapa pun di internet bisa mencoba login' }
-  ]
+  const sourceOptions: SelectOption<'any' | 'custom'>[] = $derived([
+    { value: 'custom', label: t('IP atau CIDR tertentu'), description: t('Disarankan') },
+    {
+      value: 'any',
+      label: t('Semua alamat'),
+      description: t('Siapa pun di internet bisa mencoba login')
+    }
+  ])
 
   const portMessage = $derived(portError(port))
   const sourceMessage = $derived(
@@ -74,7 +79,12 @@
   }
 </script>
 
-<Modal bind:open size="sm" title="Ubah port & akses" description={`${label} di ${host}`}>
+<Modal
+  bind:open
+  size="sm"
+  title={t('Ubah port & akses')}
+  description={t('{engine} di {where}', { engine: label, where: host })}
+>
   <form id="db-port" class="flex flex-col gap-4" onsubmit={submit}>
     <Input
       label="Port"
@@ -82,45 +92,48 @@
       maxlength={5}
       mono
       bind:value={port}
-      hint={`Bawaan ${defaultPort}. Port lain yang sedang dipakai akan ditolak.`}
+      hint={t('Bawaan {port}. Port lain yang sedang dipakai akan ditolak.', { port: defaultPort })}
       error={submitted ? portMessage : undefined}
     />
-    <Select label="Bisa diakses" bind:value={access} options={accessOptions} />
+    <Select label={t('Bisa diakses')} bind:value={access} options={accessOptions} />
     {#if access === 'network'}
-      <Select label="Izinkan dari" bind:value={source} options={sourceOptions} />
+      <Select label={t('Izinkan dari')} bind:value={source} options={sourceOptions} />
       {#if source === 'custom'}
         <Input
-          label="Alamat IP atau CIDR"
+          label={t('Alamat IP atau CIDR')}
           mono
-          placeholder="203.0.113.5 atau 10.0.0.0/24"
+          placeholder={t('203.0.113.5 atau 10.0.0.0/24')}
           bind:value={allowFrom}
-          hint="Alamat server aplikasi yang akan konek ke database."
+          hint={t('Alamat server aplikasi yang akan konek ke database.')}
           error={submitted ? sourceMessage : undefined}
         />
       {/if}
     {/if}
 
     <Alert tone={access === 'network' && source === 'any' ? 'warning' : 'info'}>
-      {label} akan di-restart sebentar (beberapa detik).
+      {t('{engine} akan di-restart sebentar (beberapa detik).', { engine: label })}
       {#if Number(port) !== connection.port}
-        Aplikasi yang memakai port {connection.port} harus diganti ke port {port}.
+        {t('Aplikasi yang memakai port {old} harus diganti ke port {port}.', {
+          old: connection.port,
+          port
+        })}
       {/if}
       {#if access === 'network'}
         {engine === 'postgresql'
-          ? 'Login dari jaringan wajib password (pg_hba).'
-          : 'Dari jaringan hanya user dengan host % atau IP itu yang bisa login.'}
-        Firewall UFW (bila aktif) dibuka untuk {source === 'any'
-          ? 'semua alamat'
-          : allowFrom || 'alamat itu'}.
+          ? t('Login dari jaringan wajib password (pg_hba).')
+          : t('Dari jaringan hanya user dengan host % atau IP itu yang bisa login.')}
+        {t('Firewall UFW (bila aktif) dibuka untuk {target}.', {
+          target: source === 'any' ? t('semua alamat') : allowFrom || t('alamat itu')
+        })}
       {:else}
-        Aturan firewall untuk port ini ditutup.
+        {t('Aturan firewall untuk port ini ditutup.')}
       {/if}
     </Alert>
   </form>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (open = false)}>Batal</Button>
+    <Button variant="ghost" onclick={() => (open = false)}>{t('Batal')}</Button>
     <Button variant="primary" type="submit" form="db-port" icon="check" disabled={!changed}>
-      Terapkan
+      {t('Terapkan')}
     </Button>
   {/snippet}
 </Modal>

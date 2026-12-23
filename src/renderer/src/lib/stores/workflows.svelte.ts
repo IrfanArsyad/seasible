@@ -11,6 +11,7 @@ import type {
 import { reachableFrom } from '@shared/workflow-chains'
 import { layoutWorkflow, tidyPositions } from '@shared/workflow-layout'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import type { WorkflowTemplate } from '../utils/workflow-templates'
 import { WorkflowRunTracker, type NodeRunStatus } from '../utils/workflow-tracker'
 import { NODE_SIZE } from '../utils/workflow-constants'
@@ -51,7 +52,7 @@ export interface WorkflowChain {
 class WorkflowStore {
   list = $state<WorkflowSummary[]>([])
   currentId = $state<string | null>(null)
-  name = $state('Workflow baru')
+  name = $state(t('Workflow baru'))
   description = $state('')
   nodes = $state.raw<FlowNode[]>(starterNodes())
   edges = $state.raw<FlowEdge[]>([])
@@ -113,7 +114,7 @@ class WorkflowStore {
   }
 
   newWorkflow(): void {
-    this.reset(null, 'Workflow baru', '', starterNodes(), [])
+    this.reset(null, t('Workflow baru'), '', starterNodes(), [])
   }
 
   /** Isi canvas dengan contoh siap pakai. Belum tersimpan sampai pengguna menekan Simpan. */
@@ -128,8 +129,8 @@ class WorkflowStore {
     const graph = layoutWorkflow([{ target: '', steps }])
     this.reset(
       null,
-      template.title,
-      template.description,
+      t(template.title),
+      t(template.description),
       graph.nodes.map((n) => ({
         id: n.id,
         type: n.data.kind,

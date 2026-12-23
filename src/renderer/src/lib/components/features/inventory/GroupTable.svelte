@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Group } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import { Button, DataTable, EmptyState, type Column } from '../../ui'
 
@@ -12,13 +13,13 @@
 
   let { groups, onedit, ondelete, oncreate }: Props = $props()
 
-  const columns: Column[] = [
-    { key: 'name', label: 'Nama' },
-    { key: 'description', label: 'Deskripsi' },
-    { key: 'members', label: 'Host', class: 'w-20' },
-    { key: 'vars', label: 'Variabel', class: 'w-24' },
+  const columns: Column[] = $derived([
+    { key: 'name', label: t('Nama') },
+    { key: 'description', label: t('Deskripsi') },
+    { key: 'members', label: t('Host'), class: 'w-20' },
+    { key: 'vars', label: t('Variabel'), class: 'w-24' },
     { key: 'actions', label: '', class: 'w-24 text-right' }
-  ]
+  ])
 
   const memberCount = (id: string): number =>
     inventory.hosts.filter((h) => h.groupIds.includes(id)).length
@@ -40,14 +41,14 @@
           size="icon-sm"
           variant="ghost"
           icon="pencil"
-          tooltip="Edit"
+          tooltip={t('Edit')}
           onclick={() => onedit(group)}
         />
         <Button
           size="icon-sm"
           variant="ghost"
           icon="trash"
-          tooltip="Hapus"
+          tooltip={t('Hapus')}
           class="hover:bg-red-500/10 hover:text-red-400"
           onclick={() => ondelete(group)}
         />
@@ -57,11 +58,11 @@
   {#snippet empty()}
     <EmptyState
       icon="layers"
-      title="Belum ada group"
-      description="Group memudahkan menjalankan playbook ke banyak server sekaligus."
+      title={t('Belum ada group')}
+      description={t('Group memudahkan menjalankan playbook ke banyak server sekaligus.')}
     >
       {#snippet action()}
-        <Button variant="primary" icon="plus" onclick={oncreate}>Tambah group</Button>
+        <Button variant="primary" icon="plus" onclick={oncreate}>{t('Tambah group')}</Button>
       {/snippet}
     </EmptyState>
   {/snippet}

@@ -1,11 +1,12 @@
 import type { AiProvider, AiSettings } from '@shared/types'
+import { tk } from '@shared/i18n'
 import type { IconName } from '../components/ui/Icon.svelte'
 import type { Hue } from './hues'
 
 export interface AiProviderInfo {
   id: AiProvider
   label: string
-  /** Satu baris di kartu pilihan. */
+  /** Satu baris di kartu pilihan. Ditandai `tk`, tampilkan dengan `t()`. */
   caption: string
   icon: IconName
   hue: Hue
@@ -15,21 +16,21 @@ export const AI_PROVIDERS: AiProviderInfo[] = [
   {
     id: 'claude',
     label: 'Claude',
-    caption: 'Claude Code · langganan claude.ai',
+    caption: tk('Claude Code · langganan claude.ai'),
     icon: 'sparkle',
     hue: 'orange'
   },
   {
     id: 'codex',
     label: 'ChatGPT',
-    caption: 'Codex CLI · akun ChatGPT',
+    caption: tk('Codex CLI · akun ChatGPT'),
     icon: 'bot',
     hue: 'emerald'
   },
   {
     id: 'router',
     label: '9router',
-    caption: 'Atau API kompatibel OpenAI',
+    caption: tk('Atau API kompatibel OpenAI'),
     icon: 'network',
     hue: 'violet'
   }

@@ -1,4 +1,5 @@
 import type { DiskUsage, HostMetrics, ProcessInfo, SudoAccess } from '@shared/types'
+import { t } from '../app/locale'
 
 /**
  * Skrip POSIX sh yang hanya membaca kondisi server (tanpa mengubah apa pun).
@@ -170,7 +171,7 @@ function parseMemory(lines: string[]): Sample['metrics']['memory'] {
 
 export function parseSample(output: string): Sample {
   const parts = sections(output)
-  if (!parts.has('end')) throw new Error('Jawaban host tidak lengkap. Apakah host ini Linux?')
+  if (!parts.has('end')) throw new Error(t('Jawaban host tidak lengkap. Apakah host ini Linux?'))
 
   const first = (name: string): string | undefined => parts.get(name)?.[0]?.trim()
   const load = first('load')?.split(/\s+/).slice(0, 3).map(num)

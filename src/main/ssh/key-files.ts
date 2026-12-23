@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { tk } from '@shared/i18n'
 import type { SshKeyFile } from '@shared/types'
+import { t } from '../app/locale'
 import { SshIssueError } from './issue'
 import { decryptPrivateKey, WrongPassphraseError } from './key-decrypt'
 import { expandLocalPath, localSshDir } from './local-paths'
@@ -114,8 +116,10 @@ export async function keyIsEncrypted(path: string): Promise<boolean> {
 }
 
 /** Petunjuk tempat mengisi passphrase, beda untuk host inventory dan control node. */
-export const PASSPHRASE_FIX_HOST = 'Isi passphrase di Inventory, menu Edit host.'
-export const PASSPHRASE_FIX_CONTROL_NODE = 'Isi passphrase key di Settings, bagian control node.'
+export const PASSPHRASE_FIX_HOST = tk('Isi passphrase di Inventory, menu Edit host.')
+export const PASSPHRASE_FIX_CONTROL_NODE = tk(
+  'Isi passphrase key di Settings, bagian control node.'
+)
 
 async function readKeyFile(path: string): Promise<{ fullPath: string; content: string }> {
   const fullPath = expandLocalPath(path)
@@ -123,11 +127,16 @@ async function readKeyFile(path: string): Promise<{ fullPath: string; content: s
   try {
     content = await readFile(fullPath, 'utf8')
   } catch (error) {
-    throw new Error(`Private key tidak bisa dibaca: ${fullPath}`, { cause: error })
+    throw new Error(t('Private key tidak bisa dibaca: {path}', { path: fullPath }), {
+      cause: error
+    })
   }
   if (/^ssh-\S+ AAAA/.test(cleanKeyText(content)))
-    throw new Error(`File ${basename(fullPath)} adalah public key. Pilih file private key-nya.`)
-  if (!isKeyFile(content)) throw new Error(`File ${basename(fullPath)} bukan private key.`)
+    throw new Error(
+      t('File {name} adalah public key. Pilih file private key-nya.', { name: basename(fullPath) })
+    )
+  if (!isKeyFile(content))
+    throw new Error(t('File {name} bukan private key.', { name: basename(fullPath) }))
   return { fullPath, content: cleanKeyText(content) }
 }
 
@@ -158,7 +167,9 @@ export async function verifyPassphrase(path: string, passphrase: string): Promis
   const { fullPath, content } = await readKeyFile(path)
   if (!isEncryptedKey(content)) {
     throw new Error(
-      `Key ${basename(fullPath)} tidak memakai passphrase. Kosongkan kolom passphrase.`
+      t('Key {name} tidak memakai passphrase. Kosongkan kolom passphrase.', {
+        name: basename(fullPath)
+      })
     )
   }
   try {
@@ -166,7 +177,9 @@ export async function verifyPassphrase(path: string, passphrase: string): Promis
     else decryptPrivateKey(content, passphrase)
   } catch (error) {
     if (error instanceof WrongPassphraseError) {
-      throw new Error(`Passphrase untuk key ${basename(fullPath)} salah.`, { cause: error })
+      throw new Error(t('Passphrase untuk key {name} salah.', { name: basename(fullPath) }), {
+        cause: error
+      })
     }
     throw error
   }
@@ -189,7 +202,10 @@ export async function readPrivateKey(
 
   if (isEncryptedKey(raw)) {
     if (!passphrase) {
-      throw new SshIssueError('passphrase', `Key ${name} memakai passphrase. ${fixHint}`)
+      throw new SshIssueError(
+        'passphrase',
+        `${t('Key {name} memakai passphrase.', { name })} ${t(fixHint)}`
+      )
     }
     try {
       content = isPuttyKey(raw)
@@ -197,9 +213,11 @@ export async function readPrivateKey(
         : decryptPrivateKey(raw, passphrase)
     } catch (error) {
       if (error instanceof WrongPassphraseError) {
-        throw new SshIssueError('passphrase', `Passphrase untuk key ${name} salah. ${fixHint}`, {
-          cause: error
-        })
+        throw new SshIssueError(
+          'passphrase',
+          `${t('Passphrase untuk key {name} salah.', { name })} ${t(fixHint)}`,
+          { cause: error }
+        )
       }
       throw error
     }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Host } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { commands } from '../../../stores/commands.svelte'
   import { monitoring } from '../../../stores/monitoring.svelte'
   import { router } from '../../../stores/router.svelte'
@@ -53,7 +54,11 @@
   const failed = $derived(metrics?.failedServices?.length ?? 0)
 
   const tabs = $derived(
-    DETAIL_TABS.map((t) => (t.id === 'services' && failed ? { ...t, count: failed } : t))
+    DETAIL_TABS.map((item) => ({
+      ...item,
+      label: t(item.label),
+      ...(item.id === 'services' && failed ? { count: failed } : {})
+    }))
   )
 
   async function openTerminal(): Promise<void> {
@@ -72,7 +77,7 @@
     commands.draft = { command, limit: host.name, become: true }
     onclose()
     router.go('commands')
-    toast.info('Perintah perbaikan sudah diisi', 'Periksa dulu, lalu tekan Jalankan.')
+    toast.info(t('Perintah perbaikan sudah diisi'), t('Periksa dulu, lalu tekan Jalankan.'))
   }
 </script>
 
@@ -89,7 +94,7 @@
       {#if online && metrics}
         <span class="text-xs text-zinc-500">
           {metrics.os ?? ''}{metrics.uptimeSeconds
-            ? ` · aktif ${formatUptime(metrics.uptimeSeconds)}`
+            ? ` · ${t('aktif {time}', { time: formatUptime(metrics.uptimeSeconds) })}`
             : ''}
         </span>
       {/if}
@@ -110,10 +115,10 @@
       <Alert
         tone={metrics.status === 'offline' ? 'danger' : 'warning'}
         title={metrics.issue === 'passphrase'
-          ? 'Private key masih terkunci'
+          ? t('Private key masih terkunci')
           : metrics.status === 'offline'
-            ? 'Host tidak bisa dihubungi'
-            : 'Gagal mengambil data'}
+            ? t('Host tidak bisa dihubungi')
+            : t('Gagal mengambil data')}
       >
         <p class="break-words">{metrics.error}</p>
         {#if keyChanged}
@@ -124,7 +129,7 @@
             icon="shield"
             onclick={() => forgetHostKey(host)}
           >
-            Lupakan fingerprint lama
+            {t('Lupakan fingerprint lama')}
           </Button>
         {:else if fix}
           <Button
@@ -142,10 +147,12 @@
 
     {#if needsSudoPassword(host, metrics)}
       {@const sudo = sudoFix(host)}
-      <Alert tone="warning" icon="shield" title="Sudo meminta password">
+      <Alert tone="warning" icon="shield" title={t('Sudo meminta password')}>
         <p>
-          Detail server tetap tampil, tetapi sebagian data (log, firewall, proses user lain) dan
-          aksi service butuh akses root. Simpan password sudo user {host.user || 'root'}.
+          {t(
+            'Detail server tetap tampil, tetapi sebagian data (log, firewall, proses user lain) dan aksi service butuh akses root. Simpan password sudo user {user}.',
+            { user: host.user || 'root' }
+          )}
         </p>
         <Button
           size="sm"
@@ -161,7 +168,7 @@
 
     {#if online && metrics}
       {#if tab === 'overview'}
-        <OverviewTab {host} {metrics} {history} onnavigate={(t) => (tab = t)} />
+        <OverviewTab {host} {metrics} {history} onnavigate={(next) => (tab = next)} />
       {:else if tab === 'processes'}
         <ProcessesTab {inspector} />
       {:else if tab === 'services'}
@@ -178,7 +185,7 @@
         <DockerTab {inspector} />
       {/if}
     {:else if !metrics}
-      <p class="text-xs text-zinc-500">Menghubungkan ke {host.name}…</p>
+      <p class="text-xs text-zinc-500">{t('Menghubungkan ke {name}…', { name: host.name })}</p>
     {/if}
   </div>
 </Sheet>

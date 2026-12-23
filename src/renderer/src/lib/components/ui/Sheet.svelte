@@ -65,7 +65,7 @@
           title={t('Tutup (Esc)')}
         >
           <Icon name="x" size={14} />
-          Tutup
+          {t('Tutup')}
         </Dialog.Close>
       </header>
       <div class="flex min-h-0 flex-1 flex-col">

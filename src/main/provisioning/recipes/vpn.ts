@@ -1,14 +1,15 @@
+import { tk } from '@shared/i18n'
 import { accessInfo, aptInstall, ensureDocker, type AnsibleTask, type Recipe } from '../recipe'
 
-const PORT = { pattern: '^\\d{1,5}$', patternMessage: 'Isi nomor port, misalnya 51820.' }
+const PORT = { pattern: '^\\d{1,5}$', patternMessage: tk('Isi nomor port, misalnya 51820.') }
 const ENDPOINT = {
   pattern: '^[A-Za-z0-9.:-]*$',
-  patternMessage: 'Isi IP atau nama domain saja, tanpa http:// atau port.'
+  patternMessage: tk('Isi IP atau nama domain saja, tanpa http:// atau port.')
 }
 /** Alamat server di dalam VPN selalu .1 dari subnet /24 ini. */
 const SUBNET = {
   pattern: '^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.0/24$',
-  patternMessage: 'Gunakan subnet /24, misalnya 10.8.0.0/24.'
+  patternMessage: tk('Gunakan subnet /24, misalnya 10.8.0.0/24.')
 }
 
 /** Alamat publik server bila isian dikosongkan: alamat host di inventory. */
@@ -127,67 +128,72 @@ export const wireguardRecipe: Recipe = {
   meta: {
     id: 'wireguard',
     label: 'WireGuard VPN',
-    description:
-      'Server VPN WireGuard bawaan Linux, lengkap dengan file konfigurasi untuk tiap perangkat klien. Jangan dipasang bersama wg-easy di port yang sama.',
+    description: tk(
+      'Server VPN WireGuard bawaan Linux, lengkap dengan file konfigurasi untuk tiap perangkat klien. Jangan dipasang bersama wg-easy di port yang sama.'
+    ),
     category: 'network',
     options: [
       {
         key: 'clients',
-        label: 'Perangkat klien',
+        label: tk('Perangkat klien'),
         type: 'text',
         default: 'laptop, hp',
-        hint: 'Satu nama per perangkat, pisahkan dengan koma. Tambah nama lalu jalankan ulang untuk menambah klien.',
+        hint: tk(
+          'Satu nama per perangkat, pisahkan dengan koma. Tambah nama lalu jalankan ulang untuk menambah klien.'
+        ),
         pattern: '^[A-Za-z0-9_,\\s-]*$',
-        patternMessage: 'Nama klien hanya huruf, angka, garis bawah, dan tanda hubung.'
+        patternMessage: tk('Nama klien hanya huruf, angka, garis bawah, dan tanda hubung.')
       },
       {
         key: 'port',
-        label: 'Port WireGuard (UDP)',
+        label: tk('Port WireGuard (UDP)'),
         type: 'text',
         default: '51820',
         ...PORT
       },
       {
         key: 'subnet',
-        label: 'Subnet VPN',
+        label: tk('Subnet VPN'),
         type: 'text',
         default: '10.8.0.0/24',
-        hint: 'Server memakai alamat .1, klien mendapat .2 dan seterusnya.',
+        hint: tk('Server memakai alamat .1, klien mendapat .2 dan seterusnya.'),
         ...SUBNET
       },
       {
         key: 'endpoint',
-        label: 'Alamat publik server',
+        label: tk('Alamat publik server'),
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk alamat host di inventory',
-        hint: 'IP atau domain yang dihubungi perangkat klien.',
+        placeholder: tk('Kosongkan untuk alamat host di inventory'),
+        hint: tk('IP atau domain yang dihubungi perangkat klien.'),
         ...ENDPOINT
       },
       {
         key: 'route',
-        label: 'Lalu lintas lewat VPN',
+        label: tk('Lalu lintas lewat VPN'),
         type: 'select',
         default: 'all',
         choices: [
-          { value: 'all', label: 'Semua internet lewat server (full tunnel)' },
-          { value: 'vpn', label: 'Hanya jaringan VPN (split tunnel)' }
+          { value: 'all', label: tk('Semua internet lewat server (full tunnel)') },
+          { value: 'vpn', label: tk('Hanya jaringan VPN (split tunnel)') }
         ]
       },
       {
         key: 'dns',
-        label: 'DNS klien',
+        label: tk('DNS klien'),
         type: 'text',
         default: '1.1.1.1',
         pattern: '^[0-9a-fA-F.:,\\s]+$',
-        patternMessage: 'Isi alamat IP DNS, misalnya 1.1.1.1'
+        patternMessage: tk('Isi alamat IP DNS, misalnya 1.1.1.1')
       },
       {
         key: 'showConfigs',
-        label: 'Tampilkan konfigurasi klien di log run',
+        label: tk('Tampilkan konfigurasi klien di log run'),
         type: 'boolean',
         default: true,
-        hint: 'Salin isinya ke aplikasi WireGuard di perangkat. Berisi private key klien, jadi log run ikut menyimpannya.'
+        hint: tk(
+          'Salin isinya ke aplikasi WireGuard di perangkat. Berisi private key klien, jadi log run ikut menyimpannya.'
+        )
       }
     ]
   },
@@ -268,39 +274,42 @@ export const wireguardRecipe: Recipe = {
 export const wgEasyRecipe: Recipe = {
   meta: {
     id: 'wg-easy',
-    label: 'wg-easy (WireGuard + panel web)',
-    description:
-      'WireGuard dengan panel web untuk menambah klien, QR code, dan statistik. Berjalan di Docker (dipasang otomatis bila belum ada).',
+    label: tk('wg-easy (WireGuard + panel web)'),
+    description: tk(
+      'WireGuard dengan panel web untuk menambah klien, QR code, dan statistik. Berjalan di Docker (dipasang otomatis bila belum ada).'
+    ),
     category: 'network',
     options: [
       {
         key: 'host',
-        label: 'Alamat publik server',
+        label: tk('Alamat publik server'),
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk alamat host di inventory',
+        placeholder: tk('Kosongkan untuk alamat host di inventory'),
         ...ENDPOINT
       },
       {
         key: 'panel',
-        label: 'Akses panel web',
+        label: tk('Akses panel web'),
         type: 'select',
         default: 'tunnel',
         choices: [
-          { value: 'tunnel', label: 'Hanya lewat tunnel Seasible (aman)' },
-          { value: 'public', label: 'Terbuka ke internet (HTTP, tidak disarankan)' }
+          { value: 'tunnel', label: tk('Hanya lewat tunnel Seasible (aman)') },
+          { value: 'public', label: tk('Terbuka ke internet (HTTP, tidak disarankan)') }
         ],
-        hint: 'Mode aman: panel dibuka dari Seasible, menu Terminal, bagian "Panel web di server".'
+        hint: tk(
+          'Mode aman: panel dibuka dari Seasible, menu Terminal, bagian "Panel web di server".'
+        )
       },
-      { key: 'wgPort', label: 'Port WireGuard (UDP)', type: 'text', default: '51820', ...PORT },
-      { key: 'uiPort', label: 'Port panel web', type: 'text', default: '51821', ...PORT },
+      { key: 'wgPort', label: tk('Port WireGuard (UDP)'), type: 'text', default: '51820', ...PORT },
+      { key: 'uiPort', label: tk('Port panel web'), type: 'text', default: '51821', ...PORT },
       {
         key: 'username',
-        label: 'Username admin panel',
+        label: tk('Username admin panel'),
         type: 'text',
         default: 'admin',
         pattern: '^[A-Za-z0-9_.-]+$',
-        patternMessage: 'Hanya huruf, angka, titik, garis bawah, dan tanda hubung.'
+        patternMessage: tk('Hanya huruf, angka, titik, garis bawah, dan tanda hubung.')
       }
     ]
   },

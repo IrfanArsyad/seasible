@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import type { Host } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { api } from '../../../../api/client'
   import { ai } from '../../../../stores/ai.svelte'
   import { monitoring } from '../../../../stores/monitoring.svelte'
@@ -77,7 +78,7 @@
           return
         }
       }
-      toast.success(`${diagnosis.fix.label}: selesai`)
+      toast.success(t('{label}: selesai', { label: diagnosis.fix.label }))
       cache.delete(key(diagnosis.unit))
       delete results[diagnosis.unit]
       monitoring.refresh()
@@ -89,13 +90,13 @@
   }
 
   function askAi(diagnosis: ServiceDiagnosis | undefined, unit: string): void {
-    const detail = diagnosis
-      ? ` Diagnosa awal: ${diagnosis.cause}${diagnosis.evidence.length ? ` Log: ${diagnosis.evidence.join(' | ')}` : ''}`
-      : ''
+    // Dikirim sebagai pesan pengguna, jadi ikut bahasa pilihan supaya AI menjawab dalam bahasa itu.
+    const parts = [t('Service {unit} di server {host} gagal.', { unit, host: host.name })]
+    if (diagnosis) parts.push(t('Diagnosa awal: {cause}', { cause: diagnosis.cause }))
+    if (diagnosis?.evidence.length) parts.push(`Log: ${diagnosis.evidence.join(' | ')}`)
+    parts.push(t('Periksa penyebabnya lalu bantu perbaiki.'))
     if (router.current !== 'assistant') ai.panelOpen = true
-    void ai.send(
-      `Service ${unit} di server ${host.name} gagal.${detail} Periksa penyebabnya lalu bantu perbaiki.`
-    )
+    void ai.send(parts.join(' '))
   }
 </script>
 
@@ -114,14 +115,15 @@
         <span class="font-mono text-xs text-zinc-100">{name(unit)}</span>
         {#if loading[unit]}
           <span class="flex items-center gap-1.5 text-xs text-zinc-500">
-            <Spinner size={11} /> Mendiagnosa...
+            <Spinner size={11} />
+            {t('Mendiagnosa...')}
           </span>
         {:else if diagnosis?.harmless}
-          <Badge tone="neutral">Tidak penting</Badge>
+          <Badge tone="neutral">{t('Tidak penting')}</Badge>
         {:else if diagnosis?.active}
-          <Badge tone="success">Sudah jalan lagi</Badge>
+          <Badge tone="success">{t('Sudah jalan lagi')}</Badge>
         {:else if diagnosis}
-          <Badge tone="danger">Perlu diperbaiki</Badge>
+          <Badge tone="danger">{t('Perlu diperbaiki')}</Badge>
         {/if}
         {#if diagnosis && !expanded}
           <span class="min-w-0 flex-1 truncate text-xs text-zinc-400" title={diagnosis.cause}>
@@ -146,19 +148,21 @@
             size="icon-sm"
             variant="ghost"
             icon="chevronDown"
-            tooltip={expanded ? 'Tutup' : 'Detail'}
+            tooltip={expanded ? t('Tutup') : t('Detail')}
             class={expanded ? 'rotate-180' : ''}
             onclick={() => (open[unit] = !expanded)}
           />
         {:else if !loading[unit]}
           <Button size="sm" variant="ghost" icon="search" onclick={() => diagnose(unit, true)}>
-            Diagnosa
+            {t('Diagnosa')}
           </Button>
         {/if}
       </div>
 
       {#if errors[unit]}
-        <p class="px-3 pb-2 text-xs text-red-300">Gagal mendiagnosa: {errors[unit]}</p>
+        <p class="px-3 pb-2 text-xs text-red-300">
+          {t('Gagal mendiagnosa: {error}', { error: errors[unit] })}
+        </p>
       {/if}
 
       {#if diagnosis && expanded}
@@ -185,10 +189,10 @@
               </Button>
             {/if}
             <Button size="sm" variant="ghost" icon="bot" onclick={() => askAi(diagnosis, unit)}>
-              Tanya AI
+              {t('Tanya AI')}
             </Button>
             <Button size="sm" variant="ghost" icon="file" onclick={() => onnavigate('services')}>
-              Log lengkap
+              {t('Log lengkap')}
             </Button>
             <Button
               size="sm"
@@ -197,7 +201,7 @@
               disabled={loading[unit]}
               onclick={() => diagnose(unit, true)}
             >
-              Cek ulang
+              {t('Cek ulang')}
             </Button>
           </div>
           {#if diagnosis.fix}

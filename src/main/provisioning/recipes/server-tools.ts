@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import {
   aptInstall,
   DEFAULT_REMOTE_USER,
@@ -13,8 +14,9 @@ export const composerRecipe: Recipe = {
   meta: {
     id: 'composer',
     label: 'Composer',
-    description:
-      'Package manager PHP (Laravel, Symfony, WordPress). Butuh PHP, pasang resep PHP lebih dulu.',
+    description: tk(
+      'Package manager PHP (Laravel, Symfony, WordPress). Butuh PHP, pasang resep PHP lebih dulu.'
+    ),
     category: 'runtime',
     options: []
   },
@@ -62,47 +64,48 @@ export const supervisorRecipe: Recipe = {
   meta: {
     id: 'supervisor',
     label: 'Supervisor',
-    description:
-      'Jaga proses tetap hidup, misalnya worker antrean Laravel (queue:work) atau bot. Restart otomatis bila mati.',
+    description: tk(
+      'Jaga proses tetap hidup, misalnya worker antrean Laravel (queue:work) atau bot. Restart otomatis bila mati.'
+    ),
     category: 'runtime',
     options: [
       {
         key: 'name',
-        label: 'Nama program',
+        label: tk('Nama program'),
         type: 'text',
         default: '',
         placeholder: 'laravel-worker',
-        hint: 'Kosongkan untuk memasang Supervisor saja.',
+        hint: tk('Kosongkan untuk memasang Supervisor saja.'),
         pattern: '^[A-Za-z0-9_-]*$',
-        patternMessage: 'Gunakan huruf, angka, garis bawah, atau tanda hubung.'
+        patternMessage: tk('Gunakan huruf, angka, garis bawah, atau tanda hubung.')
       },
       {
         key: 'command',
-        label: 'Perintah',
+        label: tk('Perintah'),
         type: 'text',
         default: '',
         placeholder: 'php /var/www/app/artisan queue:work --sleep=3 --tries=3'
       },
       {
         key: 'directory',
-        label: 'Folder kerja',
+        label: tk('Folder kerja'),
         type: 'text',
         default: '',
         placeholder: '/var/www/app',
         pattern: '^(/[A-Za-z0-9._/-]*)?$',
-        patternMessage: 'Isi path absolut, misalnya /var/www/app.'
+        patternMessage: tk('Isi path absolut, misalnya /var/www/app.')
       },
       {
         key: 'user',
-        label: 'Jalankan sebagai user',
+        label: tk('Jalankan sebagai user'),
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk user SSH',
+        placeholder: tk('Kosongkan untuk user SSH'),
         ...PATTERNS.unixUser
       },
       {
         key: 'numprocs',
-        label: 'Jumlah proses',
+        label: tk('Jumlah proses'),
         type: 'select',
         default: '1',
         choices: ['1', '2', '3', '4', '8'].map((value) => ({ value, label: value }))
@@ -182,9 +185,10 @@ export const supervisorRecipe: Recipe = {
 export const lynisRecipe: Recipe = {
   meta: {
     id: 'lynis',
-    label: 'Audit keamanan (Lynis)',
-    description:
-      'Periksa keamanan server dan beri skor (hardening index) beserta peringatan yang perlu dibereskan. Tidak mengubah apa pun.',
+    label: tk('Audit keamanan (Lynis)'),
+    description: tk(
+      'Periksa keamanan server dan beri skor (hardening index) beserta peringatan yang perlu dibereskan. Tidak mengubah apa pun.'
+    ),
     category: 'security',
     options: []
   },

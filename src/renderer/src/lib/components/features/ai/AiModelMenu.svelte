@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Popover } from 'bits-ui'
   import type { AiModelOption, AiProvider, AiSettings } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { aiModels } from '../../../stores/ai-models.svelte'
   import { router } from '../../../stores/router.svelte'
   import { settings } from '../../../stores/settings.svelte'
@@ -40,7 +41,7 @@
     // Model tersimpan yang tidak ada di daftar (diketik manual) tetap terlihat dan tercentang.
     if (current && !items.some((m) => m.value === current))
       return [
-        { value: current, label: labelOf(current), description: 'Model pilihan Anda' },
+        { value: current, label: labelOf(current), description: t('Model pilihan Anda') },
         ...items
       ]
     return items
@@ -54,10 +55,10 @@
     )
   })
 
-  const modelLabel = $derived(current ? labelOf(current) : 'Pilih model')
+  const modelLabel = $derived(current ? labelOf(current) : t('Pilih model'))
 
   function labelOf(value: string): string {
-    if (ai?.provider === 'claude') return claudeModelLabel(value)
+    if (ai?.provider === 'claude') return t(claudeModelLabel(value))
     return list?.models.find((m) => m.value === value)?.label ?? value
   }
 
@@ -80,7 +81,9 @@
   async function pickProvider(id: AiProvider): Promise<void> {
     if (id === ai?.provider) return
     const label = AI_PROVIDERS.find((p) => p.id === id)?.label
-    if (await update({ provider: id }, `Asisten sekarang memakai ${label}.`)) {
+    if (
+      await update({ provider: id }, t('Asisten sekarang memakai {provider}.', { provider: label }))
+    ) {
       query = ''
       void refresh()
     }
@@ -90,7 +93,10 @@
     const model = value.trim()
     if (!ai || !model) return
     if (model !== stored)
-      await update({ [FIELD[ai.provider]]: model }, `Model asisten: ${labelOf(model)}.`)
+      await update(
+        { [FIELD[ai.provider]]: model },
+        t('Model asisten: {model}.', { model: labelOf(model) })
+      )
     open = false
   }
 
@@ -147,7 +153,7 @@
         'flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-zinc-400 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50',
         compact ? 'max-w-36' : 'max-w-56'
       ]}
-      aria-label="Pilih model AI"
+      aria-label={t('Pilih model AI')}
       title={`${provider.label} · ${modelLabel}`}
     >
       <Icon name={provider.icon} size={13} class={HUE_TEXT[provider.hue]} />
@@ -172,7 +178,7 @@
         <div
           class="grid grid-cols-3 gap-1 border-b border-border p-1.5"
           role="radiogroup"
-          aria-label="Provider AI"
+          aria-label={t('Provider AI')}
         >
           {#each AI_PROVIDERS as item (item.id)}
             {@const selected = item.id === ai.provider}
@@ -180,7 +186,7 @@
               type="button"
               role="radio"
               aria-checked={selected}
-              title={item.caption}
+              title={t(item.caption)}
               onclick={() => pickProvider(item.id)}
               class={[
                 'flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
@@ -201,8 +207,8 @@
             bind:this={search}
             bind:value={query}
             onkeydown={onSearchKey}
-            placeholder="Cari atau ketik nama model…"
-            aria-label="Cari model"
+            placeholder={t('Cari atau ketik nama model…')}
+            aria-label={t('Cari model')}
             role="combobox"
             aria-expanded="true"
             aria-controls="ai-model-list"
@@ -212,8 +218,8 @@
           <button
             type="button"
             class="grid size-6 shrink-0 place-items-center rounded text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-50"
-            title="Muat ulang daftar model"
-            aria-label="Muat ulang daftar model"
+            title={t('Muat ulang daftar model')}
+            aria-label={t('Muat ulang daftar model')}
             disabled={aiModels.loading}
             onclick={() => refresh(true)}
           >
@@ -228,7 +234,7 @@
           class="max-h-72 overflow-y-auto p-1"
         >
           {#if aiModels.loading && !list}
-            <p class="px-2 py-3 text-center text-xs text-zinc-500">Memuat daftar model…</p>
+            <p class="px-2 py-3 text-center text-xs text-zinc-500">{t('Memuat daftar model…')}</p>
           {:else}
             {#each shown as model, i (model.value)}
               {@const selected = model.value === current}
@@ -248,7 +254,7 @@
                   <span class="block truncate text-[13px] text-zinc-100">{model.label}</span>
                   {#if model.description || model.label !== model.value}
                     <span class="block truncate text-[11px] text-zinc-500">
-                      {model.description ?? model.value}
+                      {model.description ? t(model.description) : model.value}
                     </span>
                   {/if}
                 </span>
@@ -259,16 +265,16 @@
             {:else}
               <div class="flex flex-col gap-1 px-2 py-3 text-center text-xs text-zinc-500">
                 {#if query.trim()}
-                  <span>Tidak ada model "{query.trim()}" di daftar.</span>
+                  <span>{t('Tidak ada model "{model}" di daftar.', { model: query.trim() })}</span>
                   <button
                     type="button"
                     class="mx-auto rounded-md bg-white/[0.06] px-2 py-1 text-zinc-200 hover:bg-white/[0.1]"
                     onclick={() => pickModel(query)}
                   >
-                    Pakai "{query.trim()}"
+                    {t('Pakai "{model}"', { model: query.trim() })}
                   </button>
                 {:else}
-                  <span>{list?.error ?? 'Belum ada model. Ketik nama model di atas.'}</span>
+                  <span>{list?.error ?? t('Belum ada model. Ketik nama model di atas.')}</span>
                 {/if}
               </div>
             {/each}
@@ -285,7 +291,7 @@
           onclick={() => ((open = false), router.go('settings', 'ai'))}
         >
           <Icon name="settings" size={13} />
-          <span class="flex-1">Pengaturan asisten</span>
+          <span class="flex-1">{t('Pengaturan asisten')}</span>
         </button>
       </Popover.Content>
     </Popover.Portal>

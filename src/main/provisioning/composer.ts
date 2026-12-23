@@ -1,5 +1,6 @@
 import { stringify } from 'yaml'
 import type { RecipeMeta, RecipeOptionValue, RecipeSelection } from '@shared/types'
+import { t } from '../app/locale'
 import { RecipeValues, type AnsibleTask, type Recipe } from './recipe'
 import { recipes } from './recipes'
 
@@ -76,7 +77,7 @@ export function renderPlaybook(plays: unknown[]): string {
 
 /** Ubah pilihan resep menjadi satu playbook Ansible (YAML). Urutan mengikuti katalog. */
 export function composePlaybook(selections: RecipeSelection[]): string {
-  if (selections.length === 0) throw new Error('Pilih minimal satu paket.')
+  if (selections.length === 0) throw new Error(t('Pilih minimal satu paket.'))
   for (const s of selections) findRecipe(s.recipeId)
 
   const chosen = recipes.filter((r) => selections.some((s) => s.recipeId === r.meta.id))

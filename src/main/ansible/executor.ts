@@ -1,4 +1,6 @@
 import { toMessage } from '@shared/errors'
+import { tk } from '@shared/i18n'
+import { t } from '../app/locale'
 import type { InventorySnapshot } from './inventory-ini'
 import type {
   AnsibleSettings,
@@ -103,8 +105,9 @@ export const INSTALL_SSHPASS_SCRIPT = [
 ].join('\n')
 
 /** Saran bila sshpass tidak bisa dipasang otomatis. */
-const SSHPASS_HINT =
+const SSHPASS_HINT = tk(
   'Host yang login dengan password butuh sshpass di mesin yang menjalankan Ansible. Pasang sekali dengan: sudo apt install -y sshpass (atau klik Pasang Ansible di Settings, yang kini ikut memasang sshpass).'
+)
 
 /** Kontrak semua cara menjalankan Ansible. Service hanya mengenal interface ini. */
 export interface Executor {
@@ -161,7 +164,7 @@ export abstract class ShellExecutor implements Executor {
     try {
       session = await this.openSession()
     } catch (error) {
-      return { ok: false, message: `Gagal terhubung: ${toMessage(error)}` }
+      return { ok: false, message: t('Gagal terhubung: {error}', { error: toMessage(error) }) }
     }
 
     // Login shell yang menunggu input (misalnya prompt di .bash_profile) tidak boleh menggantung tes.
@@ -172,7 +175,10 @@ export abstract class ShellExecutor implements Executor {
         abort.abort()
         reject(
           new Error(
-            `Terhubung, tetapi control node tidak menjawab dalam ${TEST_TIMEOUT_MS / 1000} detik. Periksa apakah login shell user ini meminta input.`
+            t(
+              'Terhubung, tetapi control node tidak menjawab dalam {seconds} detik. Periksa apakah login shell user ini meminta input.',
+              { seconds: TEST_TIMEOUT_MS / 1000 }
+            )
           )
         )
       }, TEST_TIMEOUT_MS)
@@ -186,13 +192,14 @@ export abstract class ShellExecutor implements Executor {
       if (result.code !== 0) {
         return {
           ok: false,
-          message:
+          message: t(
             'Terhubung, tetapi ansible-playbook tidak ditemukan. Pasang Ansible di mesin tersebut.'
+          )
         }
       }
       return {
         ok: true,
-        message: 'Terhubung dan Ansible siap dipakai.',
+        message: t('Terhubung dan Ansible siap dipakai.'),
         ansibleVersion: result.output.split('\n')[0]?.trim()
       }
     } catch (error) {
@@ -223,39 +230,41 @@ export abstract class ShellExecutor implements Executor {
         const sshpass = await session.exec(loginShell(INSTALL_SSHPASS_SCRIPT), {
           stdin: `${sudoPassword ?? ''}\n`
         })
-        const extra = sshpass.code === 0 ? '' : ` ${SSHPASS_HINT}`
+        const extra = sshpass.code === 0 ? '' : ` ${t(SSHPASS_HINT)}`
         return {
           ok: true,
-          message: `${version ? `Ansible terpasang (${version[0]}).` : 'Ansible terpasang.'}${extra}`,
+          message: `${version ? t('Ansible terpasang ({version}).', { version: version[0] }) : t('Ansible terpasang.')}${extra}`,
           output: tail
         }
       }
       if (result.code === 10) {
         return {
           ok: false,
-          message:
-            'Sudo di control node meminta password. Isi password sudo di host inventory yang dipakai sebagai control node (Inventory, Edit host), lalu coba lagi. Atau masuk ke control node dan jalankan: sudo apt install -y ansible',
+          message: t(
+            'Sudo di control node meminta password. Isi password sudo di host inventory yang dipakai sebagai control node (Inventory, Edit host), lalu coba lagi. Atau masuk ke control node dan jalankan: sudo apt install -y ansible'
+          ),
           output: tail
         }
       }
       if (result.code === 12) {
         return {
           ok: false,
-          message:
-            'Password sudo control node salah. Perbarui di Inventory, Edit host, lalu coba lagi.',
+          message: t(
+            'Password sudo control node salah. Perbarui di Inventory, Edit host, lalu coba lagi.'
+          ),
           output: tail
         }
       }
       if (result.code === 11) {
         return {
           ok: false,
-          message: 'Package manager tidak dikenali. Pasang Ansible manual di control node.',
+          message: t('Package manager tidak dikenali. Pasang Ansible manual di control node.'),
           output: tail
         }
       }
       return {
         ok: false,
-        message: 'Pemasangan Ansible gagal. Lihat output di bawah.',
+        message: t('Pemasangan Ansible gagal. Lihat output di bawah.'),
         output: tail
       }
     } finally {
@@ -312,15 +321,19 @@ export async function ensureSshpass(
 ): Promise<boolean> {
   const check = await session.exec(loginShell('command -v sshpass >/dev/null 2>&1'))
   if (check.code === 0) return true
-  onOutput('\u001b[33m[seasible] Memasang sshpass untuk login SSH dengan password...\u001b[0m\r\n')
+  onOutput(
+    `\u001b[33m[seasible] ${t('Memasang sshpass untuk login SSH dengan password...')}\u001b[0m\r\n`
+  )
   const result = await session.exec(loginShell(INSTALL_SSHPASS_SCRIPT), {
     stdin: `${sudoPassword ?? ''}\n`
   })
   if (result.code === 0) {
-    onOutput('\u001b[32m[seasible] sshpass terpasang.\u001b[0m\r\n')
+    onOutput(`\u001b[32m[seasible] ${t('sshpass terpasang.')}\u001b[0m\r\n`)
     return true
   }
-  onOutput(`\u001b[33m[seasible] sshpass gagal dipasang otomatis. ${SSHPASS_HINT}\u001b[0m\r\n`)
+  onOutput(
+    `\u001b[33m[seasible] ${t('sshpass gagal dipasang otomatis.')} ${t(SSHPASS_HINT)}\u001b[0m\r\n`
+  )
   return false
 }
 
@@ -330,7 +343,7 @@ export async function prepareWorkDir(session: ShellSession, path: string): Promi
   const result = await session.exec(loginShell(`mkdir -p ${dir} && cd ${dir} && pwd`))
   const absolute = result.output.trim().split('\n').pop()?.trim()
   if (result.code !== 0 || !absolute) {
-    throw new Error(`Gagal menyiapkan folder kerja: ${result.output.trim()}`)
+    throw new Error(t('Gagal menyiapkan folder kerja: {output}', { output: result.output.trim() }))
   }
   return absolute
 }
@@ -344,7 +357,8 @@ export async function uploadFile(
   const dir = path.slice(0, path.lastIndexOf('/'))
   const script = `mkdir -p ${shQuote(dir)} && umask 077 && cat > ${shQuote(path)}`
   const result = await session.exec(loginShell(script), { stdin: content })
-  if (result.code !== 0) throw new Error(`Gagal mengunggah ${path}: ${result.output.trim()}`)
+  if (result.code !== 0)
+    throw new Error(t('Gagal mengunggah {path}: {output}', { path, output: result.output.trim() }))
 }
 
 /** Cadangan bila proses tidak ikut mati saat dibatalkan. `[a]` mencegah pkill mengenai dirinya sendiri. */

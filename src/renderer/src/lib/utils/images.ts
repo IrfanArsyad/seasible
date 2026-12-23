@@ -1,4 +1,5 @@
 import type { AiImage, AiImageType } from '@shared/types'
+import { t } from '../i18n/index.svelte'
 
 /** Sisi terpanjang gambar yang dikirim ke AI; lebih besar dari ini hanya menambah biaya. */
 const MAX_SIDE = 1600
@@ -24,9 +25,9 @@ function toBase64(buffer: ArrayBuffer): string {
  * gambar kecil dengan format yang didukung dikirim tanpa diubah.
  */
 export async function readImage(file: Blob): Promise<AiImage> {
-  if (!file.type.startsWith('image/')) throw new Error('File ini bukan gambar.')
+  if (!file.type.startsWith('image/')) throw new Error(t('File ini bukan gambar.'))
   const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error('Gambar tidak bisa dibaca. Pakai PNG, JPG, WebP, atau GIF.')
+    throw new Error(t('Gambar tidak bisa dibaca. Pakai PNG, JPG, WebP, atau GIF.'))
   })
   try {
     const type = file.type as AiImageType
@@ -39,7 +40,7 @@ export async function readImage(file: Blob): Promise<AiImage> {
     canvas.width = Math.round(bitmap.width * scale)
     canvas.height = Math.round(bitmap.height * scale)
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Gambar tidak bisa diproses.')
+    if (!ctx) throw new Error(t('Gambar tidak bisa diproses.'))
     // Latar putih untuk bagian transparan, karena JPEG tidak punya transparansi.
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)

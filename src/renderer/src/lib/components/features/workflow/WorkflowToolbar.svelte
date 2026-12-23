@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { router } from '../../../stores/router.svelte'
   import { runs } from '../../../stores/runs.svelte'
@@ -18,16 +19,16 @@
   async function confirmLeave(): Promise<boolean> {
     if (!workflows.dirty) return true
     return confirmDialog.ask({
-      title: 'Buang perubahan?',
-      message: 'Workflow ini punya perubahan yang belum disimpan.',
-      confirmLabel: 'Buang',
+      title: t('Buang perubahan?'),
+      message: t('Workflow ini punya perubahan yang belum disimpan.'),
+      confirmLabel: t('Buang'),
       danger: true
     })
   }
 
   async function save(): Promise<void> {
     busy = 'save'
-    await attempt(() => workflows.save(), 'Workflow disimpan.')
+    await attempt(() => workflows.save(), t('Workflow disimpan.'))
     busy = null
   }
 
@@ -46,9 +47,13 @@
       return
     }
     const ok = await confirmDialog.ask({
-      title: 'Jalankan workflow?',
-      message: `Workflow "${workflows.name}" akan dijalankan${workflows.checkMode ? ' dalam check mode (simulasi)' : ''}.`,
-      confirmLabel: 'Jalankan'
+      title: t('Jalankan workflow?'),
+      message: workflows.checkMode
+        ? t('Workflow "{name}" akan dijalankan dalam check mode (simulasi).', {
+            name: workflows.name
+          })
+        : t('Workflow "{name}" akan dijalankan.', { name: workflows.name }),
+      confirmLabel: t('Jalankan')
     })
     if (!ok) return
     await start()
@@ -56,20 +61,23 @@
 
   async function start(targets?: string[]): Promise<void> {
     busy = 'run'
-    const label = targets && targets.length > 1 ? `${targets.length} jalur` : 'Workflow'
-    await attempt(() => workflows.run(targets), `${label} dijalankan.`)
+    const message =
+      targets && targets.length > 1
+        ? t('{n} jalur dijalankan.', { n: targets.length })
+        : t('Workflow dijalankan.')
+    await attempt(() => workflows.run(targets), message)
     busy = null
   }
 
   async function remove(): Promise<void> {
     if (!workflows.currentId) return
     const ok = await confirmDialog.ask({
-      title: 'Hapus workflow?',
-      message: `Workflow "${workflows.name}" akan dihapus permanen.`,
-      confirmLabel: 'Hapus',
+      title: t('Hapus workflow?'),
+      message: t('Workflow "{name}" akan dihapus permanen.', { name: workflows.name }),
+      confirmLabel: t('Hapus'),
       danger: true
     })
-    if (ok) await attempt(() => workflows.remove(workflows.currentId!), 'Workflow dihapus.')
+    if (ok) await attempt(() => workflows.remove(workflows.currentId!), t('Workflow dihapus.'))
   }
 
   function openLog(): void {
@@ -87,13 +95,15 @@
   <input
     class="h-8 min-w-24 flex-1 truncate rounded-md border border-transparent bg-transparent px-2 text-[15px] font-semibold text-zinc-50 transition-colors outline-none hover:border-border focus:border-input focus:bg-white/[0.03]"
     bind:value={workflows.name}
-    aria-label="Nama workflow"
-    placeholder="Nama workflow"
+    aria-label={t('Nama workflow')}
+    placeholder={t('Nama workflow')}
   />
 
   {#if workflows.dirty}
-    <span class="hidden @2xl:inline-flex"><Badge tone="warning" dot>Belum disimpan</Badge></span>
-    <span class="size-2 shrink-0 rounded-full bg-amber-400 @2xl:hidden" title="Belum disimpan"
+    <span class="hidden @2xl:inline-flex">
+      <Badge tone="warning" dot>{t('Belum disimpan')}</Badge>
+    </span>
+    <span class="size-2 shrink-0 rounded-full bg-amber-400 @2xl:hidden" title={t('Belum disimpan')}
     ></span>
   {/if}
 
@@ -102,10 +112,10 @@
       type="button"
       class="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-white/[0.04]"
       onclick={openLog}
-      title="Lihat log run"
+      title={t('Lihat log run')}
     >
       <RunStatusBadge status={workflows.activeRun.status} />
-      <span class="hidden text-xs text-zinc-400 @4xl:inline">Lihat log</span>
+      <span class="hidden text-xs text-zinc-400 @4xl:inline">{t('Lihat log')}</span>
     </button>
   {/if}
 
@@ -122,24 +132,36 @@
     size="icon-sm"
     variant="ghost"
     icon="info"
-    tooltip="Panduan dan contoh workflow"
+    tooltip={t('Panduan dan contoh workflow')}
     onclick={() => (workflows.guide = workflows.guideVisible ? 'closed' : 'open')}
   />
   <Button
     size="sm"
     variant="ghost"
     icon="eye"
-    tooltip="Lihat YAML hasil kompilasi"
+    tooltip={t('Lihat YAML hasil kompilasi')}
     loading={busy === 'preview'}
     onclick={preview}
   >
     <span class="hidden @4xl:inline">YAML</span>
   </Button>
   {#if workflows.currentId}
-    <Button size="icon-sm" variant="ghost" icon="trash" tooltip="Hapus workflow" onclick={remove} />
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      icon="trash"
+      tooltip={t('Hapus workflow')}
+      onclick={remove}
+    />
   {/if}
-  <Button size="sm" icon="save" tooltip="Simpan (Ctrl+S)" loading={busy === 'save'} onclick={save}>
-    <span class="hidden @3xl:inline">Simpan</span>
+  <Button
+    size="sm"
+    icon="save"
+    tooltip={t('Simpan (Ctrl+S)')}
+    loading={busy === 'save'}
+    onclick={save}
+  >
+    <span class="hidden @3xl:inline">{t('Simpan')}</span>
   </Button>
   <Button
     size="sm"
@@ -148,7 +170,7 @@
     loading={busy === 'run' || workflows.running}
     onclick={run}
   >
-    {workflows.running ? 'Berjalan' : 'Jalankan'}
+    {workflows.running ? t('Berjalan') : t('Jalankan')}
   </Button>
 </header>
 

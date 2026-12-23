@@ -2,17 +2,19 @@ import { untrack } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import type { Host, HostMetrics } from '@shared/types'
 import type { SparkPoint } from '../components/ui'
+import { tk } from '@shared/i18n'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 
 /** Jumlah titik riwayat per host (5 detik x 60 = 5 menit pada interval default). */
 const HISTORY = 60
 const INTERVAL_KEY = 'seasible.monitoring.interval'
 
 export const INTERVAL_OPTIONS = [
-  { value: '5000', label: 'Tiap 5 detik' },
-  { value: '10000', label: 'Tiap 10 detik' },
-  { value: '30000', label: 'Tiap 30 detik' },
-  { value: '60000', label: 'Tiap menit' }
+  { value: '5000', label: tk('Tiap 5 detik') },
+  { value: '10000', label: tk('Tiap 10 detik') },
+  { value: '30000', label: tk('Tiap 30 detik') },
+  { value: '60000', label: tk('Tiap menit') }
 ]
 
 export interface HostHistory {
@@ -49,23 +51,23 @@ export function fullestDisk(m: HostMetrics): { mount: string; percent: number } 
 
 /** Cara host ini mendapat akses root, dalam kalimat. */
 export function sudoLabel(host: Host, m: HostMetrics): string {
-  if (m.sudo === 'root') return 'Login langsung sebagai root'
+  if (m.sudo === 'root') return t('Login langsung sebagai root')
   if (host.becomeMethod === 'su') {
     return host.hasSudoPassword
-      ? 'su ke root, password root tersimpan'
-      : 'su ke root, password root belum diisi'
+      ? t('su ke root, password root tersimpan')
+      : t('su ke root, password root belum diisi')
   }
   switch (m.sudo) {
     case 'nopasswd':
       return host.hasSudoPassword
-        ? 'sudo tanpa password (password tersimpan sebagai cadangan)'
-        : 'sudo tanpa password, siap dipakai'
+        ? t('sudo tanpa password (password tersimpan sebagai cadangan)')
+        : t('sudo tanpa password, siap dipakai')
     case 'password':
       return host.hasSudoPassword
-        ? 'sudo, password tersimpan'
-        : 'sudo meminta password (belum diisi)'
+        ? t('sudo, password tersimpan')
+        : t('sudo meminta password (belum diisi)')
     case 'none':
-      return 'Tidak ada sudo. Pakai su ke root di Edit host'
+      return t('Tidak ada sudo. Pakai su ke root di Edit host')
     default:
       return '–'
   }

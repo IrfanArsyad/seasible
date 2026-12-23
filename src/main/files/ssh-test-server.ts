@@ -1,0 +1,99 @@
+import { spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { Client, Server, utils, type Connection } from 'ssh2'
+
+/**
+ * Hanya untuk test: server SSH sungguhan (ssh2) di proses test. Perintah dijalankan lewat sh
+ * dengan alat GNU (Git Bash di Windows), dan hanya menerima koneksi dari komputer ini.
+ */
+
+const GIT_BIN = 'C:/Program Files/Git/usr/bin'
+export const testShell = process.platform === 'win32' ? `${GIT_BIN}/sh.exe` : '/bin/sh'
+export const hasTestShell = existsSync(testShell)
+
+/** Path Windows → path yang dipahami sh Git Bash (/c/Users/...). */
+export const posixPath = (path: string): string =>
+  process.platform === 'win32'
+    ? `/${path[0].toLowerCase()}${path.slice(2).replace(/\\/g, '/')}`
+    : path
+
+export interface TestServer {
+  port: number
+  connect: () => Promise<Client>
+  /** Putuskan semua koneksi yang sedang terbuka, seperti jaringan yang mati mendadak. */
+  dropAll: () => void
+  /** Jumlah koneksi yang pernah diterima. */
+  connections: () => number
+  close: () => void
+}
+
+/**
+ * `rootShims`: folder untuk `id` tiruan yang menjawab 0, supaya cabang skrip untuk root ikut
+ * berjalan tanpa akses root sungguhan. Tanpa itu, sudo tidak ada dan semua jalan sebagai user.
+ */
+export async function startTestServer(rootShims?: string): Promise<TestServer> {
+  const path = [process.platform === 'win32' ? '/usr/bin' : '/usr/bin:/bin']
+  if (rootShims) {
+    mkdirSync(rootShims, { recursive: true })
+    const shim = join(rootShims, 'id')
+    writeFileSync(shim, '#!/bin/sh\ncase "$1" in -u) echo 0;; *) echo root;; esac\n')
+    chmodSync(shim, 0o755)
+    path.unshift(posixPath(rootShims))
+  }
+  const open = new Set<Connection>()
+  let accepted = 0
+  const server = new Server(
+    { hostKeys: [utils.generateKeyPairSync('ed25519').private] },
+    (client) => {
+      accepted++
+      open.add(client)
+      client.on('error', () => undefined)
+      client.on('close', () => open.delete(client))
+      client.on('authentication', (ctx) =>
+        ctx.method === 'password' && ctx.password === 'benar' ? ctx.accept() : ctx.reject()
+      )
+      client.on('ready', () => {
+        client.on('session', (accept) => {
+          accept().on('exec', (acceptExec, _reject, info) => {
+            const stream = acceptExec()
+            // PATH dipasang di dalam sh, supaya sudo.exe milik Windows tidak ikut terpakai.
+            const child = spawn(
+              testShell,
+              ['-c', `PATH='${path.join(':')}'; export PATH; ${info.command}`],
+              { env: { ...process.env, MSYS: 'winsymlinks:sys' } }
+            )
+            child.stdin.on('error', () => undefined)
+            stream.on('error', () => undefined)
+            stream.pipe(child.stdin)
+            child.stdout.pipe(stream, { end: false })
+            child.stderr.pipe(stream.stderr, { end: false })
+            child.on('close', (code) => {
+              stream.exit(code ?? 0)
+              stream.end()
+            })
+          })
+        })
+      })
+    }
+  )
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = (server.address() as AddressInfo).port
+  return {
+    port,
+    connections: () => accepted,
+    dropAll: () => {
+      for (const client of open) client.end()
+    },
+    close: () => server.close(),
+    connect: () =>
+      new Promise((resolve, reject) => {
+        const client = new Client()
+        client
+          .on('ready', () => resolve(client))
+          .on('error', reject)
+          .connect({ host: '127.0.0.1', port, username: 'deploy', password: 'benar' })
+      })
+  }
+}

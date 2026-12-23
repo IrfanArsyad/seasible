@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import { aptInstall, PATTERNS, type AnsibleTask, type Recipe } from '../recipe'
 
 /** Langkah umum untuk canvas Workflow. Tidak tampil di halaman Paket & Firewall. */
@@ -6,26 +7,26 @@ export const commandRecipe: Recipe = {
   meta: {
     id: 'command',
     label: 'Command',
-    description: 'Jalankan perintah shell di server.',
+    description: tk('Jalankan perintah shell di server.'),
     category: 'actions',
     options: [
       {
         key: 'command',
-        label: 'Perintah',
+        label: tk('Perintah'),
         type: 'textarea',
         default: '',
         placeholder: 'uptime && df -h'
       },
       {
         key: 'chdir',
-        label: 'Folder kerja',
+        label: tk('Folder kerja'),
         type: 'text',
         default: '',
         placeholder: '/var/www/app'
       },
       {
         key: 'user',
-        label: 'Jalankan sebagai user',
+        label: tk('Jalankan sebagai user'),
         type: 'text',
         default: '',
         placeholder: 'root',
@@ -55,21 +56,21 @@ export const serviceRecipe: Recipe = {
   meta: {
     id: 'service',
     label: 'Service',
-    description: 'Start, stop, restart, atau reload service systemd.',
+    description: tk('Start, stop, restart, atau reload service systemd.'),
     category: 'actions',
     options: [
       {
         key: 'name',
-        label: 'Nama service',
+        label: tk('Nama service'),
         type: 'text',
         default: '',
         placeholder: 'nginx',
         pattern: '^[A-Za-z0-9@._-]+$',
-        patternMessage: 'Contoh: nginx atau php8.3-fpm'
+        patternMessage: tk('Contoh: nginx atau php8.3-fpm')
       },
       {
         key: 'state',
-        label: 'Aksi',
+        label: tk('Aksi'),
         type: 'select',
         default: 'restarted',
         choices: [
@@ -79,7 +80,7 @@ export const serviceRecipe: Recipe = {
           { value: 'stopped', label: 'Stop' }
         ]
       },
-      { key: 'enabled', label: 'Aktif saat boot', type: 'boolean', default: true }
+      { key: 'enabled', label: tk('Aktif saat boot'), type: 'boolean', default: true }
     ]
   },
   tasks(v) {
@@ -99,13 +100,13 @@ export const serviceRecipe: Recipe = {
 export const packagesRecipe: Recipe = {
   meta: {
     id: 'packages',
-    label: 'Paket apt',
-    description: 'Pasang, hapus, atau perbarui paket apt.',
+    label: tk('Paket apt'),
+    description: tk('Pasang, hapus, atau perbarui paket apt.'),
     category: 'actions',
     options: [
       {
         key: 'names',
-        label: 'Paket',
+        label: tk('Paket'),
         type: 'text',
         default: '',
         placeholder: 'htop, jq',
@@ -113,13 +114,13 @@ export const packagesRecipe: Recipe = {
       },
       {
         key: 'state',
-        label: 'Aksi',
+        label: tk('Aksi'),
         type: 'select',
         default: 'present',
         choices: [
-          { value: 'present', label: 'Pasang' },
-          { value: 'latest', label: 'Pasang versi terbaru' },
-          { value: 'absent', label: 'Hapus' }
+          { value: 'present', label: tk('Pasang') },
+          { value: 'latest', label: tk('Pasang versi terbaru') },
+          { value: 'absent', label: tk('Hapus') }
         ]
       }
     ]
@@ -141,8 +142,8 @@ export const packagesRecipe: Recipe = {
 export const fileRecipe: Recipe = {
   meta: {
     id: 'file',
-    label: 'Tulis file',
-    description: 'Tulis isi file di server, misalnya konfigurasi.',
+    label: tk('Tulis file'),
+    description: tk('Tulis isi file di server, misalnya konfigurasi.'),
     category: 'actions',
     options: [
       {
@@ -152,20 +153,20 @@ export const fileRecipe: Recipe = {
         default: '',
         placeholder: '/etc/nginx/conf.d/app.conf',
         pattern: '^/\\S+$',
-        patternMessage: 'Harus path absolut tanpa spasi.'
+        patternMessage: tk('Harus path absolut tanpa spasi.')
       },
-      { key: 'content', label: 'Isi file', type: 'textarea', default: '' },
+      { key: 'content', label: tk('Isi file'), type: 'textarea', default: '' },
       {
         key: 'mode',
-        label: 'Izin',
+        label: tk('Izin'),
         type: 'text',
         default: '0644',
         pattern: '^0?[0-7]{3,4}$',
-        patternMessage: 'Contoh: 0644'
+        patternMessage: tk('Contoh: 0644')
       },
       {
         key: 'owner',
-        label: 'Pemilik',
+        label: tk('Pemilik'),
         type: 'text',
         default: '',
         placeholder: 'root',
@@ -193,7 +194,7 @@ export const gitRecipe: Recipe = {
   meta: {
     id: 'git',
     label: 'Git clone/pull',
-    description: 'Ambil atau perbarui kode dari repository Git.',
+    description: tk('Ambil atau perbarui kode dari repository Git.'),
     category: 'actions',
     options: [
       {
@@ -205,23 +206,23 @@ export const gitRecipe: Recipe = {
       },
       {
         key: 'dest',
-        label: 'Folder tujuan',
+        label: tk('Folder tujuan'),
         type: 'text',
         default: '',
         placeholder: '/var/www/app',
         pattern: '^/\\S+$',
-        patternMessage: 'Harus path absolut tanpa spasi.'
+        patternMessage: tk('Harus path absolut tanpa spasi.')
       },
       {
         key: 'version',
-        label: 'Branch atau tag',
+        label: tk('Branch atau tag'),
         type: 'text',
         default: 'main',
         ...PATTERNS.version
       },
       {
         key: 'user',
-        label: 'Pemilik folder',
+        label: tk('Pemilik folder'),
         type: 'text',
         default: '',
         placeholder: 'www-data',
@@ -251,15 +252,15 @@ export const rebootRecipe: Recipe = {
   meta: {
     id: 'reboot',
     label: 'Reboot',
-    description: 'Restart server lalu tunggu sampai bisa dijangkau lagi.',
+    description: tk('Restart server lalu tunggu sampai bisa dijangkau lagi.'),
     category: 'actions',
     options: [
       {
         key: 'onlyIfRequired',
-        label: 'Hanya bila diperlukan',
+        label: tk('Hanya bila diperlukan'),
         type: 'boolean',
         default: true,
-        hint: 'Reboot hanya bila ada /var/run/reboot-required, misalnya setelah update kernel.'
+        hint: tk('Reboot hanya bila ada /var/run/reboot-required, misalnya setelah update kernel.')
       }
     ]
   },

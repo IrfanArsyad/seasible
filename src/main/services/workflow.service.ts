@@ -11,6 +11,7 @@ import type {
 import type { JsonStore } from '../storage/json-store'
 import { compileWorkflow } from '../workflow/compiler'
 import type { RunService } from './run.service'
+import { t } from '../app/locale'
 
 export interface WorkflowData {
   workflows: Workflow[]
@@ -23,9 +24,9 @@ const NODE_ID = /^[A-Za-z0-9_-]{1,32}$/
 /** Ambil hanya field yang dikenal dari canvas, supaya data internal Svelte Flow tidak ikut tersimpan. */
 function cleanGraph(input: WorkflowInput): { nodes: WorkflowNode[]; edges: WorkflowEdge[] } {
   const nodes = (input.nodes ?? []).map((node): WorkflowNode => {
-    if (!NODE_ID.test(node.id)) throw new Error(`ID node "${node.id}" tidak valid.`)
+    if (!NODE_ID.test(node.id)) throw new Error(t('ID node "{id}" tidak valid.', { id: node.id }))
     const { kind, label, recipeId, options, limit } = node.data
-    if (kind !== 'target' && kind !== 'recipe') throw new Error('Jenis node tidak dikenal.')
+    if (kind !== 'target' && kind !== 'recipe') throw new Error(t('Jenis node tidak dikenal.'))
     return {
       id: node.id,
       position: { x: Number(node.position?.x) || 0, y: Number(node.position?.y) || 0 },
@@ -36,7 +37,7 @@ function cleanGraph(input: WorkflowInput): { nodes: WorkflowNode[]; edges: Workf
     }
   })
   const ids = new Set(nodes.map((n) => n.id))
-  if (ids.size !== nodes.length) throw new Error('Ada ID node yang ganda.')
+  if (ids.size !== nodes.length) throw new Error(t('Ada ID node yang ganda.'))
 
   const edges = (input.edges ?? [])
     .filter((e) => ids.has(e.source) && ids.has(e.target) && e.source !== e.target)
@@ -77,20 +78,20 @@ export class WorkflowService {
 
   async get(id: string): Promise<Workflow> {
     const workflow = (await this.store.read()).workflows.find((w) => w.id === id)
-    if (!workflow) throw new Error('Workflow tidak ditemukan.')
+    if (!workflow) throw new Error(t('Workflow tidak ditemukan.'))
     return workflow
   }
 
   async save(input: WorkflowInput): Promise<Workflow> {
     const name = input.name?.trim()
-    if (!name) throw new Error('Nama workflow wajib diisi.')
+    if (!name) throw new Error(t('Nama workflow wajib diisi.'))
     const graph = cleanGraph(input)
     let saved: Workflow | undefined
 
     await this.store.update((data) => {
       const now = new Date().toISOString()
       const existing = input.id ? data.workflows.find((w) => w.id === input.id) : undefined
-      if (input.id && !existing) throw new Error('Workflow tidak ditemukan.')
+      if (input.id && !existing) throw new Error(t('Workflow tidak ditemukan.'))
 
       saved = {
         id: existing?.id ?? randomUUID(),

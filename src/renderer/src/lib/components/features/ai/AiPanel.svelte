@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from 'svelte/transition'
+  import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { layout } from '../../../stores/layout.svelte'
   import { pageLabel } from '../../../stores/page-context.svelte'
@@ -91,7 +92,7 @@
   class="relative flex shrink-0 flex-col border-l border-border bg-card"
   style:width={`${shownWidth}px`}
   transition:fly={{ x: 24, duration: 200 }}
-  aria-label="Asisten AI"
+  aria-label={t('Asisten AI')}
 >
   <!-- Pegangan di tepi kiri: tarik untuk mengubah lebar, klik dua kali untuk lebar awal. -->
   <!-- Separator yang bisa difokus adalah pola 'window splitter' WAI-ARIA. -->
@@ -99,12 +100,12 @@
   <div
     role="separator"
     aria-orientation="vertical"
-    aria-label="Ubah lebar panel asisten"
+    aria-label={t('Ubah lebar panel asisten')}
     aria-valuemin={MIN_WIDTH}
     aria-valuemax={maxWidth}
     aria-valuenow={shownWidth}
     tabindex="0"
-    title="Tarik untuk mengubah lebar · klik dua kali untuk lebar awal"
+    title={t('Tarik untuk mengubah lebar · klik dua kali untuk lebar awal')}
     class="group absolute inset-y-0 -left-1.5 z-30 flex w-3 cursor-col-resize justify-center outline-none"
     onpointerdown={startDrag}
     ondblclick={() => setWidth(DEFAULT_WIDTH)}
@@ -141,31 +142,33 @@
       <Icon name="bot" size={15} />
     </span>
     <div class="min-w-0 flex-1">
-      <p class="text-sm font-semibold text-zinc-50">Asisten AI</p>
+      <p class="text-sm font-semibold text-zinc-50">{t('Asisten AI')}</p>
       <p class="truncate text-[11px] text-zinc-500">
-        {#if settings.current}{`${AI_PROVIDER_LABEL[settings.current.ai.provider]} · `}{/if}Fokus:
-        {pageLabel(router.current)}
+        {#if settings.current}{`${AI_PROVIDER_LABEL[settings.current.ai.provider]} · `}{/if}{t(
+          'Fokus: {page}',
+          { page: t(pageLabel(router.current)) }
+        )}
       </p>
     </div>
     <Button
       size="icon-sm"
       variant={showHistory ? 'soft' : 'ghost'}
       icon="clock"
-      tooltip="Riwayat percakapan"
+      tooltip={t('Riwayat percakapan')}
       onclick={() => (showHistory = !showHistory)}
     />
     <Button
       size="icon-sm"
       variant="ghost"
       icon="book"
-      tooltip="Skill asisten"
+      tooltip={t('Skill asisten')}
       onclick={() => (showSkills = true)}
     />
     <Button
       size="icon-sm"
       variant="ghost"
       icon="plus"
-      tooltip="Percakapan baru"
+      tooltip={t('Percakapan baru')}
       disabled={!ai.entries.length || ai.busy}
       onclick={() => ((showHistory = false), ai.reset())}
     />
@@ -173,28 +176,29 @@
       size="icon-sm"
       variant="ghost"
       icon="external"
-      tooltip="Buka layar penuh"
+      tooltip={t('Buka layar penuh')}
       onclick={() => router.go('assistant')}
     />
     <Button
       size="icon-sm"
       variant="ghost"
       icon="x"
-      tooltip="Tutup (Ctrl+J)"
+      tooltip={t('Tutup (Ctrl+J)')}
       onclick={() => (ai.panelOpen = false)}
     />
   </header>
   <div class="relative min-h-0 flex-1">
     <AiChatSafe compact={shownWidth < ROOMY_WIDTH} />
     {#if showHistory}
-      <div class="absolute inset-0 z-20 bg-card" aria-label="Riwayat percakapan">
+      <div class="absolute inset-0 z-20 bg-card" aria-label={t('Riwayat percakapan')}>
         <AiHistory onpick={() => (showHistory = false)} />
       </div>
     {/if}
   </div>
   <p class="border-t border-border px-3 py-1.5 text-[11px] text-zinc-500">
     <Kbd>Ctrl</Kbd>
-    <Kbd>J</Kbd> buka/tutup panel
+    <Kbd>J</Kbd>
+    {t('buka/tutup panel')}
   </p>
 </aside>
 

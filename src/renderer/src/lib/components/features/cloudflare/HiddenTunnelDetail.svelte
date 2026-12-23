@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CloudflareHiddenTunnel } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { Badge, Card, Icon } from '../../ui'
 
   /** Tunnel yang hanya diketahui dari DNS: tampilkan domain yang memakainya dan alasannya tidak terbaca. */
@@ -23,17 +24,19 @@
         <div class="flex flex-wrap items-center gap-2">
           <p class="text-base font-semibold text-zinc-50">Tunnel {tunnel.id.slice(0, 8)}</p>
           <Badge tone={blocked ? 'warning' : 'neutral'}>
-            {blocked ? 'Butuh izin token' : 'Tidak ditemukan'}
+            {blocked ? t('Butuh izin token') : t('Tidak ditemukan')}
           </Badge>
         </div>
         <p class="mt-0.5 font-mono text-[11px] break-all text-zinc-500">{tunnel.id}</p>
         <p class="mt-2 text-[13px] leading-relaxed text-zinc-400">
           {#if blocked}
-            Tunnel ini dipakai DNS Anda, tetapi nama, status, server, dan rutenya baru bisa dibaca
-            setelah izin token diperbaiki (lihat peringatan di atas).
+            {t(
+              'Tunnel ini dipakai DNS Anda, tetapi nama, status, server, dan rutenya baru bisa dibaca setelah izin token diperbaiki (lihat peringatan di atas).'
+            )}
           {:else}
-            Tunnel ini tidak ada di akun Cloudflare ini, mungkin sudah dihapus atau milik akun lain.
-            Domain di bawah tidak akan terbuka sampai record DNS-nya diarahkan ulang atau dihapus.
+            {t(
+              'Tunnel ini tidak ada di akun Cloudflare ini, mungkin sudah dihapus atau milik akun lain. Domain di bawah tidak akan terbuka sampai record DNS-nya diarahkan ulang atau dihapus.'
+            )}
           {/if}
         </p>
       </div>
@@ -42,9 +45,9 @@
 
   <Card padded={false}>
     <div class="border-b border-border px-4 py-3">
-      <p class="text-sm font-semibold text-zinc-50">Domain yang memakai tunnel ini</p>
+      <p class="text-sm font-semibold text-zinc-50">{t('Domain yang memakai tunnel ini')}</p>
       <p class="text-xs text-zinc-500">
-        Dari record CNAME ke {tunnel.id.slice(0, 8)}….cfargotunnel.com
+        {t('Dari record CNAME ke {id}….cfargotunnel.com', { id: tunnel.id.slice(0, 8) })}
       </p>
     </div>
     <div class="divide-y divide-border/60">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
   import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import Page from '../lib/components/layout/Page.svelte'
@@ -47,30 +48,30 @@
   const quickActions: QuickAction[] = [
     {
       icon: 'workflow',
-      title: 'Buat workflow',
-      description: 'Susun langkah di canvas lalu jalankan.',
+      title: tk('Buat workflow'),
+      description: tk('Susun langkah di canvas lalu jalankan.'),
       tile: HUE_TILE.mint,
       page: 'workflow',
       before: () => workflows.newWorkflow()
     },
     {
       icon: 'package',
-      title: 'Pasang paket',
-      description: 'Nginx, Docker, VPN, database, firewall, dan lainnya.',
+      title: tk('Pasang paket'),
+      description: tk('Nginx, Docker, VPN, database, firewall, dan lainnya.'),
       tile: HUE_TILE.orange,
       page: 'provisioning'
     },
     {
       icon: 'users',
-      title: 'User database',
-      description: 'Buat user PostgreSQL atau MySQL.',
+      title: tk('User database'),
+      description: tk('Buat user PostgreSQL atau MySQL.'),
       tile: HUE_TILE.amber,
       page: 'database'
     },
     {
       icon: 'server',
-      title: 'Kelola server',
-      description: 'Tambah host atau import SSH config.',
+      title: tk('Kelola server'),
+      description: tk('Tambah host atau import SSH config.'),
       tile: HUE_TILE.blue,
       page: 'inventory'
     }
@@ -79,7 +80,7 @@
 
 <Page title={t('Dashboard')} description={t('Ringkasan server dan aktivitas Ansible.')}>
   {#snippet actions()}
-    <Button icon="server" onclick={() => router.go('inventory')}>Inventory</Button>
+    <Button icon="server" onclick={() => router.go('inventory')}>{t('Inventory')}</Button>
     <Button
       variant="primary"
       icon="workflow"
@@ -88,7 +89,7 @@
         router.go('workflow')
       }}
     >
-      Workflow baru
+      {t('Workflow baru')}
     </Button>
   {/snippet}
 
@@ -96,35 +97,35 @@
 
   <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
     <StatCard
-      label="Host"
+      label={t('Host')}
       value={inventory.hosts.length}
       icon="server"
       tone="sky"
-      hint={`${inventory.groups.length} group`}
+      hint={t('{n} group', { n: inventory.groups.length })}
       onclick={() => router.go('inventory')}
     />
     <StatCard
-      label="Workflow"
+      label={t('Workflow')}
       value={workflows.list.length}
       icon="workflow"
       tone="primary"
-      hint={`${playbooks.items.length} playbook`}
+      hint={t('{n} playbook', { n: playbooks.items.length })}
       onclick={() => router.go('workflow')}
     />
     <StatCard
-      label="Run berjalan"
+      label={t('Run berjalan')}
       value={runs.activeCount}
       icon="terminal"
       tone="violet"
-      hint={`${runs.items.length} di riwayat`}
+      hint={t('{n} di riwayat', { n: runs.items.length })}
       onclick={() => router.go('runs')}
     />
     <StatCard
-      label="Tingkat sukses"
+      label={t('Tingkat sukses')}
       value={successRate}
       icon="check"
       tone="emerald"
-      hint="Dari run yang selesai"
+      hint={t('Dari run yang selesai')}
     />
   </div>
 
@@ -143,8 +144,10 @@
           <Icon name={action.icon} size={17} />
         </span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium text-zinc-100">{action.title}</span>
-          <span class="mt-0.5 line-clamp-2 block text-xs text-zinc-500">{action.description}</span>
+          <span class="block truncate text-sm font-medium text-zinc-100">{t(action.title)}</span>
+          <span class="mt-0.5 line-clamp-2 block text-xs text-zinc-500">
+            {t(action.description)}
+          </span>
         </span>
         <Icon
           name="arrowRight"
@@ -156,9 +159,11 @@
   </div>
 
   <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-    <Card title="Run terbaru" padded={false}>
+    <Card title={t('Run terbaru')} padded={false}>
       {#snippet actions()}
-        <Button size="sm" variant="ghost" onclick={() => router.go('runs')}>Lihat semua</Button>
+        <Button size="sm" variant="ghost" onclick={() => router.go('runs')}>
+          {t('Lihat semua')}
+        </Button>
       {/snippet}
       <RunHistory
         items={recent}

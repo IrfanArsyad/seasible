@@ -1,3 +1,4 @@
-- Pilihan bahasa: Bahasa Indonesia atau English. Ganti lewat tombol ID/EN di bilah judul atau Settings › Umum › Tampilan. Bawaannya tetap Bahasa Indonesia.
-- Tahap pertama yang sudah diterjemahkan: menu samping, bilah judul, bilah status, pencarian perintah (Ctrl+K), judul dan deskripsi semua halaman, tab Settings, dialog update, komponen umum, format tanggal dan durasi, serta menu ikon tray dan notifikasi update Windows.
-- Bagian yang belum diterjemahkan tetap tampil dalam bahasa Indonesia, jadi tidak ada yang kosong atau rusak. Terjemahan isi halaman menyusul bertahap.
+- Baru: menu File. Jelajahi file server, unggah dan unduh file atau folder (bisa seret langsung dari Explorer), sunting file teks, buat folder, ganti nama, dan hapus.
+- Transfer file besar lebih tahan gangguan: dikirim per potongan, menyambung ulang otomatis bila koneksi putus, bisa dilanjutkan, dan hasilnya dicek dengan SHA-256.
+- Nama file yang sudah ada tidak ditimpa diam-diam: Anda memilih sendiri lewat tombol Timpa atau Gabungkan.
+- Bahasa English sekarang mencakup semua halaman, pesan, notifikasi, serta langkah dan kartu izin Asisten AI. Ganti bahasa lewat tombol ID/EN di bilah judul.

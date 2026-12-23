@@ -5,6 +5,7 @@ import { createContainer } from './app/container'
 import { installCrashGuard } from './app/crash-guard'
 import { migrateLegacyData } from './app/migrate'
 import { updater } from './app/updater'
+import { t } from './app/locale'
 import { installBackground, keepAliveOnClose, shouldStartHidden } from './app/background'
 import {
   acquireGlobalLock,
@@ -48,9 +49,10 @@ function start(): void {
         container.alerts.stop()
         container.monitoring.stop()
         container.terminal.closeAll()
+        container.files.dispose()
       })
     } catch (error) {
-      dialog.showErrorBox('Seasible gagal dimulai', toMessage(error))
+      dialog.showErrorBox(t('Seasible gagal dimulai'), toMessage(error))
       app.quit()
       return
     }

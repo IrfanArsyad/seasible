@@ -2,6 +2,7 @@ export type PageId =
   | 'dashboard'
   | 'inventory'
   | 'monitoring'
+  | 'files'
   | 'database'
   | 'clone'
   | 'cloudflare'

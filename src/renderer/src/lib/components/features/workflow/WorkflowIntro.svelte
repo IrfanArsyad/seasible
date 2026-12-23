@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
+  import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
@@ -10,24 +12,30 @@
   let { onclose }: { onclose: () => void } = $props()
 
   const FLOW = [
-    { icon: 'server', label: 'Server', hint: 'tujuan', hue: 'mint' },
-    { icon: 'refresh', label: 'Update', hint: 'langkah 1', hue: 'sky' },
-    { icon: 'globe', label: 'Nginx', hint: 'langkah 2', hue: 'emerald' },
-    { icon: 'lock', label: 'SSL', hint: 'langkah 3', hue: 'lime' }
+    { icon: 'server', label: 'Server', hint: tk('tujuan'), hue: 'mint' },
+    { icon: 'refresh', label: 'Update', hint: tk('langkah 1'), hue: 'sky' },
+    { icon: 'globe', label: 'Nginx', hint: tk('langkah 2'), hue: 'emerald' },
+    { icon: 'lock', label: 'SSL', hint: tk('langkah 3'), hue: 'lime' }
   ] as const
 
   const POINTS = [
     {
-      title: 'Node Server = tujuan',
-      text: 'Pilih satu host, group, atau semua server. Satu workflow boleh punya beberapa node Server untuk server yang berbeda.'
+      title: tk('Node Server = tujuan'),
+      text: tk(
+        'Pilih satu host, group, atau semua server. Satu workflow boleh punya beberapa node Server untuk server yang berbeda.'
+      )
     },
     {
-      title: 'Langkah berurutan mengikuti panah',
-      text: 'Paket (Nginx, Docker, database, VPN...) atau aksi sendiri: perintah bash, tulis file, git clone, restart service.'
+      title: tk('Langkah berurutan mengikuti panah'),
+      text: tk(
+        'Paket (Nginx, Docker, database, VPN...) atau aksi sendiri: perintah bash, tulis file, git clone, restart service.'
+      )
     },
     {
-      title: 'Simpan, lalu jalankan kapan saja',
-      text: 'Nyalakan Check mode untuk simulasi dulu. Saat berjalan, status tiap node menyala hijau atau merah.'
+      title: tk('Simpan, lalu jalankan kapan saja'),
+      text: tk(
+        'Nyalakan Check mode untuk simulasi dulu. Saat berjalan, status tiap node menyala hijau atau merah.'
+      )
     }
   ]
 
@@ -48,15 +56,15 @@
       <div class="flex items-start justify-between gap-4">
         <div>
           <h2 class="text-base font-semibold text-zinc-50">
-            Workflow: urutan langkah yang bisa dipakai ulang
+            {t('Workflow: urutan langkah yang bisa dipakai ulang')}
           </h2>
           <p class="mt-1 text-[13px] text-zinc-500">
-            Susun sekali, jalankan berulang kali ke server mana pun. Bedanya dengan Paket &
-            Firewall: workflow disimpan, bisa mencampur paket dengan perintah sendiri, dan bisa
-            menyasar beberapa server dalam satu alur.
+            {t(
+              'Susun sekali, jalankan berulang kali ke server mana pun. Bedanya dengan Paket & Firewall: workflow disimpan, bisa mencampur paket dengan perintah sendiri, dan bisa menyasar beberapa server dalam satu alur.'
+            )}
           </p>
         </div>
-        <Button size="icon-sm" variant="ghost" icon="x" tooltip="Tutup" onclick={onclose} />
+        <Button size="icon-sm" variant="ghost" icon="x" tooltip={t('Tutup')} onclick={onclose} />
       </div>
 
       <!-- Contoh alur -->
@@ -71,7 +79,7 @@
           >
             <Icon name={node.icon} size={14} class={HUE_TEXT[node.hue]} />
             <span class="text-xs font-medium text-zinc-100">{node.label}</span>
-            <span class="text-[11px] text-zinc-500">{node.hint}</span>
+            <span class="text-[11px] text-zinc-500">{t(node.hint)}</span>
           </div>
         {/each}
       </div>
@@ -85,8 +93,8 @@
               {i + 1}
             </span>
             <div>
-              <p class="text-[13px] font-medium text-zinc-100">{point.title}</p>
-              <p class="mt-0.5 text-xs leading-relaxed text-zinc-500">{point.text}</p>
+              <p class="text-[13px] font-medium text-zinc-100">{t(point.title)}</p>
+              <p class="mt-0.5 text-xs leading-relaxed text-zinc-500">{t(point.text)}</p>
             </div>
           </li>
         {/each}
@@ -95,10 +103,12 @@
 
     <div class="rounded-xl border border-border bg-card shadow-popover">
       <div class="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <p class="text-sm font-semibold text-zinc-100">Mulai dari contoh</p>
+        <p class="text-sm font-semibold text-zinc-100">{t('Mulai dari contoh')}</p>
         <div class="flex gap-2">
-          <Button size="sm" icon="bot" onclick={askAi}>Minta AI buatkan</Button>
-          <Button size="sm" variant="ghost" icon="plus" onclick={onclose}>Canvas kosong</Button>
+          <Button size="sm" icon="bot" onclick={askAi}>{t('Minta AI buatkan')}</Button>
+          <Button size="sm" variant="ghost" icon="plus" onclick={onclose}>
+            {t('Canvas kosong')}
+          </Button>
         </div>
       </div>
       <div class="divide-y divide-border">
@@ -117,11 +127,11 @@
               <Icon name={template.icon} size={15} />
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block text-[13px] font-medium text-zinc-100">{template.title}</span>
-              <span class="block truncate text-xs text-zinc-500">{template.description}</span>
+              <span class="block text-[13px] font-medium text-zinc-100">{t(template.title)}</span>
+              <span class="block truncate text-xs text-zinc-500">{t(template.description)}</span>
             </span>
             <span class="hidden text-[11px] text-zinc-500 sm:block">
-              {template.steps.length} langkah
+              {t('{n} langkah', { n: template.steps.length })}
             </span>
             <Icon name="chevronRight" size={14} class="text-zinc-500" />
           </button>

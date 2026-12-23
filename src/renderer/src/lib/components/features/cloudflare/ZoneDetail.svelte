@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { CloudflareDnsRecord, CloudflareDnsType, CloudflareZone } from '@shared/types'
+  import { tk } from '@shared/i18n'
+  import { t } from '../../../i18n/index.svelte'
   import { cloudflare } from '../../../stores/cloudflare.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
@@ -20,11 +22,20 @@
     TXT: 'text-zinc-300 bg-white/[0.04] border-white/10'
   }
   const SSL_OPTIONS = [
-    { value: 'off', label: 'Off', description: 'Tanpa HTTPS (tidak disarankan)' },
-    { value: 'flexible', label: 'Flexible', description: 'HTTPS ke pengunjung, HTTP ke server' },
-    { value: 'full', label: 'Full', description: 'HTTPS ke server, sertifikat apa saja' },
-    { value: 'strict', label: 'Full (strict)', description: 'HTTPS ke server, sertifikat valid' }
+    { value: 'off', label: 'Off', description: tk('Tanpa HTTPS (tidak disarankan)') },
+    {
+      value: 'flexible',
+      label: 'Flexible',
+      description: tk('HTTPS ke pengunjung, HTTP ke server')
+    },
+    { value: 'full', label: 'Full', description: tk('HTTPS ke server, sertifikat apa saja') },
+    {
+      value: 'strict',
+      label: 'Full (strict)',
+      description: tk('HTTPS ke server, sertifikat valid')
+    }
   ]
+  const sslOptions = $derived(SSL_OPTIONS.map((o) => ({ ...o, description: t(o.description) })))
 
   let query = $state('')
   let typeFilter = $state('all')
@@ -58,10 +69,10 @@
     void attempt(() => cloudflare.select(id))
   }
   const typeOptions = $derived([
-    { value: 'all', label: `Semua jenis (${cloudflare.records.length})` },
-    ...[...new Set(cloudflare.records.map((r) => r.type))].map((t) => ({
-      value: t,
-      label: `${t} (${cloudflare.records.filter((r) => r.type === t).length})`
+    { value: 'all', label: t('Semua jenis ({n})', { n: cloudflare.records.length }) },
+    ...[...new Set(cloudflare.records.map((r) => r.type))].map((type) => ({
+      value: type,
+      label: `${type} (${cloudflare.records.filter((r) => r.type === type).length})`
     }))
   ])
   const visible = $derived.by(() => {
@@ -102,10 +113,10 @@
 
   function ttlLabel(ttl: number): string {
     if (ttl === 1) return 'Auto'
-    if (ttl % 86400 === 0) return `${ttl / 86400} hr`
-    if (ttl % 3600 === 0) return `${ttl / 3600} jam`
-    if (ttl % 60 === 0) return `${ttl / 60} mnt`
-    return `${ttl} dtk`
+    if (ttl % 86400 === 0) return t('{d} hr', { d: ttl / 86400 })
+    if (ttl % 3600 === 0) return t('{h} jam', { h: ttl / 3600 })
+    if (ttl % 60 === 0) return t('{m} mnt', { m: ttl / 60 })
+    return t('{s} dtk', { s: ttl })
   }
 
   function add(): void {
@@ -138,13 +149,17 @@
   async function remove(record: CloudflareDnsRecord): Promise<void> {
     const tunnel = (record.content ?? '').endsWith('.cfargotunnel.com')
     const ok = await confirmDialog.ask({
-      title: 'Hapus record DNS?',
-      message: `${record.type} ${record.name} → ${record.content} dihapus dari Cloudflare. ${
+      title: t('Hapus record DNS?'),
+      message: `${t('{record} dihapus dari Cloudflare.', {
+        record: `${record.type} ${record.name} → ${record.content}`
+      })} ${
         tunnel
-          ? 'Domain ini tidak bisa diakses lagi lewat tunnel; hapus juga rutenya di tab Tunnel bila tidak dipakai.'
-          : 'Domain yang memakai record ini berhenti mengarah ke tujuannya.'
+          ? t(
+              'Domain ini tidak bisa diakses lagi lewat tunnel; hapus juga rutenya di tab Tunnel bila tidak dipakai.'
+            )
+          : t('Domain yang memakai record ini berhenti mengarah ke tujuannya.')
       }`,
-      confirmLabel: 'Hapus',
+      confirmLabel: t('Hapus'),
       danger: true
     })
     if (!ok) return
@@ -152,24 +167,27 @@
       await cloudflare.deleteDns(record.id)
       return true
     })
-    if (done) toast.success(`Record ${record.name} dihapus.`)
+    if (done) toast.success(t('Record {name} dihapus.', { name: record.name }))
   }
 
   async function purge(): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Kosongkan cache?',
-      message: `Seluruh cache Cloudflare untuk ${zone.name} dihapus. Pengunjung berikutnya mengambil versi terbaru dari server; beban server naik sebentar.`,
-      confirmLabel: 'Kosongkan cache'
+      title: t('Kosongkan cache?'),
+      message: t(
+        'Seluruh cache Cloudflare untuk {zone} dihapus. Pengunjung berikutnya mengambil versi terbaru dari server; beban server naik sebentar.',
+        { zone: zone.name }
+      ),
+      confirmLabel: t('Kosongkan cache')
     })
     if (!ok) return
     purging = true
-    await attempt(() => cloudflare.purgeCache(), 'Cache Cloudflare dikosongkan.')
+    await attempt(() => cloudflare.purgeCache(), t('Cache Cloudflare dikosongkan.'))
     purging = false
   }
 
   async function copy(text: string): Promise<void> {
     await navigator.clipboard.writeText(text)
-    toast.success('Disalin.')
+    toast.success(t('Disalin.'))
   }
 </script>
 
@@ -180,18 +198,18 @@
         <div class="flex items-center gap-2">
           <h2 class="truncate text-base font-semibold text-zinc-50">{zone.name}</h2>
           {#if zone.status === 'active'}
-            <Badge tone="success" dot>Aktif</Badge>
+            <Badge tone="success" dot>{t('Aktif')}</Badge>
           {:else if zone.status === 'pending'}
-            <Badge tone="warning" dot>Menunggu name server</Badge>
+            <Badge tone="warning" dot>{t('Menunggu name server')}</Badge>
           {:else}
             <Badge>{zone.status}</Badge>
           {/if}
-          {#if zone.paused}<Badge tone="warning">Dijeda</Badge>{/if}
+          {#if zone.paused}<Badge tone="warning">{t('Dijeda')}</Badge>{/if}
         </div>
         <p class="mt-1 text-xs text-zinc-500">
-          {zone.plan ?? 'Paket tidak diketahui'} · {cloudflare.recordsError
-            ? 'record DNS belum terbaca'
-            : `${cloudflare.records.length} record DNS`}
+          {zone.plan ?? t('Paket tidak diketahui')} · {cloudflare.recordsError
+            ? t('record DNS belum terbaca')
+            : t('{n} record DNS', { n: cloudflare.records.length })}
         </p>
       </div>
       <a
@@ -200,15 +218,17 @@
         target="_blank"
         rel="noreferrer"
       >
-        Buka di dashboard <Icon name="external" size={12} />
+        {t('Buka di dashboard')}
+        <Icon name="external" size={12} />
       </a>
     </div>
 
     {#if zone.status !== 'active' && zone.nameServers?.length}
       <div class="border-t border-border px-5 py-4">
-        <Alert tone="warning" title="Domain belum memakai name server Cloudflare">
-          Ganti name server di tempat Anda membeli domain (registrar) menjadi dua alamat di bawah.
-          Setelah tersimpan, aktif dalam beberapa menit sampai 24 jam.
+        <Alert tone="warning" title={t('Domain belum memakai name server Cloudflare')}>
+          {t(
+            'Ganti name server di tempat Anda membeli domain (registrar) menjadi dua alamat di bawah. Setelah tersimpan, aktif dalam beberapa menit sampai 24 jam.'
+          )}
           <div class="mt-2 flex flex-wrap gap-2">
             {#each zone.nameServers as ns (ns)}
               <button
@@ -223,7 +243,7 @@
           </div>
           {#if zone.originalNameServers?.length}
             <p class="mt-2 text-xs text-zinc-500">
-              Saat ini: {zone.originalNameServers.join(', ')}
+              {t('Saat ini: {list}', { list: zone.originalNameServers.join(', ') })}
             </p>
           {/if}
         </Alert>
@@ -235,22 +255,25 @@
     >
       {#if cloudflare.settings && !cloudflare.settings.permissionHint}
         <Select
-          label="Mode SSL/TLS"
-          options={SSL_OPTIONS}
+          label={t('Mode SSL/TLS')}
+          options={sslOptions}
           value={cloudflare.settings.ssl ?? 'full'}
-          onchange={(v) => void attempt(() => cloudflare.setSetting('ssl', v), 'Mode SSL diubah.')}
+          onchange={(v) =>
+            void attempt(() => cloudflare.setSetting('ssl', v), t('Mode SSL diubah.'))}
           hint={cloudflare.settings.ssl === 'flexible'
-            ? 'Flexible bisa membuat redirect tanpa henti bila server juga memaksa HTTPS. Pakai Full (strict) bila server punya sertifikat.'
+            ? t(
+                'Flexible bisa membuat redirect tanpa henti bila server juga memaksa HTTPS. Pakai Full (strict) bila server punya sertifikat.'
+              )
             : undefined}
         />
         <div class="pb-1.5">
           <Switch
-            label="Selalu HTTPS"
+            label={t('Selalu HTTPS')}
             checked={cloudflare.settings.alwaysUseHttps ?? false}
             onchange={(v) =>
               void attempt(
                 () => cloudflare.setSetting('always_use_https', v),
-                'Pengaturan disimpan.'
+                t('Pengaturan disimpan.')
               )}
           />
         </div>
@@ -261,19 +284,26 @@
         <Skeleton class="h-9" />
         <span></span>
       {/if}
-      <Button icon="refresh" loading={purging} onclick={purge}>Kosongkan cache</Button>
+      <Button icon="refresh" loading={purging} onclick={purge}>{t('Kosongkan cache')}</Button>
     </div>
   </Card>
 
   <Card padded={false}>
     <div class="flex items-center gap-2 border-b border-border px-4 py-3">
-      <p class="mr-auto text-sm font-semibold text-zinc-50">Tunnel</p>
-      <span class="text-xs text-zinc-500">Rute yang memakai {zone.name}</span>
+      <p class="mr-auto text-sm font-semibold text-zinc-50">{t('Tunnel')}</p>
+      <span class="text-xs text-zinc-500">
+        {t('Rute yang memakai {zone}', { zone: zone.name })}
+      </span>
     </div>
     {#if !zoneTunnels.length && !zoneHidden.length}
       <p class="px-4 py-5 text-[13px] text-zinc-500">
-        {cloudflare.tunnels.length ? 'Belum ada rute tunnel di domain ini.' : 'Belum ada tunnel.'}
-        Tambahkan di tab Tunnel, atau minta Asisten AI: "online-kan aplikasi di port 3000 ke app.{zone.name}".
+        {cloudflare.tunnels.length
+          ? t('Belum ada rute tunnel di domain ini.')
+          : t('Belum ada tunnel.')}
+        {t(
+          'Tambahkan di tab Tunnel, atau minta Asisten AI: "online-kan aplikasi di port 3000 ke app.{zone}".',
+          { zone: zone.name }
+        )}
       </p>
     {:else}
       <div class="divide-y divide-border/60">
@@ -287,7 +317,7 @@
                   {tunnel.name}
                 </span>
                 <span class="block truncate text-[11px] text-zinc-500">
-                  {status.label}{tunnel.connectors.length
+                  {t(status.label)}{tunnel.connectors.length
                     ? ` · ${[...new Set(tunnel.connectors.map((c) => c.originIp))].join(', ')}`
                     : ''}
                 </span>
@@ -302,11 +332,11 @@
                   <span class="truncate text-zinc-400">{route.service}</span>
                 </span>
               {:else}
-                <span class="text-xs text-zinc-500">Belum ada rute di domain ini.</span>
+                <span class="text-xs text-zinc-500">{t('Belum ada rute di domain ini.')}</span>
               {/each}
             </div>
             <Button size="sm" variant="ghost" onclick={() => manageTunnel(tunnel.id)}>
-              Kelola
+              {t('Kelola')}
             </Button>
           </div>
         {/each}
@@ -326,7 +356,7 @@
                   {item.id.slice(0, 8)}
                 </span>
                 <span class="block truncate text-[11px] text-zinc-500">
-                  {item.state === 'no-access' ? 'Butuh izin token' : 'Tunnel tidak ada'}
+                  {item.state === 'no-access' ? t('Butuh izin token') : t('Tunnel tidak ada')}
                 </span>
               </span>
             </div>
@@ -336,7 +366,7 @@
               {/each}
             </div>
             <Button size="sm" variant="ghost" onclick={() => cloudflare.selectHidden(item.id)}>
-              Lihat
+              {t('Lihat')}
             </Button>
           </div>
         {/each}
@@ -346,30 +376,38 @@
 
   <Card padded={false}>
     <div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-      <p class="mr-auto text-sm font-semibold text-zinc-50">Record DNS</p>
-      <Input bind:value={query} icon="search" placeholder="Cari nama atau isi…" class="w-56" />
+      <p class="mr-auto text-sm font-semibold text-zinc-50">{t('Record DNS')}</p>
+      <Input bind:value={query} icon="search" placeholder={t('Cari nama atau isi…')} class="w-56" />
       <Select options={typeOptions} bind:value={typeFilter} triggerClass="w-40" />
-      <Button variant="primary" icon="plus" onclick={add}>Tambah record</Button>
+      <Button variant="primary" icon="plus" onclick={add}>{t('Tambah record')}</Button>
     </div>
 
     {#if cloudflare.recordsError}
-      {@const needsPermission = cloudflare.recordsError.startsWith('Token belum punya izin')}
+      {@const needsPermission =
+        cloudflare.recordsError.startsWith('Token belum punya izin') ||
+        cloudflare.recordsError.startsWith('The token does not have permission')}
       <div class="p-4">
         <Alert
           tone="warning"
           icon="lock"
-          title={needsPermission ? 'Token belum punya izin DNS' : 'Record DNS tidak bisa dibaca'}
+          title={needsPermission
+            ? t('Token belum punya izin DNS')
+            : t('Record DNS tidak bisa dibaca')}
         >
           {#if needsPermission}
-            <p>Tokennya masih sah, hanya izin Zone › DNS yang belum ada. Tambahkan izinnya:</p>
+            <p>
+              {t('Tokennya masih sah, hanya izin Zone › DNS yang belum ada. Tambahkan izinnya:')}
+            </p>
             <ol class="mt-1.5 list-decimal space-y-0.5 pl-5">
-              <li>Buka dash.cloudflare.com › My Profile › API Tokens, klik Edit pada token ini.</li>
-              <li>Di Permissions, tambah baris <b>Zone › DNS › Edit</b>.</li>
-              <li>Di Zone Resources, pilih Include › All zones.</li>
-              <li>Continue to summary › Update token, lalu klik Cek ulang di sini.</li>
+              <li>
+                {t('Buka dash.cloudflare.com › My Profile › API Tokens, klik Edit pada token ini.')}
+              </li>
+              <li>{t('Di Permissions, tambah baris')} <b>Zone › DNS › Edit</b>.</li>
+              <li>{t('Di Zone Resources, pilih Include › All zones.')}</li>
+              <li>{t('Continue to summary › Update token, lalu klik Cek ulang di sini.')}</li>
             </ol>
             <p class="mt-1.5 text-xs opacity-80">
-              Token tidak perlu diganti atau ditempel ulang di Seasible.
+              {t('Token tidak perlu diganti atau ditempel ulang di Seasible.')}
             </p>
           {:else}
             <p>{cloudflare.recordsError}</p>
@@ -382,7 +420,7 @@
               loading={cloudflare.recordsLoading}
               onclick={() => cloudflare.loadZone()}
             >
-              Cek ulang
+              {t('Cek ulang')}
             </Button>
           {/snippet}
         </Alert>
@@ -396,17 +434,17 @@
     {:else if !visible.length}
       <p class="px-4 py-8 text-center text-[13px] text-zinc-500">
         {cloudflare.records.length
-          ? 'Tidak ada record yang cocok.'
-          : 'Belum ada record DNS. Klik Tambah record untuk mengarahkan domain ke server.'}
+          ? t('Tidak ada record yang cocok.')
+          : t('Belum ada record DNS. Klik Tambah record untuk mengarahkan domain ke server.')}
       </p>
     {:else}
       <div class="overflow-x-auto">
         <table class="w-full text-left text-[13px]">
           <thead class="text-[11px] tracking-wide text-zinc-500 uppercase">
             <tr class="border-b border-border">
-              <th class="w-20 px-4 py-2 font-medium">Jenis</th>
-              <th class="px-2 py-2 font-medium">Nama</th>
-              <th class="px-2 py-2 font-medium">Isi</th>
+              <th class="w-20 px-4 py-2 font-medium">{t('Jenis')}</th>
+              <th class="px-2 py-2 font-medium">{t('Nama')}</th>
+              <th class="px-2 py-2 font-medium">{t('Isi')}</th>
               <th class="w-28 px-2 py-2 font-medium">Proxy</th>
               <th class="w-16 px-2 py-2 font-medium">TTL</th>
               <th class="w-20 px-4 py-2"></th>
@@ -466,12 +504,12 @@
                       ]}
                       disabled={!editable || toggling === record.id}
                       title={record.proxied
-                        ? 'Lewat Cloudflare. Klik untuk DNS saja.'
-                        : 'DNS saja. Klik untuk lewat Cloudflare.'}
+                        ? t('Lewat Cloudflare. Klik untuk DNS saja.')
+                        : t('DNS saja. Klik untuk lewat Cloudflare.')}
                       onclick={() => toggleProxy(record)}
                     >
                       <Icon name="cloud" size={14} />
-                      {record.proxied ? 'Proxy' : 'DNS saja'}
+                      {record.proxied ? 'Proxy' : t('DNS saja')}
                     </button>
                   {:else}
                     <span class="text-xs text-zinc-600">–</span>
@@ -487,7 +525,7 @@
                         size="icon-sm"
                         variant="ghost"
                         icon="pencil"
-                        tooltip="Ubah"
+                        tooltip={t('Ubah')}
                         onclick={() => edit(record)}
                       />
                     {/if}
@@ -495,7 +533,7 @@
                       size="icon-sm"
                       variant="ghost"
                       icon="trash"
-                      tooltip="Hapus"
+                      tooltip={t('Hapus')}
                       onclick={() => remove(record)}
                     />
                   </span>

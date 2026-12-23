@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
   import { t } from '../lib/i18n/index.svelte'
   import { DB_ENGINE_LABEL } from '@shared/clone-db'
   import type { CloneGroup, CloneItem, CloneStep } from '@shared/types'
@@ -39,15 +40,15 @@
   })
 
   const GROUPS: { id: CloneGroup; label: string; icon: IconName; color: string }[] = [
-    { id: 'system', label: 'Sistem dan paket', icon: 'package', color: 'text-cyan-400' },
-    { id: 'users', label: 'Pengguna', icon: 'users', color: 'text-blue-400' },
+    { id: 'system', label: tk('Sistem dan paket'), icon: 'package', color: 'text-cyan-400' },
+    { id: 'users', label: tk('Pengguna'), icon: 'users', color: 'text-blue-400' },
     {
       id: 'config',
-      label: 'Konfigurasi, service, dan keamanan',
+      label: tk('Konfigurasi, service, dan keamanan'),
       icon: 'settings',
       color: 'text-violet-400'
     },
-    { id: 'apps', label: 'Aplikasi dan data', icon: 'folder', color: 'text-amber-400' },
+    { id: 'apps', label: tk('Aplikasi dan data'), icon: 'folder', color: 'text-amber-400' },
     { id: 'database', label: 'Database', icon: 'database', color: 'text-emerald-400' },
     { id: 'docker', label: 'Docker', icon: 'container', color: 'text-sky-400' }
   ]
@@ -68,7 +69,7 @@
   const badge = $derived.by(() => {
     if (!job) return JOB_BADGE.running
     if (job.status === 'done' && job.steps.some((s) => s.status === 'warning'))
-      return { tone: 'warning' as const, label: 'Selesai dengan catatan' }
+      return { tone: 'warning' as const, label: tk('Selesai dengan catatan') }
     return JOB_BADGE[job.status]
   })
   const doneSteps = $derived(
@@ -102,33 +103,63 @@
       const c = clone.scan?.dbContainers.find((x) => x.name === d.container)
       const label = c ? DB_ENGINE_LABEL[c.engine] : 'database'
       return d.mode === 'native'
-        ? `${d.container} pindah ke ${label} server`
-        : `${d.container} tetap di Docker`
+        ? t('{container} pindah ke {engine} server', { container: d.container, engine: label })
+        : t('{container} tetap di Docker', { container: d.container })
     })
-    return ` Database di container: ${list.join(', ')}.`
+    return ' ' + t('Database di container: {list}.', { list: list.join(', ') })
   }
 
   async function start(): Promise<void> {
     const ai = clone.useAi && clone.plan
+    const names = { source: sourceName, target: targetName }
+    const agent = { agent: clone.agentLabel }
+    const parts = [
+      ai
+        ? clone.autoFix
+          ? t(
+              '{agent} mengawasi setiap langkah dan langsung memperbaiki langkah yang gagal.',
+              agent
+            )
+          : t(
+              '{agent} mengawasi setiap langkah dan meminta persetujuan Anda untuk memperbaiki langkah yang gagal.',
+              agent
+            )
+        : '',
+      t(
+        'Paket dipasang, user dibuat, dan file serta database dari {source} ditulis ke {target}; file dengan nama sama di {target} ditimpa.',
+        names
+      ),
+      clone.selected.includes('docker') && clone.stopContainers
+        ? t(
+            '{source} hanya dibaca, kecuali container Docker yang dihentikan sebentar selama volume disalin.',
+            names
+          )
+        : t('{source} hanya dibaca.', names),
+      t('Proses bisa memakan waktu lama untuk data besar.')
+    ]
     const ok = await confirmDialog.ask({
       title: ai
-        ? `Jalankan rencana ${clone.agentLabel} untuk ${targetName}?`
-        : `Clone ${sourceName} ke ${targetName}?`,
-      message: `${ai ? `${clone.agentLabel} mengawasi setiap langkah dan ${clone.autoFix ? 'langsung memperbaiki' : 'meminta persetujuan Anda untuk memperbaiki'} langkah yang gagal. ` : ''}Paket dipasang, user dibuat, dan file serta database dari ${sourceName} ditulis ke ${targetName}; file dengan nama sama di ${targetName} ditimpa. ${sourceName} hanya dibaca${clone.selected.includes('docker') && clone.stopContainers ? ', kecuali container Docker yang dihentikan sebentar selama volume disalin' : ''}. Proses bisa memakan waktu lama untuk data besar.${dbSummary()}`,
-      confirmLabel: ai ? 'Jalankan rencana' : 'Mulai clone',
+        ? t('Jalankan rencana {agent} untuk {target}?', { ...agent, target: targetName })
+        : t('Clone {source} ke {target}?', names),
+      message: parts.filter(Boolean).join(' ') + dbSummary(),
+      confirmLabel: ai ? t('Jalankan rencana') : t('Mulai clone'),
       danger: true
     })
     if (!ok) return
     const started = await attempt(() => clone.start())
-    if (started !== undefined) toast.info(`Clone ${sourceName} ke ${targetName} dimulai`)
+    if (started !== undefined)
+      toast.info(
+        t('Clone {source} ke {target} dimulai', { source: sourceName, target: targetName })
+      )
   }
 
   async function cancel(): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Batalkan clone?',
-      message:
-        'Langkah yang sedang berjalan dihentikan. Yang sudah tersalin tetap ada di server baru; jalankan clone lagi untuk melanjutkan.',
-      confirmLabel: 'Batalkan clone',
+      title: t('Batalkan clone?'),
+      message: t(
+        'Langkah yang sedang berjalan dihentikan. Yang sudah tersalin tetap ada di server baru; jalankan clone lagi untuk melanjutkan.'
+      ),
+      confirmLabel: t('Batalkan clone'),
       danger: true
     })
     if (ok) await attempt(() => clone.cancel())
@@ -153,10 +184,10 @@
   const showChoices = $derived(!clone.useAi || Boolean(clone.plan))
 
   const JOB_BADGE = {
-    running: { tone: 'info', label: 'Berjalan' },
-    done: { tone: 'success', label: 'Selesai' },
-    failed: { tone: 'danger', label: 'Ada yang gagal' },
-    cancelled: { tone: 'neutral', label: 'Dibatalkan' }
+    running: { tone: 'info', label: tk('Berjalan') },
+    done: { tone: 'success', label: tk('Selesai') },
+    failed: { tone: 'danger', label: tk('Ada yang gagal') },
+    cancelled: { tone: 'neutral', label: tk('Dibatalkan') }
   } as const
 </script>
 
@@ -169,7 +200,7 @@
   {#snippet actions()}
     {#if job && !clone.showJob}
       <Button variant="secondary" icon="activity" onclick={() => (clone.showJob = true)}>
-        {clone.running ? 'Lihat progres clone' : 'Clone terakhir'}
+        {clone.running ? t('Lihat progres clone') : t('Clone terakhir')}
       </Button>
     {/if}
   {/snippet}
@@ -193,23 +224,25 @@
             {job.target}
           </div>
           <Badge tone={badge.tone} dot pulse={job.status === 'running'}>
-            {badge.label}
+            {t(badge.label)}
           </Badge>
           {#if job.agent}
             <Badge tone="primary">
               <Icon name="sparkle" size={11} />
-              Diawasi {job.agent === 'claude' ? 'Claude Code' : 'Codex'}
+              {t('Diawasi {agent}', { agent: job.agent === 'claude' ? 'Claude Code' : 'Codex' })}
             </Badge>
           {/if}
           <span class="text-xs text-zinc-500 tabular-nums">
-            {doneSteps}/{job.steps.length} langkah · {formatDuration(
+            {t('{done}/{total} langkah', { done: doneSteps, total: job.steps.length })} · {formatDuration(
               job.startedAt,
               job.finishedAt ?? new Date(now).toISOString()
             )}
           </span>
           <div class="ml-auto flex gap-2">
             {#if clone.running}
-              <Button variant="danger" size="sm" icon="stop" onclick={cancel}>Batalkan</Button>
+              <Button variant="danger" size="sm" icon="stop" onclick={cancel}>
+                {t('Batalkan')}
+              </Button>
             {:else}
               <Button
                 size="sm"
@@ -217,7 +250,7 @@
                 icon="chevronLeft"
                 onclick={() => (clone.showJob = false)}
               >
-                Kembali
+                {t('Kembali')}
               </Button>
               <Button
                 size="sm"
@@ -225,7 +258,7 @@
                 icon="monitor"
                 onclick={() => router.go('monitoring')}
               >
-                Buka Monitoring
+                {t('Buka Monitoring')}
               </Button>
             {/if}
           </div>
@@ -260,7 +293,7 @@
                         : 'text-zinc-100'
                     ]}
                   >
-                    {step.label}
+                    {t(step.label)}
                   </p>
                   {#if step.detail}
                     <p
@@ -290,10 +323,12 @@
                     size="sm"
                     variant="ghost"
                     icon="refresh"
-                    title="Ulangi langkah ini, lalu lanjutkan langkah sesudahnya yang terlewati"
+                    title={t(
+                      'Ulangi langkah ini, lalu lanjutkan langkah sesudahnya yang terlewati'
+                    )}
                     onclick={() => retry(step.id)}
                   >
-                    Ulangi
+                    {t('Ulangi')}
                   </Button>
                 {/if}
                 <span class="text-[11px] text-zinc-500 tabular-nums">{stepTime(step)}</span>
@@ -321,7 +356,7 @@
       </Card>
 
       {#if job.notes.length && job.status !== 'running'}
-        <Alert tone={job.status === 'done' ? 'success' : 'warning'} title="Langkah berikutnya">
+        <Alert tone={job.status === 'done' ? 'success' : 'warning'} title={t('Langkah berikutnya')}>
           <ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
             {#each job.notes as note, i (i)}
               <li>{note}</li>
@@ -334,21 +369,23 @@
     <!-- Persiapan -->
     <div class="flex flex-col gap-5" in:fade={{ duration: 150 }}>
       <Card
-        title="1. Pilih server"
-        description="Server lama hanya dibaca. Data dialirkan lewat komputer ini, jadi kedua server tidak perlu saling terhubung."
+        title={t('1. Pilih server')}
+        description={t(
+          'Server lama hanya dibaca. Data dialirkan lewat komputer ini, jadi kedua server tidak perlu saling terhubung.'
+        )}
       >
         <div class="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
           <Select
-            label="Server lama (sumber)"
-            placeholder="Pilih server"
+            label={t('Server lama (sumber)')}
+            placeholder={t('Pilih server')}
             value={clone.sourceId}
             options={hostOptions}
             onchange={(v) => clone.setHosts(v, clone.targetId)}
           />
           <Icon name="arrowRight" size={18} class="mb-2.5 hidden text-zinc-500 md:block" />
           <Select
-            label="Server baru (tujuan)"
-            placeholder="Pilih server kosong"
+            label={t('Server baru (tujuan)')}
+            placeholder={t('Pilih server kosong')}
             value={clone.targetId}
             options={hostOptions.map((o) => ({ ...o, disabled: o.value === clone.sourceId }))}
             onchange={(v) => clone.setHosts(clone.sourceId, v)}
@@ -360,7 +397,11 @@
             disabled={!ready || clone.running || clone.planning}
             onclick={() => attempt(() => clone.prepare())}
           >
-            {clone.scan ? 'Pindai ulang' : clone.useAi ? 'Pindai dan susun rencana' : 'Pindai'}
+            {clone.scan
+              ? t('Pindai ulang')
+              : clone.useAi
+                ? t('Pindai dan susun rencana')
+                : t('Pindai')}
           </Button>
         </div>
         <div class="mt-4 border-t border-border pt-3">
@@ -368,10 +409,11 @@
         </div>
         {#if hostOptions.length < 2}
           <p class="mt-3 text-xs text-zinc-500">
-            Tambahkan server baru ke Inventory dulu (beli VPS kosong dengan OS yang sama, lalu
-            tambahkan host-nya).
+            {t(
+              'Tambahkan server baru ke Inventory dulu (beli VPS kosong dengan OS yang sama, lalu tambahkan host-nya).'
+            )}
             <button class="text-primary-400 hover:underline" onclick={() => router.go('inventory')}>
-              Buka Inventory
+              {t('Buka Inventory')}
             </button>
           </p>
         {/if}
@@ -379,12 +421,16 @@
 
       {#if clone.scanning}
         <Alert tone="info" loading>
-          Memindai {sourceName} (paket, user, konfigurasi, folder, database, Docker) dan memeriksa
-          {targetName}. Biasanya kurang dari satu menit, lebih lama bila foldernya besar.
+          {t(
+            'Memindai {source} (paket, user, konfigurasi, folder, database, Docker) dan memeriksa {target}. Biasanya kurang dari satu menit, lebih lama bila foldernya besar.',
+            { source: sourceName, target: targetName }
+          )}
         </Alert>
       {/if}
       {#if clone.scanError}
-        <Alert tone="danger" title={`Gagal memindai ${sourceName}`}>{clone.scanError}</Alert>
+        <Alert tone="danger" title={t('Gagal memindai {name}', { name: sourceName })}>
+          {clone.scanError}
+        </Alert>
       {/if}
       {#if clone.targetNoRoot && clone.sourceId}
         <CloneRepairAccess
@@ -394,14 +440,16 @@
           onrepaired={() => clone.prepare()}
         />
       {:else if clone.targetError}
-        <Alert tone="danger" title={`Gagal memeriksa ${targetName}`}>{clone.targetError}</Alert>
+        <Alert tone="danger" title={t('Gagal memeriksa {name}', { name: targetName })}>
+          {clone.targetError}
+        </Alert>
       {/if}
 
       {#if clone.scan && clone.target}
         {@const scan = clone.scan}
         {@const target = clone.target}
         <div class="grid gap-4 md:grid-cols-2">
-          {#each [{ side: 'Server lama', icon: 'server', color: 'text-blue-400', name: scan.host, host: scan.hostname, os: scan.os.pretty, arch: scan.os.arch, disk: `${formatKb(scan.usedKb)} terpakai` }, { side: 'Server baru', icon: 'server', color: 'text-emerald-400', name: target.host, host: target.hostname, os: target.os.pretty, arch: target.os.arch, disk: `${formatKb(target.freeKb)} kosong` }] as card (card.side)}
+          {#each [{ side: t('Server lama'), icon: 'server', color: 'text-blue-400', name: scan.host, host: scan.hostname, os: scan.os.pretty, arch: scan.os.arch, disk: t( '{size} terpakai', { size: formatKb(scan.usedKb) } ) }, { side: t('Server baru'), icon: 'server', color: 'text-emerald-400', name: target.host, host: target.hostname, os: target.os.pretty, arch: target.os.arch, disk: t( '{size} kosong', { size: formatKb(target.freeKb) } ) }] as card (card.side)}
             <div class="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
               <span class="grid size-9 place-items-center rounded-lg bg-white/[0.04]">
                 <Icon name="server" size={17} class={card.color} />
@@ -418,7 +466,7 @@
         </div>
 
         {#each clone.checks as check, i (i)}
-          <Alert tone={check.tone}>{check.text}</Alert>
+          <Alert tone={check.tone}>{t(check.key, check.params)}</Alert>
         {/each}
 
         {#if clone.useAi}
@@ -427,8 +475,12 @@
 
         {#if showChoices}
           <Card
-            title={clone.useAi ? '3. Isi yang disalin' : '2. Pilih yang disalin'}
-            description={`${clone.selected.length} dari ${scan.items.length} dipilih · sekitar ${formatKb(clone.selectedKb)} data${clone.useAi ? ' · sudah dipilih AI, tetap bisa Anda ubah' : ''}`}
+            title={clone.useAi ? t('3. Isi yang disalin') : t('2. Pilih yang disalin')}
+            description={t('{n} dari {total} dipilih · sekitar {size} data', {
+              n: clone.selected.length,
+              total: scan.items.length,
+              size: formatKb(clone.selectedKb)
+            }) + (clone.useAi ? ` · ${t('sudah dipilih AI, tetap bisa Anda ubah')}` : '')}
             padded={false}
           >
             {#snippet actions()}
@@ -439,7 +491,7 @@
                   (clone.selected =
                     clone.selected.length === scan.items.length ? [] : scan.items.map((i) => i.id))}
               >
-                {clone.selected.length === scan.items.length ? 'Kosongkan' : 'Pilih semua'}
+                {clone.selected.length === scan.items.length ? t('Kosongkan') : t('Pilih semua')}
               </Button>
             {/snippet}
             <div class="divide-y divide-border">
@@ -452,12 +504,12 @@
                       <Checkbox
                         checked={state.checked}
                         indeterminate={state.indeterminate}
-                        aria-label={`Pilih semua ${group.label}`}
+                        aria-label={t('Pilih semua {group}', { group: t(group.label) })}
                         onchange={(on) => items.forEach((i) => clone.toggle(i.id, on))}
                       />
                       <Icon name={group.icon} size={14} class={group.color} />
                       <h3 class="text-xs font-semibold tracking-wide text-zinc-300 uppercase">
-                        {group.label}
+                        {t(group.label)}
                       </h3>
                     </div>
                     <ul class="flex flex-col">
@@ -501,7 +553,7 @@
                                   ]}
                                 >
                                   <Icon name="sparkle" size={11} class="mt-0.5 shrink-0" />
-                                  {decision.include ? '' : 'Dilewati: '}{decision.reason}
+                                  {decision.include ? '' : t('Dilewati: ')}{decision.reason}
                                 </span>
                               {/if}
                             </span>
@@ -521,11 +573,11 @@
             {#if clone.selected.includes('docker')}
               {#if scan.dbContainers?.length}
                 <div class="border-t border-border px-4 py-3">
-                  <p class="text-xs font-medium text-zinc-300">Database di container</p>
+                  <p class="text-xs font-medium text-zinc-300">{t('Database di container')}</p>
                   <p class="mt-0.5 mb-2 text-xs text-zinc-500">
-                    Defaultnya mengikuti server lama: tetap di Docker. Pilih database server bila
-                    ingin datanya (user dan password ikut) dipindah ke database yang dipasang
-                    langsung di server baru.
+                    {t(
+                      'Defaultnya mengikuti server lama: tetap di Docker. Pilih database server bila ingin datanya (user dan password ikut) dipindah ke database yang dipasang langsung di server baru.'
+                    )}
                   </p>
                   <CloneDbChoices
                     containers={scan.dbContainers}
@@ -538,30 +590,34 @@
               {/if}
               <div class="border-t border-border px-4 py-3">
                 <Switch
-                  label="Hentikan container sebentar saat menyalin volume"
-                  description="Data database di dalam volume tersalin utuh dan konsisten. Container di server lama mati selama volume disalin, lalu otomatis dinyalakan lagi."
+                  label={t('Hentikan container sebentar saat menyalin volume')}
+                  description={t(
+                    'Data database di dalam volume tersalin utuh dan konsisten. Container di server lama mati selama volume disalin, lalu otomatis dinyalakan lagi.'
+                  )}
                   bind:checked={clone.stopContainers}
                 />
                 {#if clone.useAi && clone.plan && (clone.plan.volumes || clone.plan.projects)}
                   <p class="mt-2 text-xs text-zinc-400">
                     <Icon name="sparkle" size={11} class="inline text-violet-400" />
-                    AI hanya menyalin
+                    {t('AI hanya menyalin')}
                     {#if clone.plan.volumes}volume: {clone.plan.volumes.join(', ') ||
-                        'tidak ada'}{/if}
+                        t('tidak ada')}{/if}
                     {#if clone.plan.volumes && clone.plan.projects}·{/if}
                     {#if clone.plan.projects}project: {clone.plan.projects.join(', ') ||
-                        'tidak ada'}{/if}
+                        t('tidak ada')}{/if}
                   </p>
                 {/if}
               </div>
             {/if}
             <div class="border-t border-border px-4 py-3">
               <p class="text-xs font-medium text-zinc-300">
-                Tidak ikut disalin dari folder aplikasi
+                {t('Tidak ikut disalin dari folder aplikasi')}
               </p>
               <p class="mt-0.5 text-xs text-zinc-500">
-                Cache, file sementara, dan data yang bisa dibuat ulang, supaya tidak ada salinan
-                yang sia-sia. Boleh pola seperti <code class="font-mono">*.log</code>.
+                {t(
+                  'Cache, file sementara, dan data yang bisa dibuat ulang, supaya tidak ada salinan yang sia-sia.'
+                )}
+                {t('Boleh pola seperti')} <code class="font-mono">*.log</code>.
               </p>
               {#if clone.excludes.length}
                 <div class="mt-2 flex flex-wrap gap-1.5">
@@ -573,7 +629,7 @@
                       <button
                         type="button"
                         class="rounded p-0.5 text-zinc-500 hover:bg-white/10 hover:text-zinc-200"
-                        aria-label={`Ikutkan ${pattern}`}
+                        aria-label={t('Ikutkan {pattern}', { pattern })}
                         onclick={() => clone.removeExclude(pattern)}
                       >
                         <Icon name="x" size={11} />
@@ -598,7 +654,7 @@
                   icon="plus"
                   disabled={!excludeDraft.trim()}
                 >
-                  Tambah
+                  {t('Tambah')}
                 </Button>
               </form>
             </div>
@@ -607,14 +663,16 @@
 
         {#if clone.useAi && clone.plan}
           <Card
-            title="4. Perintah AI di server baru"
-            description="Dijalankan sebagai root di server baru saja. Hilangkan centang untuk melewatinya."
+            title={t('4. Perintah AI di server baru')}
+            description={t(
+              'Dijalankan sebagai root di server baru saja. Hilangkan centang untuk melewatinya.'
+            )}
           >
             <div class="flex flex-col gap-4">
               {#if clone.plan.before.length}
                 <div>
                   <h4 class="mb-2 text-xs font-semibold tracking-wide text-zinc-300 uppercase">
-                    Sebelum menyalin
+                    {t('Sebelum menyalin')}
                   </h4>
                   <CloneCommandList
                     commands={clone.plan.before}
@@ -626,7 +684,7 @@
               {#if clone.plan.after.length}
                 <div>
                   <h4 class="mb-2 text-xs font-semibold tracking-wide text-zinc-300 uppercase">
-                    Setelah semua tersalin
+                    {t('Setelah semua tersalin')}
                   </h4>
                   <CloneCommandList
                     commands={clone.plan.after}
@@ -637,13 +695,15 @@
               {/if}
               {#if !commands.length}
                 <p class="text-xs text-zinc-500">
-                  Tidak ada penyesuaian tambahan; mesin clone sudah cukup untuk server ini.
+                  {t('Tidak ada penyesuaian tambahan; mesin clone sudah cukup untuk server ini.')}
                 </p>
               {/if}
               <div class="border-t border-border pt-3">
                 <Switch
-                  label="Perbaiki otomatis bila ada langkah gagal"
-                  description="AI mendiagnosis langkah yang gagal lalu langsung menjalankan perbaikannya. Bila dimatikan, setiap perbaikan menunggu persetujuan Anda. Perintah berisiko (hapus folder, sed -i, skrip dari internet) selalu ditanyakan."
+                  label={t('Perbaiki otomatis bila ada langkah gagal')}
+                  description={t(
+                    'AI mendiagnosis langkah yang gagal lalu langsung menjalankan perbaikannya. Bila dimatikan, setiap perbaikan menunggu persetujuan Anda. Perintah berisiko (hapus folder, sed -i, skrip dari internet) selalu ditanyakan.'
+                  )}
                   bind:checked={clone.autoFix}
                 />
               </div>
@@ -652,7 +712,7 @@
         {/if}
 
         {#if scan.manual.length && showChoices}
-          <Alert tone="info" title="Perlu dicek sendiri">
+          <Alert tone="info" title={t('Perlu dicek sendiri')}>
             <ul class="mt-1 flex list-disc flex-col gap-1 pl-4">
               {#each scan.manual as note, i (i)}
                 <li>{note}</li>
@@ -663,8 +723,9 @@
 
         <div class="flex flex-wrap items-center justify-end gap-3">
           <p class="mr-auto text-xs text-zinc-500">
-            Yang tidak pernah disalin: konfigurasi SSH, jaringan, hostname, fstab, dan kernel,
-            supaya server baru tetap bisa diakses.
+            {t(
+              'Yang tidak pernah disalin: konfigurasi SSH, jaringan, hostname, fstab, dan kernel, supaya server baru tetap bisa diakses.'
+            )}
           </p>
           <Button
             variant="primary"
@@ -673,18 +734,23 @@
             onclick={start}
           >
             {clone.useAi
-              ? `Jalankan rencana AI ke ${target.host}`
-              : `Mulai clone ke ${target.host}`}
+              ? t('Jalankan rencana AI ke {host}', { host: target.host })
+              : t('Mulai clone ke {host}', { host: target.host })}
           </Button>
         </div>
       {:else if !clone.scanning && !clone.scanError && !clone.targetError}
         <Card>
           <EmptyState
             icon="copy"
-            title="Pindahkan server lama ke server baru"
+            title={t('Pindahkan server lama ke server baru')}
             description={clone.useAi
-              ? `Pilih server lama dan server baru, lalu pindai. ${clone.agentLabel} membaca kedua server, menyusun rencana tanpa salinan ganda dan bentrokan, lalu mengawasi prosesnya. Anda tetap bisa memeriksa rencananya sebelum mulai.`
-              : 'Pilih server lama dan server baru yang masih kosong (sebaiknya OS dan versinya sama), lalu pindai. Anda bisa memilih apa saja yang disalin sebelum mulai.'}
+              ? t(
+                  'Pilih server lama dan server baru, lalu pindai. {agent} membaca kedua server, menyusun rencana tanpa salinan ganda dan bentrokan, lalu mengawasi prosesnya. Anda tetap bisa memeriksa rencananya sebelum mulai.',
+                  { agent: clone.agentLabel }
+                )
+              : t(
+                  'Pilih server lama dan server baru yang masih kosong (sebaiknya OS dan versinya sama), lalu pindai. Anda bisa memilih apa saja yang disalin sebelum mulai.'
+                )}
           />
         </Card>
       {/if}

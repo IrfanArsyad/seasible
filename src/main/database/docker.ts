@@ -7,6 +7,8 @@ import type {
   DbPrivilege
 } from '@shared/types'
 import type { JobFile } from '../ansible/executor'
+import { tk } from '@shared/i18n'
+import { t } from '../app/locale'
 import { renderPlaybook } from '../provisioning/composer'
 import type { AnsibleTask } from '../provisioning/recipe'
 
@@ -20,7 +22,7 @@ export const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
 
 export function containerName(value: unknown): string {
   const name = String(value ?? '').trim()
-  if (!CONTAINER_NAME.test(name)) throw new Error('Nama container tidak valid.')
+  if (!CONTAINER_NAME.test(name)) throw new Error(t('Nama container tidak valid.'))
   return name
 }
 
@@ -232,14 +234,22 @@ export function containerOf(instance: RawDockerInstance): DbContainer {
 /** Pesan galat yang bisa ditindaklanjuti untuk login superuser di container. */
 export function containerError(engine: DbEngine, stderr: string): string {
   if (/access denied/i.test(stderr))
-    return 'Login root ditolak. Password root tidak ada di environment container (MYSQL_ROOT_PASSWORD / MARIADB_ROOT_PASSWORD), misalnya karena memakai RANDOM_ROOT_PASSWORD atau sudah diganti setelah container dibuat.'
+    return t(
+      'Login root ditolak. Password root tidak ada di environment container (MYSQL_ROOT_PASSWORD / MARIADB_ROOT_PASSWORD), misalnya karena memakai RANDOM_ROOT_PASSWORD atau sudah diganti setelah container dibuat.'
+    )
   if (/password authentication failed|no password supplied/i.test(stderr))
-    return 'Login superuser ditolak. Password di environment container (POSTGRES_PASSWORD) tidak cocok, biasanya karena password sudah diganti setelah volume dibuat.'
+    return t(
+      'Login superuser ditolak. Password di environment container (POSTGRES_PASSWORD) tidak cocok, biasanya karena password sudah diganti setelah volume dibuat.'
+    )
   if (/permission denied for (table|relation) pg_authid|must be superuser/i.test(stderr))
-    return 'User di environment container (POSTGRES_USER) bukan superuser, jadi daftar user tidak bisa dibaca.'
+    return t(
+      'User di environment container (POSTGRES_USER) bukan superuser, jadi daftar user tidak bisa dibaca.'
+    )
   if (/executable file not found|: not found/i.test(stderr))
-    return `Klien ${engine === 'postgresql' ? 'psql' : 'mysql/mariadb'} tidak ada di image container ini.`
-  return stderr.trim() || 'Gagal membaca database di container.'
+    return t('Klien {client} tidak ada di image container ini.', {
+      client: engine === 'postgresql' ? 'psql' : 'mysql/mariadb'
+    })
+  return stderr.trim() || t('Gagal membaca database di container.')
 }
 
 /* ---------- Operasi ---------- */
@@ -303,7 +313,7 @@ export function postgresSql(op: DbOperation): string[] {
     case 'dropDatabase':
       return [`DROP DATABASE IF EXISTS ${pgIdent(op.name)};`]
     case 'configure':
-      throw new Error(CONFIGURE_ERROR)
+      throw new Error(t(CONFIGURE_ERROR))
   }
 }
 
@@ -337,12 +347,13 @@ export function mysqlSql(op: DbOperation): string[] {
     case 'dropDatabase':
       return [`DROP DATABASE IF EXISTS ${myIdent(op.name)};`]
     case 'configure':
-      throw new Error(CONFIGURE_ERROR)
+      throw new Error(t(CONFIGURE_ERROR))
   }
 }
 
-const CONFIGURE_ERROR =
+const CONFIGURE_ERROR = tk(
   'Port dan akses database di container diatur oleh Docker (opsi ports di docker compose atau -p di docker run), bukan dari sini.'
+)
 
 const LABEL: Record<DbOperation['kind'], string> = {
   createUser: 'Buat user',

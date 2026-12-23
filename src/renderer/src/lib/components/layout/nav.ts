@@ -46,6 +46,13 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
         description: tk('CPU, RAM, disk server')
       },
       {
+        id: 'files',
+        label: tk('File'),
+        icon: 'folder',
+        hue: 'sky',
+        description: tk('Unggah dan unduh file server')
+      },
+      {
         id: 'database',
         label: tk('Database'),
         icon: 'database',

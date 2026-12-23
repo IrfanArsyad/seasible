@@ -1,5 +1,6 @@
 import { createDecipheriv, createPrivateKey } from 'node:crypto'
 import { pbkdf as bcryptPbkdf } from 'bcrypt-pbkdf'
+import { t } from '../app/locale'
 
 /**
  * Buka private key yang dilindungi passphrase dan kembalikan versi tanpa passphrase.
@@ -17,7 +18,7 @@ export function decryptPrivateKey(content: string, passphrase: string): string {
 
 export class WrongPassphraseError extends Error {
   constructor() {
-    super('Passphrase salah.')
+    super(t('Passphrase salah.'))
     this.name = 'WrongPassphraseError'
   }
 }
@@ -75,7 +76,7 @@ class Reader {
   }
 
   bytes(length: number): Buffer {
-    if (this.offset + length > this.data.length) throw new Error('Format private key rusak.')
+    if (this.offset + length > this.data.length) throw new Error(t('Format private key rusak.'))
     const value = this.data.subarray(this.offset, this.offset + length)
     this.offset += length
     return value
@@ -108,10 +109,10 @@ function decryptOpenSsh(content: string, passphrase: string): string {
     /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]+?)-----END OPENSSH PRIVATE KEY-----/.exec(
       content
     )?.[1]
-  if (!body) throw new Error('Format private key rusak.')
+  if (!body) throw new Error(t('Format private key rusak.'))
 
   const data = Buffer.from(body.replace(/\s+/g, ''), 'base64')
-  if (!data.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('Format private key rusak.')
+  if (!data.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error(t('Format private key rusak.'))
 
   const reader = new Reader(data.subarray(MAGIC.length))
   const cipherName = reader.string().toString('latin1')
@@ -127,10 +128,13 @@ function decryptOpenSsh(content: string, passphrase: string): string {
   const spec = CIPHERS[cipherName]
   if (!spec) {
     throw new Error(
-      `Cipher key "${cipherName}" belum didukung. Ubah passphrase key dengan: ssh-keygen -p -Z aes256-ctr -f <key>`
+      t(
+        'Cipher key "{cipher}" belum didukung. Ubah passphrase key dengan: ssh-keygen -p -Z aes256-ctr -f <key>',
+        { cipher: cipherName }
+      )
     )
   }
-  if (kdfName !== 'bcrypt') throw new Error(`KDF key "${kdfName}" belum didukung.`)
+  if (kdfName !== 'bcrypt') throw new Error(t('KDF key "{kdf}" belum didukung.', { kdf: kdfName }))
 
   const kdf = new Reader(kdfOptions)
   const salt = kdf.string()
@@ -139,7 +143,7 @@ function decryptOpenSsh(content: string, passphrase: string): string {
   const pass = Buffer.from(passphrase, 'utf8')
   const derived = Buffer.alloc(spec.keyLength + spec.ivLength)
   if (bcryptPbkdf(pass, pass.length, salt, salt.length, derived, derived.length, rounds) !== 0) {
-    throw new Error('Gagal menurunkan kunci dari passphrase.')
+    throw new Error(t('Gagal menurunkan kunci dari passphrase.'))
   }
   const key = derived.subarray(0, spec.keyLength)
   const iv = derived.subarray(spec.keyLength)

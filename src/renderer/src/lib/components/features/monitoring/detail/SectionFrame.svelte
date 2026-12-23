@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { HostInspect, InspectSection } from '@shared/types'
+  import { i18n, t } from '../../../../i18n/index.svelte'
   import { Alert, Button, Icon, Skeleton, Tooltip } from '../../../ui'
   import type { HostInspector } from './inspect.svelte'
 
@@ -24,7 +25,7 @@
   })
 
   const time = (iso: string): string =>
-    new Date(iso).toLocaleTimeString('id-ID', {
+    new Date(iso).toLocaleTimeString(i18n.tag, {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit'
@@ -39,11 +40,14 @@
     {#if state.data}
       {#if !state.data.root}
         <Tooltip
-          content="Diambil tanpa root. Beberapa data (proses milik user lain, log, firewall) bisa tidak lengkap. Simpan password sudo di Inventory untuk data lengkap."
+          content={t(
+            'Diambil tanpa root. Beberapa data (proses milik user lain, log, firewall) bisa tidak lengkap. Simpan password sudo di Inventory untuk data lengkap.'
+          )}
         >
           {#snippet trigger(props)}
             <span {...props} class="flex items-center gap-1 text-[11px] text-amber-400">
-              <Icon name="lock" size={11} /> Tanpa root
+              <Icon name="lock" size={11} />
+              {t('Tanpa root')}
             </span>
           {/snippet}
         </Tooltip>
@@ -54,14 +58,14 @@
       size="icon-sm"
       variant="ghost"
       icon="refresh"
-      tooltip="Muat ulang"
+      tooltip={t('Muat ulang')}
       loading={state.loading}
       onclick={() => inspector.load(section)}
     />
   </div>
 
   {#if state.error && !state.data}
-    <Alert tone="danger" title="Gagal mengambil data">
+    <Alert tone="danger" title={t('Gagal mengambil data')}>
       <p class="break-words">{state.error}</p>
       <Button
         size="sm"
@@ -70,7 +74,7 @@
         icon="refresh"
         onclick={() => inspector.load(section)}
       >
-        Coba lagi
+        {t('Coba lagi')}
       </Button>
     </Alert>
   {:else if !state.data}
@@ -81,7 +85,7 @@
     </div>
   {:else}
     {#if state.error}
-      <p class="text-xs text-red-400">Gagal memperbarui: {state.error}</p>
+      <p class="text-xs text-red-400">{t('Gagal memperbarui: {error}', { error: state.error })}</p>
     {/if}
     {@render children(state.data)}
   {/if}

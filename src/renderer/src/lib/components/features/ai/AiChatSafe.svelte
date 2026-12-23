@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { Button, EmptyState } from '../../ui'
   import AiChat from './AiChat.svelte'
@@ -19,11 +20,11 @@
     <div class="flex h-full items-center justify-center p-4">
       <EmptyState
         icon="alert"
-        title="Tampilan chat error"
-        description={`Percakapan tetap tersimpan. Detail: ${describe(error)}`}
+        title={t('Tampilan chat error')}
+        description={t('Percakapan tetap tersimpan. Detail: {error}', { error: describe(error) })}
       >
         {#snippet action()}
-          <Button size="sm" icon="refresh" onclick={reset}>Tampilkan lagi</Button>
+          <Button size="sm" icon="refresh" onclick={reset}>{t('Tampilkan lagi')}</Button>
           <Button
             size="sm"
             variant="ghost"
@@ -33,7 +34,7 @@
               reset()
             }}
           >
-            Percakapan baru
+            {t('Percakapan baru')}
           </Button>
         {/snippet}
       </EmptyState>

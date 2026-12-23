@@ -48,6 +48,7 @@ Windows SmartScreen mungkin memperingatkan karena installer belum bertanda tanga
 | **Asisten AI** | Tanya atau beri perintah dalam bahasa biasa (sebut server dengan `@`). AI mengecek log, service, dan konfigurasi, lalu mengusulkan perbaikan yang Anda setujui dulu. Memakai Claude Code, Codex, atau API yang kompatibel OpenAI, dan modelnya bisa dipilih. |
 | **SQL lewat asisten** | Asisten menjalankan query SQL dan impor dump `.sql`/`.sql.gz` di MySQL/MariaDB dan PostgreSQL. Login database dibereskan di server, jadi AI tidak pernah melihat password database. Query baca dijalankan di transaksi read-only. |
 | **Unggah file dari Windows** | Minta asisten mengirim file dari disk Windows (misalnya `D:\backup\db.sql.gz`) ke server. Unggahan dipotong per 8 MiB dan tiap potongan diverifikasi, tersambung ulang otomatis, dan bisa dilanjutkan bila koneksi putus. |
+| **File manager** | Jelajahi file server, unggah dengan seret dari Explorer, unduh file atau folder utuh, sunting file teks langsung, buat folder, ganti nama, dan hapus. Transfer dipotong per 8 MiB, dicek SHA-256, dan bisa dilanjutkan setelah koneksi putus. |
 | **Monitoring server** | CPU, RAM, disk, jaringan, proses teratas, dan service systemd yang gagal, langsung lewat SSH tanpa agent. |
 | **Notifikasi** | Server mati, disk atau RAM hampir penuh, dan service gagal diberitahukan lewat notifikasi Windows dan Telegram, dengan tombol Diagnosa AI. |
 | **Inventory** | Import `~/.ssh/config`, private key OpenSSH maupun PuTTY `.ppk`, passphrase, dan password sudo per host, semua tersimpan terenkripsi. Tombol **Test koneksi** mengecek login dan akses root sebelum host disimpan. |
@@ -93,7 +94,7 @@ Password, passphrase, dan token disimpan terenkripsi oleh Windows (DPAPI) dan ti
 Tidak. Semua fitur lain berjalan tanpa AI. Asisten AI aktif bila Anda menghubungkan Claude Code, Codex, atau API yang kompatibel OpenAI di Settings.
 
 **Bahasa apa yang dipakai?**
-Bawaannya bahasa Indonesia. Pilihan bahasa Inggris tersedia lewat tombol **ID/EN** di bilah judul (atau Settings › Umum); menu, judul halaman, dan komponen umum sudah diterjemahkan, sisanya menyusul bertahap. Asisten AI menjawab dalam bahasa yang Anda pakai.
+Bawaannya bahasa Indonesia. Pilihan bahasa Inggris tersedia lewat tombol **ID/EN** di bilah judul (atau Settings › Umum); menu, halaman, dialog, dan pesan aplikasi sudah diterjemahkan. Judul langkah di persetujuan dan riwayat asisten AI sebagian masih berbahasa Indonesia. Asisten AI menjawab dalam bahasa yang Anda pakai.
 
 **Bagaimana cara update?**
 Seasible mengecek versi baru saat dibuka dan setiap 6 jam, memberi tahu lewat notifikasi, lalu memasangnya setelah Anda setuju. Data dicadangkan otomatis sebelum update.
@@ -231,6 +232,7 @@ src/
 │   ├── database/            # Validasi, playbook, dan parser hasil baca user/database
 │   ├── monitoring/          # Skrip pengumpul metrik dan parser-nya
 │   ├── ai/                  # Asisten AI: prompt, tools (server, SQL, unggah, Cloudflare)
+│   ├── files/               # Operasi file server, mesin unggah/unduh bertahap, arsip folder
 │   ├── ssh/                 # ~/.ssh/config, private key (termasuk PuTTY .ppk), koneksi SSH, host key
 │   ├── storage/             # JsonStore: file JSON dengan tulis atomik
 │   └── security/            # Penyimpanan rahasia terenkripsi (safeStorage)

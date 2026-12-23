@@ -1,3 +1,4 @@
+import { translate, type TranslateParams } from './i18n'
 import type { AiMemoryNote } from './types'
 
 /**
@@ -67,14 +68,27 @@ export function reviewMemory(
 }
 
 /** Permintaan ke asisten untuk merapikan memori memakai tool remember dan forget. */
-export function tidyPrompt(hosts: readonly string[]): string {
-  const list = hosts.length ? hosts.join(', ') : '(tidak ada catatan per server)'
+/**
+ * Pesan "rapikan memori" yang dikirim sebagai pesan pengguna. `t` menerjemahkannya ke bahasa
+ * pilihan supaya asisten menjawab dalam bahasa itu; bawaannya bahasa Indonesia.
+ */
+export function tidyPrompt(
+  hosts: readonly string[],
+  t: (text: string, params?: TranslateParams) => string = (text, params) =>
+    translate('id', text, params)
+): string {
+  const list = hosts.length ? hosts.join(', ') : t('(tidak ada catatan per server)')
   return [
-    'Rapikan memori asisten. Jangan menghubungi atau mengecek server; cukup olah catatannya.',
-    `1. Baca blok Memori di prompt, lalu panggil recall untuk tiap server yang punya catatan: ${list}.`,
-    '2. Gabungkan catatan yang duplikat atau tumpang tindih: simpan versi gabungan dengan remember, lalu hapus yang lama dengan forget.',
-    '3. Hapus catatan yang jelas sudah tidak berlaku karena dibantah catatan yang lebih baru.',
-    '4. Bila ragu apakah sebuah catatan masih benar, jangan dihapus; tanyakan saya.',
-    'Akhiri dengan ringkasan singkat: berapa catatan digabung, dihapus, dan dibiarkan.'
+    t('Rapikan memori asisten. Jangan menghubungi atau mengecek server; cukup olah catatannya.'),
+    t(
+      '1. Baca blok Memori di prompt, lalu panggil recall untuk tiap server yang punya catatan: {list}.',
+      { list }
+    ),
+    t(
+      '2. Gabungkan catatan yang duplikat atau tumpang tindih: simpan versi gabungan dengan remember, lalu hapus yang lama dengan forget.'
+    ),
+    t('3. Hapus catatan yang jelas sudah tidak berlaku karena dibantah catatan yang lebih baru.'),
+    t('4. Bila ragu apakah sebuah catatan masih benar, jangan dihapus; tanyakan saya.'),
+    t('Akhiri dengan ringkasan singkat: berapa catatan digabung, dihapus, dan dibiarkan.')
   ].join('\n')
 }

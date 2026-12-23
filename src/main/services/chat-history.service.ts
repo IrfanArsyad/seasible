@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AiChatRecord, AiChatSummary } from '@shared/types'
 import { JsonStore } from '../storage/json-store'
+import { t } from '../app/locale'
 
 interface HistoryIndex {
   chats: AiChatSummary[]
@@ -39,10 +40,10 @@ export class ChatHistoryService {
   }
 
   async save(record: AiChatRecord): Promise<void> {
-    if (!ID.test(record.id)) throw new Error('ID percakapan tidak valid.')
+    if (!ID.test(record.id)) throw new Error(t('ID percakapan tidak valid.'))
     const body = JSON.stringify(record)
     if (body.length > MAX_BYTES)
-      throw new Error('Percakapan terlalu besar untuk disimpan. Mulai percakapan baru.')
+      throw new Error(t('Percakapan terlalu besar untuk disimpan. Mulai percakapan baru.'))
     await mkdir(this.dir, { recursive: true })
     const temp = `${this.file(record.id)}.tmp`
     await writeFile(temp, body, 'utf8')

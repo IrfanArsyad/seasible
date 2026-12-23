@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { slide } from 'svelte/transition'
+  import { tk } from '@shared/i18n'
   import type { HostInput, SshConfigHost } from '@shared/types'
   import { HOST_ALIAS } from '@shared/validation'
+  import { t } from '../../../i18n/index.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import { ssh } from '../../../stores/ssh.svelte'
   import { toast } from '../../../stores/toast.svelte'
@@ -32,8 +34,8 @@
 
   /** Alasan sebuah entri tidak bisa diimport, atau null bila bisa. */
   function blocker(entry: SshConfigHost): string | null {
-    if (!HOST_ALIAS.test(entry.alias)) return 'nama tidak valid'
-    if (inventory.hosts.some((h) => h.name === entry.alias)) return 'sudah ada'
+    if (!HOST_ALIAS.test(entry.alias)) return tk('nama tidak valid')
+    if (inventory.hosts.some((h) => h.name === entry.alias)) return tk('sudah ada')
     return null
   }
 
@@ -89,20 +91,23 @@
       ? chosen.filter((e) => encryptedKey(e) && !passphrases[e.identityFile]).length
       : 0
     toast.success(
-      `${result.imported} host diimport.`,
+      t('{n} host diimport.', { n: result.imported }),
       needPassphrase
-        ? `${needPassphrase} host memakai key ber-passphrase. Isi passphrase lewat Edit host.`
+        ? t('{n} host memakai key ber-passphrase. Isi passphrase lewat Edit host.', {
+            n: needPassphrase
+          })
         : undefined
     )
-    for (const skip of result.skipped) toast.error(`${skip.name} dilewati: ${skip.reason}`)
+    for (const skip of result.skipped)
+      toast.error(t('{name} dilewati: {reason}', { name: skip.name, reason: skip.reason }))
     onclose()
   }
 </script>
 
 <Modal
   open
-  title="Import dari SSH config"
-  description="Host dari file .ssh/config di komputer ini. File tidak diubah."
+  title={t('Import dari SSH config')}
+  description={t('Host dari file .ssh/config di komputer ini. File tidak diubah.')}
   size="lg"
   {onclose}
 >
@@ -111,8 +116,8 @@
   {:else if entries.length === 0}
     <EmptyState
       icon="key"
-      title="Tidak ada host"
-      description="File .ssh/config tidak ditemukan atau tidak berisi entri Host."
+      title={t('Tidak ada host')}
+      description={t('File .ssh/config tidak ditemukan atau tidak berisi entri Host.')}
     />
   {:else}
     <div class="flex flex-col gap-5">
@@ -122,17 +127,17 @@
             <tr>
               <th class="w-10 px-3 py-2.5">
                 <Checkbox
-                  aria-label="Pilih semua"
+                  aria-label={t('Pilih semua')}
                   checked={importable.length > 0 && selected.length === importable.length}
                   indeterminate={selected.length > 0 && selected.length < importable.length}
                   disabled={importable.length === 0}
                   onchange={(on) => (selected = on ? importable.map((x) => x.alias) : [])}
                 />
               </th>
-              <th class="px-3 py-2.5 font-medium">Host</th>
-              <th class="px-3 py-2.5 font-medium">Alamat</th>
-              <th class="px-3 py-2.5 font-medium">User</th>
-              <th class="px-3 py-2.5 font-medium">Key</th>
+              <th class="px-3 py-2.5 font-medium">{t('Host')}</th>
+              <th class="px-3 py-2.5 font-medium">{t('Alamat')}</th>
+              <th class="px-3 py-2.5 font-medium">{t('User')}</th>
+              <th class="px-3 py-2.5 font-medium">{t('Key')}</th>
             </tr>
           </thead>
           <tbody>
@@ -148,7 +153,7 @@
               >
                 <td class="px-3 py-2">
                   <Checkbox
-                    aria-label={`Pilih ${entry.alias}`}
+                    aria-label={t('Pilih {name}', { name: entry.alias })}
                     disabled={Boolean(reason)}
                     checked={isSelected}
                     onchange={(on) => toggle(entry.alias, on)}
@@ -157,10 +162,12 @@
                 <td class="px-3 py-2">
                   <div class="flex items-center gap-2">
                     <span class="font-medium text-zinc-100">{entry.alias}</span>
-                    {#if reason}<Badge>{reason}</Badge>{/if}
+                    {#if reason}<Badge>{t(reason)}</Badge>{/if}
                     {#if entry.proxyJump}
                       <span
-                        title="ProxyJump tidak ikut diimport. Atur lewat variabel ansible_ssh_common_args."
+                        title={t(
+                          'ProxyJump tidak ikut diimport. Atur lewat variabel ansible_ssh_common_args.'
+                        )}
                       >
                         <Badge tone="warning">ProxyJump</Badge>
                       </span>
@@ -176,7 +183,7 @@
                     <span class="flex min-w-0 items-center gap-1.5" title={entry.identityFile}>
                       <span class="truncate">{keyName(entry.identityFile)}</span>
                       {#if encryptedKey(entry)}
-                        <span class="shrink-0 text-amber-400" title="Key ber-passphrase">
+                        <span class="shrink-0 text-amber-400" title={t('Key ber-passphrase')}>
                           <Icon name="lock" size={11} />
                         </span>
                       {/if}
@@ -193,20 +200,22 @@
 
       <Checkbox
         bind:checked={useKeys}
-        label="Pakai IdentityFile dari config sebagai private key host"
-        description="Key diunggah sementara ke control node saat run, lalu dihapus."
+        label={t('Pakai IdentityFile dari config sebagai private key host')}
+        description={t('Key diunggah sementara ke control node saat run, lalu dihapus.')}
       />
 
       {#if lockedKeys.length}
         <div transition:slide={{ duration: 160 }}>
-          <Alert tone="warning" icon="lock" title="Passphrase key">
+          <Alert tone="warning" icon="lock" title={t('Passphrase key')}>
             <div class="mt-2 flex flex-col gap-3">
               {#each lockedKeys as key (key.path)}
                 <SecretInput
                   label={keyName(key.path)}
-                  placeholder="Kosongkan untuk diisi nanti lewat Edit host"
+                  placeholder={t('Kosongkan untuk diisi nanti lewat Edit host')}
                   bind:value={() => passphrases[key.path] ?? '', (v) => (passphrases[key.path] = v)}
-                  hint={`Dipakai ${key.hosts} host. Dicek saat import, lalu disimpan terenkripsi.`}
+                  hint={t('Dipakai {n} host. Dicek saat import, lalu disimpan terenkripsi.', {
+                    n: key.hosts
+                  })}
                 />
               {/each}
             </div>
@@ -215,7 +224,7 @@
       {/if}
 
       <CheckboxGroup
-        label="Masukkan ke group (opsional)"
+        label={t('Masukkan ke group (opsional)')}
         options={groupOptions}
         bind:selected={groupIds}
       />
@@ -223,7 +232,7 @@
   {/if}
 
   {#snippet footer()}
-    <Button variant="ghost" onclick={onclose}>Batal</Button>
+    <Button variant="ghost" onclick={onclose}>{t('Batal')}</Button>
     <Button
       variant="primary"
       icon="download"
@@ -231,7 +240,7 @@
       disabled={selected.length === 0}
       onclick={submit}
     >
-      Import {selected.length} host
+      {t('Import {n} host', { n: selected.length })}
     </Button>
   {/snippet}
 </Modal>

@@ -98,12 +98,18 @@
     }))
   )
 
-  const ALERT_INTERVALS = [1, 5, 10, 15, 30, 60].map((m) => ({
-    value: m,
-    label: m < 60 ? `Setiap ${m} menit` : 'Setiap 1 jam'
-  }))
-  const DISK_LEVELS = [80, 85, 90, 95].map((p) => ({ value: p, label: `${p}% terpakai` }))
-  const MEMORY_LEVELS = [85, 90, 95, 98].map((p) => ({ value: p, label: `${p}% terpakai` }))
+  const ALERT_INTERVALS = $derived(
+    [1, 5, 10, 15, 30, 60].map((m) => ({
+      value: m,
+      label: m < 60 ? t('Setiap {n} menit', { n: m }) : t('Setiap 1 jam')
+    }))
+  )
+  const DISK_LEVELS = $derived(
+    [80, 85, 90, 95].map((p) => ({ value: p, label: t('{p}% terpakai', { p }) }))
+  )
+  const MEMORY_LEVELS = $derived(
+    [85, 90, 95, 98].map((p) => ({ value: p, label: t('{p}% terpakai', { p }) }))
+  )
   /** API key AI baru. Nilai tersimpan tidak pernah dikirim ke renderer. */
   let aiKey = $state('')
   let hasAiKey = $state(untrack(() => initial.hasAiKey))
@@ -114,7 +120,7 @@
   async function clearTelegramToken(): Promise<void> {
     const saved = await attempt(
       () => settings.save({ ...form, telegramToken: null }),
-      'Token bot dihapus.'
+      t('Token bot dihapus.')
     )
     if (saved) hasTelegramToken = saved.hasTelegramToken
   }
@@ -133,7 +139,7 @@
   async function copyFix(text?: string): Promise<void> {
     if (!text) return
     await navigator.clipboard.writeText(text)
-    toast.success('Perintah disalin. Tempel di PowerShell atau terminal.')
+    toast.success(t('Perintah disalin. Tempel di PowerShell atau terminal.'))
   }
 
   const modelOptions = $derived(
@@ -145,12 +151,13 @@
 
   /** Model Claude; alias lama dari versi sebelumnya tetap muncul supaya tidak hilang. */
   const claudeOptions = $derived(
-    CLAUDE_MODELS.some((m) => m.value === form.ai.claudeModel) || !form.ai.claudeModel
+    (CLAUDE_MODELS.some((m) => m.value === form.ai.claudeModel) || !form.ai.claudeModel
       ? CLAUDE_MODELS
       : [
-          { value: form.ai.claudeModel, label: claudeModelLabel(form.ai.claudeModel) },
+          { value: form.ai.claudeModel, label: t(claudeModelLabel(form.ai.claudeModel)) },
           ...CLAUDE_MODELS
         ]
+    ).map((m) => ({ ...m, description: m.description && t(m.description) }))
   )
 
   /** Model yang ditawarkan Codex CLI di komputer ini (dibaca dari cache Codex). */
@@ -226,23 +233,23 @@
 
   const isWindows = untrack(() => initial.platform === 'win32')
 
-  const executorOptions: { value: ExecutorKind; label: string; description: string }[] = [
+  const executorOptions: { value: ExecutorKind; label: string; description: string }[] = $derived([
     {
       value: 'direct',
-      label: 'Langsung ke server (disarankan)',
-      description: 'Tanpa WSL dan tanpa control node. Cukup aplikasi ini.'
+      label: t('Langsung ke server (disarankan)'),
+      description: t('Tanpa WSL dan tanpa control node. Cukup aplikasi ini.')
     },
     {
       value: 'wsl',
-      label: 'WSL di komputer ini',
-      description: 'Ansible dijalankan dari distro WSL.'
+      label: t('WSL di komputer ini'),
+      description: t('Ansible dijalankan dari distro WSL.')
     },
     {
       value: 'ssh',
-      label: 'Control node Linux lewat SSH',
-      description: 'Satu server Linux menjalankan Ansible ke server lain.'
+      label: t('Control node Linux lewat SSH'),
+      description: t('Satu server Linux menjalankan Ansible ke server lain.')
     }
-  ]
+  ])
 
   const authOptions: { value: SshAuthMethod; label: string }[] = [
     { value: 'key', label: 'Private key' },
@@ -250,9 +257,11 @@
     { value: 'agent', label: 'SSH agent' }
   ]
 
-  const secretLabel = $derived(form.ssh.authMethod === 'password' ? 'Password' : 'Passphrase key')
+  const secretLabel = $derived(
+    form.ssh.authMethod === 'password' ? 'Password' : t('Passphrase key')
+  )
   const distroOptions = $derived([
-    { value: '', label: 'Distro default' },
+    { value: '', label: t('Distro default') },
     ...distros.map((d) => ({ value: d, label: d }))
   ])
 
@@ -274,7 +283,7 @@
           aiKey: aiKey || undefined,
           telegramToken: telegramToken || undefined
         }),
-      'Pengaturan disimpan.'
+      t('Pengaturan disimpan.')
     )
     saving = false
     if (saved) {
@@ -290,7 +299,10 @@
   }
 
   async function clearSecret(): Promise<void> {
-    const saved = await attempt(() => settings.save({ ...form, secret: null }), 'Rahasia dihapus.')
+    const saved = await attempt(
+      () => settings.save({ ...form, secret: null }),
+      t('Rahasia dihapus.')
+    )
     if (saved) hasSecret = saved.hasSecret
   }
 </script>
@@ -318,7 +330,7 @@
           />
           <span class="text-xs text-zinc-500">
             {t(
-              'Menu, judul halaman, dan komponen umum sudah diterjemahkan. Bagian yang belum diterjemahkan tetap tampil dalam bahasa Indonesia.'
+              'Berlaku untuk seluruh aplikasi. Output perintah dan data dari server tampil apa adanya.'
             )}
           </span>
         </div>
@@ -326,25 +338,27 @@
     </Card>
 
     <Card
-      title="Berjalan di latar"
-      description="Supaya pemantauan server tetap jalan walau jendela Seasible ditutup."
+      title={t('Berjalan di latar')}
+      description={t('Supaya pemantauan server tetap jalan walau jendela Seasible ditutup.')}
     >
       <div class="flex flex-col gap-4">
         <Switch
-          label="Tetap berjalan di tray saat jendela ditutup"
-          description="Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, klik kanan ikon Seasible di tray lalu pilih Keluar."
+          label={t('Tetap berjalan di tray saat jendela ditutup')}
+          description={t(
+            'Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, klik kanan ikon Seasible di tray lalu pilih Keluar.'
+          )}
           bind:checked={form.background.runInBackground}
         />
         <Switch
-          label="Jalankan saat Windows menyala"
-          description="Seasible langsung aktif di tray setelah login, tanpa membuka jendela."
+          label={t('Jalankan saat Windows menyala')}
+          description={t('Seasible langsung aktif di tray setelah login, tanpa membuka jendela.')}
           disabled={!form.background.runInBackground}
           bind:checked={form.background.startAtLogin}
         />
       </div>
     </Card>
   {:else if tab === 'executor'}
-    <Card title="Executor" description="Tempat perintah ansible-playbook dijalankan.">
+    <Card title={t('Executor')} description={t('Tempat perintah ansible-playbook dijalankan.')}>
       <div class="flex flex-col gap-4">
         <Select
           label="Mode"
@@ -354,13 +368,14 @@
 
         {#if form.executor === 'ssh'}
           <p class="text-xs text-zinc-500">
-            Seasible terhubung ke satu server Linux yang sudah terpasang Ansible, lalu menjalankan
-            playbook dari sana ke semua host di inventory.
+            {t(
+              'Seasible terhubung ke satu server Linux yang sudah terpasang Ansible, lalu menjalankan playbook dari sana ke semua host di inventory.'
+            )}
           </p>
           {#if hostOptions.length}
             <Select
-              label="Pakai host dari inventory"
-              placeholder="Pilih host untuk mengisi otomatis"
+              label={t('Pakai host dari inventory')}
+              placeholder={t('Pilih host untuk mengisi otomatis')}
               options={hostOptions}
               bind:value={fromHostId}
               onchange={useHost}
@@ -368,17 +383,25 @@
             {#if copyPassphraseFrom}
               <p class="-mt-2 flex items-center gap-1.5 text-xs text-emerald-400">
                 <Icon name="lock" size={12} />
-                Passphrase key host ini ikut dipakai saat disimpan.
+                {t('Passphrase key host ini ikut dipakai saat disimpan.')}
               </p>
             {/if}
           {/if}
           <div class="grid grid-cols-[2fr_1fr] gap-4">
-            <Input label="Host control node" placeholder="10.0.0.5" bind:value={form.ssh.host} />
+            <Input
+              label={t('Host control node')}
+              placeholder="10.0.0.5"
+              bind:value={form.ssh.host}
+            />
             <Input label="Port" type="number" min="1" max="65535" bind:value={form.ssh.port} />
           </div>
           <div class="grid grid-cols-2 gap-4">
             <Input label="Username" placeholder="ansible" bind:value={form.ssh.username} />
-            <Select label="Autentikasi" options={authOptions} bind:value={form.ssh.authMethod} />
+            <Select
+              label={t('Autentikasi')}
+              options={authOptions}
+              bind:value={form.ssh.authMethod}
+            />
           </div>
 
           {#if form.ssh.authMethod === 'key'}
@@ -386,39 +409,42 @@
               label="Private key"
               placeholder="~/.ssh/id_ed25519"
               bind:value={form.ssh.privateKeyPath}
-              hint="Key di komputer ini untuk masuk ke control node. ~ berarti folder user Windows."
+              hint={t(
+                'Key di komputer ini untuk masuk ke control node. ~ berarti folder user Windows.'
+              )}
             />
           {/if}
 
           {#if form.ssh.authMethod !== 'agent'}
             <SecretInput
               label={secretLabel}
-              placeholder="Kosongkan bila tidak ada"
+              placeholder={t('Kosongkan bila tidak ada')}
               bind:value={secret}
               stored={hasSecret}
               onclear={clearSecret}
               hint={hasSecret
-                ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.'
-                : 'Disimpan terenkripsi oleh sistem operasi dan tidak bisa ditampilkan lagi.'}
+                ? t('Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.')
+                : t('Disimpan terenkripsi oleh sistem operasi dan tidak bisa ditampilkan lagi.')}
             />
           {/if}
 
           <Input
-            label="Folder kerja di control node"
+            label={t('Folder kerja di control node')}
             bind:value={form.ssh.workDir}
-            hint="File run sementara diletakkan di sini dan dihapus setelah selesai."
+            hint={t('File run sementara diletakkan di sini dan dihapus setelah selesai.')}
           />
         {:else if form.executor === 'wsl'}
           <p class="text-xs text-zinc-500">
-            Playbook dijalankan di distro WSL pada komputer ini. Pastikan Ansible sudah terpasang di
-            distro tersebut.
+            {t(
+              'Playbook dijalankan di distro WSL pada komputer ini. Pastikan Ansible sudah terpasang di distro tersebut.'
+            )}
           </p>
           <Select label="Distro" options={distroOptions} bind:value={form.wsl.distro} />
         {:else}
           <p class="text-xs text-zinc-500">
-            Seasible terhubung lewat SSH dari komputer ini ke tiap server memakai key di Inventory,
-            lalu menjalankan playbook di server itu sendiri. Ansible dipasang otomatis di server
-            saat run pertama (sekali saja). Tidak perlu memasang WSL atau menyiapkan control node.
+            {t(
+              'Seasible terhubung lewat SSH dari komputer ini ke tiap server memakai key di Inventory, lalu menjalankan playbook di server itu sendiri. Ansible dipasang otomatis di server saat run pertama (sekali saja). Tidak perlu memasang WSL atau menyiapkan control node.'
+            )}
           </p>
         {/if}
       </div>
@@ -427,7 +453,9 @@
     <Card title="Ansible">
       <Switch
         label="Host key checking"
-        description="Tolak koneksi ke server yang fingerprint SSH-nya belum dikenal. Matikan hanya untuk lab atau testing."
+        description={t(
+          'Tolak koneksi ke server yang fingerprint SSH-nya belum dikenal. Matikan hanya untuk lab atau testing.'
+        )}
         bind:checked={form.ansible.hostKeyChecking}
       />
     </Card>
@@ -435,11 +463,13 @@
     <ConnectionTestPanel />
   {:else if tab === 'ai'}
     <Card
-      title="Asisten AI"
-      description="Pilih otak asisten. Asisten bisa membaca kondisi server dan log; perintah ke server selalu menunggu izin Anda."
+      title={t('Asisten AI')}
+      description={t(
+        'Pilih otak asisten. Asisten bisa membaca kondisi server dan log; perintah ke server selalu menunggu izin Anda.'
+      )}
     >
       <div class="flex flex-col gap-4">
-        <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Provider AI">
+        <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('Provider AI')}>
           {#each AI_PROVIDERS as provider (provider.id)}
             {@const active = form.ai.provider === provider.id}
             <button
@@ -464,7 +494,7 @@
               </span>
               <span class="min-w-0">
                 <span class="block text-sm font-medium text-zinc-100">{provider.label}</span>
-                <span class="block text-xs leading-snug text-zinc-500">{provider.caption}</span>
+                <span class="block text-xs leading-snug text-zinc-500">{t(provider.caption)}</span>
               </span>
               {#if active}
                 <Icon name="check" class="absolute top-3 right-3 size-4 text-primary-400" />
@@ -475,9 +505,9 @@
 
         {#if form.ai.provider === 'claude'}
           <p class="text-xs leading-relaxed text-zinc-400">
-            Memakai Claude Code yang sudah login di komputer ini, jadi tidak lewat API dan tidak
-            perlu API key: kuotanya ikut langganan Claude Anda. Tool bawaan Claude Code dimatikan;
-            Claude hanya memakai tools Seasible.
+            {t(
+              'Memakai Claude Code yang sudah login di komputer ini, jadi tidak lewat API dan tidak perlu API key: kuotanya ikut langganan Claude Anda. Tool bawaan Claude Code dimatikan; Claude hanya memakai tools Seasible.'
+            )}
           </p>
           <div class="flex items-end gap-2">
             <Select
@@ -486,12 +516,13 @@
               bind:value={form.ai.claudeModel}
               class="flex-1"
             />
-            <Button icon="plug" loading={aiTesting} onclick={testAi}>Cek Claude Code</Button>
+            <Button icon="plug" loading={aiTesting} onclick={testAi}>{t('Cek Claude Code')}</Button>
           </div>
         {:else if form.ai.provider === 'codex'}
           <p class="text-xs leading-relaxed text-zinc-400">
-            Memakai Codex CLI yang login dengan akun ChatGPT (Plus/Pro/Team), tanpa API key. Codex
-            berjalan di folder kosong dengan sandbox baca-saja.
+            {t(
+              'Memakai Codex CLI yang login dengan akun ChatGPT (Plus/Pro/Team), tanpa API key. Codex berjalan di folder kosong dengan sandbox baca-saja.'
+            )}
           </p>
           <div class="flex items-end gap-2">
             {#if codexOptions.length}
@@ -507,35 +538,37 @@
             {:else}
               <Input
                 label="Model"
-                placeholder="Misalnya gpt-6.3-astra"
+                placeholder={t('Misalnya {example}', { example: 'gpt-6.3-astra' })}
                 mono
                 bind:value={form.ai.codexModel}
                 class="flex-1"
               />
             {/if}
-            <Button icon="plug" loading={aiTesting} onclick={testAi}>Cek Codex</Button>
+            <Button icon="plug" loading={aiTesting} onclick={testAi}>{t('Cek Codex')}</Button>
           </div>
         {:else}
           <Input
-            label="Alamat API"
+            label={t('Alamat API')}
             placeholder="http://localhost:20128/v1"
             mono
             bind:value={form.ai.baseUrl}
-            hint="9router: http://localhost:20128/v1. Bisa juga OpenAI, OpenRouter, atau Ollama (http://localhost:11434/v1)."
+            hint={t(
+              '9router: http://localhost:20128/v1. Bisa juga OpenAI, OpenRouter, atau Ollama (http://localhost:11434/v1).'
+            )}
           />
           <SecretInput
             label="API key"
-            placeholder="Kosongkan bila tidak perlu"
+            placeholder={t('Kosongkan bila tidak perlu')}
             bind:value={aiKey}
             stored={hasAiKey}
             onclear={async () => {
               const saved = await attempt(
                 () => settings.save({ ...form, aiKey: null }),
-                'API key dihapus.'
+                t('API key dihapus.')
               )
               if (saved) hasAiKey = saved.hasAiKey
             }}
-            hint="Untuk 9router: buat API key di dashboard 9router. Disimpan terenkripsi."
+            hint={t('Untuk 9router: buat API key di dashboard 9router. Disimpan terenkripsi.')}
           />
           <div class="flex items-end gap-2">
             {#if modelOptions.length}
@@ -548,13 +581,13 @@
             {:else}
               <Input
                 label="Model"
-                placeholder="Klik Tes koneksi untuk memilih"
+                placeholder={t('Klik Tes koneksi untuk memilih')}
                 mono
                 bind:value={form.ai.model}
                 class="flex-1"
               />
             {/if}
-            <Button icon="plug" loading={aiTesting} onclick={testAi}>Tes koneksi</Button>
+            <Button icon="plug" loading={aiTesting} onclick={testAi}>{t('Tes koneksi')}</Button>
           </div>
         {/if}
 
@@ -584,7 +617,7 @@
                   icon="copy"
                   onclick={() => copyFix(aiStatus?.fix)}
                 >
-                  Salin
+                  {t('Salin')}
                 </Button>
               </div>
             {/if}
@@ -594,19 +627,23 @@
     </Card>
   {:else if tab === 'alerts'}
     <Card
-      title="Notifikasi server"
-      description="Seasible mengecek semua server di latar, juga saat halaman Monitoring tidak dibuka, lalu memberi tahu masalah baru. Klik notifikasinya untuk langsung didiagnosa asisten AI."
+      title={t('Notifikasi server')}
+      description={t(
+        'Seasible mengecek semua server di latar, juga saat halaman Monitoring tidak dibuka, lalu memberi tahu masalah baru. Klik notifikasinya untuk langsung didiagnosa asisten AI.'
+      )}
     >
       <div class="flex flex-col gap-4">
         <Switch
-          label="Pantau server di latar"
-          description="Beri tahu saat server tidak bisa dihubungi, disk atau RAM hampir penuh, atau ada service yang gagal."
+          label={t('Pantau server di latar')}
+          description={t(
+            'Beri tahu saat server tidak bisa dihubungi, disk atau RAM hampir penuh, atau ada service yang gagal.'
+          )}
           bind:checked={form.alerts.enabled}
         />
         {#if form.alerts.enabled}
           <div class="grid gap-3 sm:grid-cols-3">
             <Select
-              label="Cek"
+              label={t('Cek')}
               options={ALERT_INTERVALS}
               bind:value={form.alerts.intervalMinutes}
             />
@@ -633,11 +670,11 @@
       {#if dirty}
         <span class="flex items-center gap-1.5 text-xs text-amber-400">
           <span class="size-1.5 rounded-full bg-amber-400"></span>
-          Ada perubahan yang belum disimpan
+          {t('Ada perubahan yang belum disimpan')}
         </span>
       {/if}
       <Button variant="primary" type="submit" icon="save" loading={saving}>
-        Simpan pengaturan
+        {t('Simpan pengaturan')}
       </Button>
     </div>
   {/if}

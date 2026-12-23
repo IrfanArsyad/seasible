@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { Handle, Position, type NodeProps } from '@xyflow/svelte'
   import type { FlowNode } from '../../../stores/workflows.svelte'
   import { provisioning } from '../../../stores/provisioning.svelte'
@@ -18,12 +19,12 @@
     isTarget
       ? data.limit
         ? `Target: ${data.limit}`
-        : 'Target: semua host'
+        : t('Target: semua host')
       : recipe
         ? data.label !== recipe.label
-          ? recipe.label
-          : CATEGORY_LABELS[recipe.category]
-        : 'Resep tidak dikenal'
+          ? t(recipe.label)
+          : t(CATEGORY_LABELS[recipe.category])
+        : t('Resep tidak dikenal')
   )
 </script>
 
@@ -47,7 +48,9 @@
   </div>
 
   <div class="min-w-0 flex-1">
-    <p class="truncate text-[13px] font-semibold text-zinc-50">{data.label || 'Tanpa nama'}</p>
+    <p class="truncate text-[13px] font-semibold text-zinc-50">
+      {t(data.label) || t('Tanpa nama')}
+    </p>
     <p class="truncate text-[11px] text-zinc-500">{subtitle}</p>
   </div>
 
@@ -55,8 +58,8 @@
     <!-- Hapus cepat: muncul saat node disorot atau dipilih. Undo (Ctrl+Z) bisa mengembalikannya. -->
     <button
       type="button"
-      aria-label="Hapus langkah"
-      title="Hapus (Ctrl+Z untuk batal)"
+      aria-label={t('Hapus langkah')}
+      title={t('Hapus (Ctrl+Z untuk batal)')}
       class={[
         'nodrag nopan absolute -top-2.5 -right-2.5 z-10 flex size-5 items-center justify-center rounded-full border border-red-500/40 bg-card text-red-400 shadow-popover transition-[opacity,background-color,color]',
         'hover:border-red-500/60 hover:bg-red-500 hover:text-solid-white',
@@ -99,7 +102,7 @@
     <span
       class="absolute -top-2 left-3 rounded-full bg-primary-500 px-1.5 py-px text-[9px] font-bold tracking-wider text-on-primary uppercase"
     >
-      Mulai
+      {t('Mulai')}
     </span>
   {/if}
 

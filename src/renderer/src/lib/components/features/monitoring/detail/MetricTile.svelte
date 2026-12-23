@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../../i18n/index.svelte'
   import { Icon, Sparkline, type IconName, type SparkHue, type SparkPoint } from '../../../ui'
 
   /**
@@ -75,7 +76,7 @@
   {/if}
   {#if points}
     <Sparkline
-      label={`Riwayat ${label}`}
+      label={t('Riwayat {label}', { label })}
       {points}
       height={44}
       {format}

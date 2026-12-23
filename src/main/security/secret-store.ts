@@ -1,4 +1,5 @@
 import { safeStorage } from 'electron'
+import { t } from '../app/locale'
 import { JsonStore } from '../storage/json-store'
 
 export interface SecretStore {
@@ -35,7 +36,7 @@ export class SafeSecretStore implements SecretStore {
   async set(key: string, value: string): Promise<void> {
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error(
-        'Enkripsi sistem operasi tidak tersedia, rahasia tidak bisa disimpan dengan aman.'
+        t('Enkripsi sistem operasi tidak tersedia, rahasia tidak bisa disimpan dengan aman.')
       )
     }
     const encrypted = safeStorage.encryptString(value).toString('base64')

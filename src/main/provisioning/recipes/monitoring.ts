@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import { allowFromError } from '@shared/validation'
 import {
   accessInfo,
@@ -37,29 +38,32 @@ export const zabbixAgentRecipe: Recipe = {
   meta: {
     id: 'zabbix-agent',
     label: 'Zabbix Agent 2',
-    description:
-      'Kirim data server ini (CPU, RAM, disk, service) ke Zabbix server. Dari repo resmi Zabbix 7.0 LTS, cocok untuk Zabbix server 7.x dan 8.0.',
+    description: tk(
+      'Kirim data server ini (CPU, RAM, disk, service) ke Zabbix server. Dari repo resmi Zabbix 7.0 LTS, cocok untuk Zabbix server 7.x dan 8.0.'
+    ),
     category: 'monitoring',
     options: [
       {
         key: 'server',
-        label: 'Alamat Zabbix server',
+        label: tk('Alamat Zabbix server'),
         type: 'text',
         default: '',
         placeholder: '203.0.113.10',
-        hint: 'IP atau nama host Zabbix server, pisahkan dengan koma. Bila Zabbix server (Docker) ada di mesin ini juga, isi 127.0.0.1, 172.16.0.0/12.',
+        hint: tk(
+          'IP atau nama host Zabbix server, pisahkan dengan koma. Bila Zabbix server (Docker) ada di mesin ini juga, isi 127.0.0.1, 172.16.0.0/12.'
+        ),
         pattern: '^[A-Za-z0-9.:/,\\s-]*$',
-        patternMessage: 'Isi IP, CIDR, atau nama host, pisahkan dengan koma.'
+        patternMessage: tk('Isi IP, CIDR, atau nama host, pisahkan dengan koma.')
       },
       {
         key: 'hostname',
-        label: 'Nama host di Zabbix',
+        label: tk('Nama host di Zabbix'),
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk nama di inventory',
-        hint: 'Harus sama persis dengan "Host name" saat host ditambahkan di Zabbix.',
+        placeholder: tk('Kosongkan untuk nama di inventory'),
+        hint: tk('Harus sama persis dengan "Host name" saat host ditambahkan di Zabbix.'),
         pattern: '^[A-Za-z0-9._ -]*$',
-        patternMessage: 'Gunakan huruf, angka, titik, spasi, garis bawah, atau tanda hubung.'
+        patternMessage: tk('Gunakan huruf, angka, titik, spasi, garis bawah, atau tanda hubung.')
       }
     ]
   },
@@ -150,23 +154,24 @@ export const zabbixServerRecipe: Recipe = {
   meta: {
     id: 'zabbix-server',
     label: 'Zabbix Server',
-    description:
-      'Server monitoring lengkap: dashboard, grafik, alert (email, Telegram). Berjalan di Docker bersama PostgreSQL dan panel web.',
+    description: tk(
+      'Server monitoring lengkap: dashboard, grafik, alert (email, Telegram). Berjalan di Docker bersama PostgreSQL dan panel web.'
+    ),
     category: 'monitoring',
     options: [
       {
         key: 'version',
-        label: 'Versi',
+        label: tk('Versi'),
         type: 'select',
         default: '7.0',
         choices: [
-          { value: '7.0', label: '7.0 LTS (stabil)' },
-          { value: '8.0', label: '8.0 LTS (terbaru)' }
+          { value: '7.0', label: tk('7.0 LTS (stabil)') },
+          { value: '8.0', label: tk('8.0 LTS (terbaru)') }
         ],
-        hint: 'Naik versi aman (database di-upgrade otomatis). Turun versi tidak didukung.'
+        hint: tk('Naik versi aman (database di-upgrade otomatis). Turun versi tidak didukung.')
       },
       panelOption(8085),
-      portOption(8085, 'Port panel'),
+      portOption(8085, tk('Port panel')),
       timezoneOption()
     ]
   },
@@ -208,19 +213,22 @@ export const nodeExporterRecipe: Recipe = {
   meta: {
     id: 'node-exporter',
     label: 'Prometheus Node Exporter',
-    description:
-      'Metrik server (CPU, RAM, disk, jaringan) untuk Prometheus atau Grafana di port 9100.',
+    description: tk(
+      'Metrik server (CPU, RAM, disk, jaringan) untuk Prometheus atau Grafana di port 9100.'
+    ),
     category: 'monitoring',
     options: [
       {
         key: 'allowFrom',
-        label: 'Izinkan dari',
+        label: tk('Izinkan dari'),
         type: 'text',
         default: '',
-        placeholder: 'IP Prometheus, misalnya 203.0.113.5',
-        hint: 'Kosongkan bila hanya dibaca dari server ini sendiri (paling aman). Isi any untuk semua alamat.',
+        placeholder: tk('IP Prometheus, misalnya 203.0.113.5'),
+        hint: tk(
+          'Kosongkan bila hanya dibaca dari server ini sendiri (paling aman). Isi any untuk semua alamat.'
+        ),
         pattern: '^[0-9A-Za-z.:/]*$',
-        patternMessage: 'Isi IP, CIDR, atau any.'
+        patternMessage: tk('Isi IP, CIDR, atau any.')
       }
     ]
   },
@@ -276,10 +284,11 @@ export const grafanaRecipe: Recipe = {
   meta: {
     id: 'grafana',
     label: 'Grafana',
-    description:
-      'Dashboard grafik untuk data Prometheus, Zabbix, database, dan lainnya. Berjalan di Docker.',
+    description: tk(
+      'Dashboard grafik untuk data Prometheus, Zabbix, database, dan lainnya. Berjalan di Docker.'
+    ),
     category: 'monitoring',
-    options: [panelOption(3000), portOption(3000, 'Port panel')]
+    options: [panelOption(3000), portOption(3000, tk('Port panel'))]
   },
   tasks(v) {
     const publicPanel = v.text('panel') === 'public'

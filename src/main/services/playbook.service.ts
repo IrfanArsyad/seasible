@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { PlaybookFile, PlaybookMeta } from '@shared/types'
 import { PLAYBOOK_FILENAME } from '@shared/validation'
 import { SAMPLE_PLAYBOOKS } from '../ansible/sample-playbooks'
+import { t } from '../app/locale'
 
 /** Penanda bahwa koleksi contoh versi ini sudah pernah dipasang ke workspace. */
 const SAMPLES_MARK = '.samples-v1'
@@ -40,7 +41,7 @@ export class PlaybookService {
       return { name, content: await readFile(this.resolve(name), 'utf8') }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new Error(`Playbook "${name}" tidak ditemukan.`, { cause: error })
+        throw new Error(t('Playbook "{name}" tidak ditemukan.', { name }), { cause: error })
       }
       throw error
     }
@@ -53,7 +54,7 @@ export class PlaybookService {
     const isNew = !originalName
 
     if ((isNew || isRename) && (await this.exists(target))) {
-      throw new Error(`Playbook "${file.name}" sudah ada.`)
+      throw new Error(t('Playbook "{name}" sudah ada.', { name: file.name }))
     }
     if (isRename) await rename(this.resolve(originalName!), target)
 
@@ -80,7 +81,9 @@ export class PlaybookService {
   private resolve(name: string): string {
     if (!PLAYBOOK_FILENAME.test(name)) {
       throw new Error(
-        'Nama playbook harus diakhiri .yml atau .yaml, dan hanya berisi huruf, angka, titik, garis bawah, atau tanda hubung.'
+        t(
+          'Nama playbook harus diakhiri .yml atau .yaml, dan hanya berisi huruf, angka, titik, garis bawah, atau tanda hubung.'
+        )
       )
     }
     return join(this.directory, name)

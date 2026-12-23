@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { terminals } from '../../../stores/terminal.svelte'
   import { attempt } from '../../../utils/action'
   import { Button, Card, EmptyState, Icon, Input } from '../../ui'
@@ -29,8 +30,10 @@
 </script>
 
 <Card
-  title="Panel web di server"
-  description="Buka panel yang berjalan di server (misalnya wg-easy) tanpa membuka port ke internet. Lalu lintasnya lewat koneksi SSH ke server."
+  title={t('Panel web di server')}
+  description={t(
+    'Buka panel yang berjalan di server (misalnya wg-easy) tanpa membuka port ke internet. Lalu lintasnya lewat koneksi SSH ke server.'
+  )}
   class="min-h-0"
 >
   {#snippet actions()}
@@ -39,14 +42,14 @@
         size="icon-sm"
         variant="ghost"
         icon="x"
-        tooltip="Sembunyikan panel"
+        tooltip={t('Sembunyikan panel')}
         onclick={onclose}
       />
     {/if}
   {/snippet}
   <form class="flex items-end gap-2" onsubmit={open}>
     <Input
-      label={hostName ? `Port panel di ${hostName}` : 'Port panel di server'}
+      label={hostName ? t('Port panel di {name}', { name: hostName }) : t('Port panel di server')}
       bind:value={port}
       mono
       inputmode="numeric"
@@ -60,7 +63,7 @@
       loading={opening}
       disabled={!hostId || !portValid}
     >
-      Buka
+      {t('Buka')}
     </Button>
   </form>
 
@@ -71,21 +74,23 @@
         <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
           <div class="min-w-0">
             <p class="truncate text-sm text-zinc-200">{tunnel.hostName}</p>
-            <p class="truncate text-xs text-zinc-500">Panel port {tunnel.remotePort}</p>
+            <p class="truncate text-xs text-zinc-500">
+              {t('Panel port {port}', { port: tunnel.remotePort })}
+            </p>
           </div>
           <div class="flex shrink-0 gap-1">
             <Button
               size="icon-sm"
               variant="ghost"
               icon="external"
-              tooltip="Buka panel di browser"
+              tooltip={t('Buka panel di browser')}
               onclick={() => window.open(tunnel.url, '_blank')}
             />
             <Button
               size="icon-sm"
               variant="ghost"
               icon="x"
-              tooltip="Tutup akses panel"
+              tooltip={t('Tutup akses panel')}
               onclick={() => attempt(() => terminals.closeTunnel(tunnel.id))}
             />
           </div>
@@ -95,10 +100,10 @@
       <EmptyState
         compact
         icon="link"
-        title="Belum ada panel yang dibuka"
+        title={t('Belum ada panel yang dibuka')}
         description={hostId
-          ? 'Isi port panel lalu Buka. Panel server terbuka di browser.'
-          : 'Pilih server dulu.'}
+          ? t('Isi port panel lalu Buka. Panel server terbuka di browser.')
+          : t('Pilih server dulu.')}
       />
     {/each}
   </div>

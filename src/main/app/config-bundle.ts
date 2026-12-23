@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
+import { t } from './locale'
 
 /**
  * Paket konfigurasi untuk pindah komputer atau cadangan manual. Rahasia (password, passphrase,
@@ -83,7 +84,8 @@ export async function buildBundle(root: string, appVersion: string): Promise<Con
       const size = (await stat(file)).size
       if (size > MAX_FILE) continue
       total += size
-      if (total > MAX_TOTAL) throw new Error('Konfigurasi terlalu besar untuk diekspor (> 50 MB).')
+      if (total > MAX_TOTAL)
+        throw new Error(t('Konfigurasi terlalu besar untuk diekspor (> 50 MB).'))
       files[toPosix(relative(root, file))] = await readFile(file, 'utf8')
     }
   }
@@ -109,18 +111,18 @@ export function parseBundle(text: string): ConfigBundle {
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('File ini bukan JSON yang valid.')
+    throw new Error(t('File ini bukan JSON yang valid.'))
   }
   const bundle = data as Partial<ConfigBundle>
   if (bundle?.format !== BUNDLE_FORMAT || typeof bundle.files !== 'object' || !bundle.files)
-    throw new Error('File ini bukan ekspor konfigurasi Seasible.')
+    throw new Error(t('File ini bukan ekspor konfigurasi Seasible.'))
   if (typeof bundle.version !== 'number' || bundle.version > BUNDLE_VERSION)
-    throw new Error('Ekspor ini dari versi Seasible yang lebih baru. Perbarui aplikasi dulu.')
+    throw new Error(t('Ekspor ini dari versi Seasible yang lebih baru. Perbarui aplikasi dulu.'))
   for (const [path, content] of Object.entries(bundle.files)) {
-    if (!allowedPath(path)) throw new Error(`Isi paket tidak dikenal: ${path}`)
+    if (!allowedPath(path)) throw new Error(t('Isi paket tidak dikenal: {path}', { path }))
     const json = path.endsWith('.json') && !path.startsWith('workspace/')
     if (json ? typeof content !== 'object' || content === null : typeof content !== 'string')
-      throw new Error(`Isi ${path} rusak.`)
+      throw new Error(t('Isi {path} rusak.', { path }))
   }
   return bundle as ConfigBundle
 }

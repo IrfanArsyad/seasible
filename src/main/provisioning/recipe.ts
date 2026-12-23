@@ -1,3 +1,4 @@
+import { tk, translate } from '@shared/i18n'
 import type { RecipeMeta, RecipeOption, RecipeOptionValue, RunAccess } from '@shared/types'
 import { portError } from '@shared/validation'
 import { ACCESS_MARKER } from '../ansible/run-output'
@@ -47,25 +48,35 @@ export class RecipeValues {
 export const PATTERNS = {
   packageList: {
     pattern: '^[A-Za-z0-9.+_:,\\s-]*$',
-    patternMessage: 'Pisahkan nama paket dengan koma.'
+    patternMessage: tk('Pisahkan nama paket dengan koma.')
   },
   version: {
     pattern: '^[A-Za-z0-9._*/-]+$',
-    patternMessage: 'Hanya huruf, angka, titik, dan tanda hubung.'
+    patternMessage: tk('Hanya huruf, angka, titik, dan tanda hubung.')
   },
   unixUser: {
     pattern: '^([a-z_][a-z0-9_-]*)?$',
-    patternMessage: 'Gunakan huruf kecil, angka, garis bawah, atau tanda hubung.'
+    patternMessage: tk('Gunakan huruf kecil, angka, garis bawah, atau tanda hubung.')
   },
   identifier: {
     pattern: '^([A-Za-z_][A-Za-z0-9_]*)?$',
-    patternMessage: 'Gunakan huruf, angka, dan garis bawah, diawali huruf.'
+    patternMessage: tk('Gunakan huruf, angka, dan garis bawah, diawali huruf.')
   },
   port: {
     pattern: '^[0-9]{0,5}$',
-    patternMessage: 'Isi angka port 1–65535.'
+    patternMessage: tk('Isi angka port 1–65535.')
   }
 } as const
+
+export type OptionHint = Pick<RecipeOption, 'hint' | 'hintI18n'>
+
+/**
+ * Petunjuk opsi yang berparameter. `text` adalah kunci terjemahan (ditandai `tk`), misalnya
+ * `Bawaan {port}.`; `hint` diisi teks jadinya untuk AI dan tampilan bahasa Indonesia.
+ */
+export function paramHint(text: string, params: Record<string, string | number>): OptionHint {
+  return { hint: translate('id', text, params), hintI18n: { text, params } }
+}
 
 /** Isian port custom dengan nilai bawaan. Dibaca dengan `values.port('port', bawaan)`. */
 export function portOption(defaultPort: number, label = 'Port', hint?: string): RecipeOption {
@@ -75,7 +86,11 @@ export function portOption(defaultPort: number, label = 'Port', hint?: string): 
     type: 'text',
     default: String(defaultPort),
     placeholder: String(defaultPort),
-    hint: hint ?? `Bawaan ${defaultPort}. Ganti bila port itu sudah dipakai aplikasi lain.`,
+    ...(hint
+      ? { hint }
+      : paramHint(tk('Bawaan {port}. Ganti bila port itu sudah dipakai aplikasi lain.'), {
+          port: defaultPort
+        })),
     ...PATTERNS.port
   }
 }
@@ -200,13 +215,16 @@ export function ensureDocker(): AnsibleTask[] {
 export function panelOption(port: number): RecipeOption {
   return {
     key: 'panel',
-    label: 'Akses panel web',
+    label: tk('Akses panel web'),
     type: 'select',
     default: 'tunnel',
     choices: [
-      { value: 'tunnel', label: 'Hanya lewat Seasible (aman)' },
-      { value: 'public', label: 'Terbuka ke internet' }
+      { value: 'tunnel', label: tk('Hanya lewat Seasible (aman)') },
+      { value: 'public', label: tk('Terbuka ke internet') }
     ],
-    hint: `Mode aman: buka dari menu Terminal, bagian "Panel web di server" (port bawaan ${port}).`
+    ...paramHint(
+      tk('Mode aman: buka dari menu Terminal, bagian "Panel web di server" (port bawaan {port}).'),
+      { port }
+    )
   }
 }

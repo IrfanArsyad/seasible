@@ -26,7 +26,7 @@
 
 **Seasible** is a Windows desktop app for managing Linux servers with [Ansible](https://www.ansible.com/) through a graphical interface. It imports servers from `~/.ssh/config`, monitors CPU, RAM, and disk directly over SSH, installs packages and firewall rules with a checkbox, manages PostgreSQL and MySQL databases, and builds automation workflows on a visual canvas. Its AI assistant checks and fixes servers from plain-language requests, and every change waits for your approval. Made by [studiolab.id](https://studiolab.id).
 
-> The app interface is in Indonesian, with an English option in progress: menus, page titles, and common components are already translated (switch with the **ID/EN** button in the title bar). The AI assistant replies in the language you write in.
+> The app interface starts in Indonesian and can be switched to English with the **ID/EN** button in the title bar. The AI assistant replies in the language you write in.
 
 ## Download
 
@@ -50,6 +50,7 @@ Windows SmartScreen may warn you because the installer is not code-signed yet. C
 | **AI assistant** | Ask or instruct in plain language (mention servers with `@`). The AI reads logs, services, and configuration, then proposes fixes that you approve first. Uses Claude Code, Codex, or any OpenAI-compatible API, with a model picker. |
 | **SQL from the assistant** | The assistant runs SQL queries and imports `.sql`/`.sql.gz` dumps on MySQL/MariaDB and PostgreSQL. Database logins are resolved on the server, so the AI never sees database passwords. Read-only queries run inside a read-only transaction. |
 | **Upload local files** | Ask the assistant to send a file from your Windows drive (for example `D:\backup\db.sql.gz`) to a server. Uploads use verified 8 MiB chunks, reconnect automatically, and resume after a dropped connection. |
+| **File manager** | Browse server files, upload by dragging from Explorer, download files or whole folders, edit text files in place, create folders, rename, and delete. Transfers use 8 MiB chunks with SHA-256 checks and resume after a dropped connection. |
 | **Server monitoring** | CPU, RAM, disk, network, top processes, and failed systemd services, directly over SSH with no agent. |
 | **Alerts** | Server down, disk or RAM almost full, and failed services, delivered as Windows notifications and to Telegram, with an AI Diagnose button. |
 | **Inventory** | Import `~/.ssh/config`. OpenSSH and PuTTY `.ppk` private keys, key passphrases, and per-host sudo passwords, all stored encrypted. **Test connection** checks login and root access before you save a host. |
@@ -95,7 +96,7 @@ Passwords, passphrases, and tokens are encrypted by Windows (DPAPI) and never sh
 No. Every other feature works without AI. The assistant turns on when you connect Claude Code, Codex, or an OpenAI-compatible API in Settings.
 
 **Is the interface available in English?**
-Partly, and growing. Click **ID/EN** in the title bar (or Settings › General) to switch. Menus, page titles, the status bar, and common components are translated; the rest still shows in Indonesian until it is translated. The AI assistant answers in the language you write in.
+Yes. Click **ID/EN** in the title bar (or Settings › General) to switch. Menus, pages, dialogs, and app messages are translated; some step titles in AI assistant approvals and history still show in Indonesian. The AI assistant answers in the language you write in.
 
 **How do updates work?**
 Seasible checks for a new version on start and every 6 hours, notifies you, and installs it after you agree. Your data is backed up automatically before updating.
@@ -233,6 +234,7 @@ src/
 │   ├── database/            # Validation, playbooks, and parsers for users/databases
 │   ├── monitoring/          # Metrics collector script and its parser
 │   ├── ai/                  # AI assistant: prompts, tools (server, SQL, upload, Cloudflare)
+│   ├── files/               # Server file operations, resumable upload/download engine, folder archives
 │   ├── ssh/                 # ~/.ssh/config, private keys (incl. PuTTY .ppk), SSH connections, host keys
 │   ├── storage/             # JsonStore: JSON files with atomic writes
 │   └── security/            # Encrypted secret storage (safeStorage)

@@ -6,6 +6,8 @@ import type {
   CloneScan,
   CloneTarget
 } from '@shared/types'
+import { tk } from '@shared/i18n'
+import { t } from '../app/locale'
 
 /**
  * Pemindaian server sumber untuk clone. Hanya membaca. Output dibagi per bagian `@@nama`.
@@ -274,7 +276,6 @@ export function packageList(manual: string[]): string[] {
   return manual.map((p) => p.trim()).filter((p) => p && !SKIP_PACKAGE.test(p))
 }
 
-const plural = (n: number, word: string): string => `${n} ${word}`
 const sample = (list: string[], max = 6): string =>
   list.length > max ? `${list.slice(0, max).join(', ')}, +${list.length - max}` : list.join(', ')
 
@@ -324,37 +325,37 @@ export function parseScan(
   items.push({
     id: 'system',
     group: 'system',
-    label: 'Zona waktu dan swap',
+    label: t('Zona waktu dan swap'),
     detail:
       [
-        timezone && `zona waktu ${timezone}`,
+        timezone && t('zona waktu {timezone}', { timezone }),
         swapBytes > 0 && `swapfile ${Math.round(swapBytes / 1024 ** 2)} MB`
       ]
         .filter(Boolean)
-        .join(', ') || 'Pengaturan dasar sistem',
+        .join(', ') || t('Pengaturan dasar sistem'),
     selected: true
   })
   if (repos.length)
     items.push({
       id: 'repos',
       group: 'system',
-      label: 'Repository APT tambahan',
-      detail: sample(repos.filter((r) => !r.startsWith('key:'))) || 'Kunci repository',
+      label: t('Repository APT tambahan'),
+      detail: sample(repos.filter((r) => !r.startsWith('key:'))) || t('Kunci repository'),
       selected: true
     })
   if (packages.length)
     items.push({
       id: 'packages',
       group: 'system',
-      label: 'Paket yang dipasang',
-      detail: `${plural(packages.length, 'paket')}: ${sample(packages, 8)}`,
+      label: t('Paket yang dipasang'),
+      detail: `${t('{n} paket', { n: packages.length })}: ${sample(packages, 8)}`,
       selected: true
     })
   if (snaps.length)
     items.push({
       id: 'snaps',
       group: 'system',
-      label: 'Paket Snap',
+      label: t('Paket Snap'),
       detail: sample(snaps),
       selected: true
     })
@@ -368,7 +369,7 @@ export function parseScan(
     items.push({
       id: 'users',
       group: 'users',
-      label: 'User Linux, password, dan SSH key',
+      label: t('User Linux, password, dan SSH key'),
       detail: `${sample(users.map((u) => u.name))}${keyCount ? ` · ${keyCount} SSH key` : ''}`,
       selected: true
     })
@@ -391,16 +392,16 @@ export function parseScan(
     items.push({
       id: 'configs',
       group: 'config',
-      label: 'Konfigurasi layanan (/etc)',
+      label: t('Konfigurasi layanan (/etc)'),
       detail: [
         sample(etcDirs.filter((d) => !d.startsWith('cron') && d !== 'systemd/system')),
-        conffiles.length && `${conffiles.length} file konfigurasi yang diubah`
+        conffiles.length && t('{n} file konfigurasi yang diubah', { n: conffiles.length })
       ]
         .filter(Boolean)
         .join(' · '),
       sizeKb: etcKb,
       selected: true,
-      warning: 'Konfigurasi SSH, jaringan, hostname, dan fstab sengaja tidak disalin.'
+      warning: t('Konfigurasi SSH, jaringan, hostname, dan fstab sengaja tidak disalin.')
     })
 
   const units = get('units')
@@ -410,10 +411,10 @@ export function parseScan(
     items.push({
       id: 'services',
       group: 'config',
-      label: 'Service, timer, dan cron job',
+      label: t('Service, timer, dan cron job'),
       detail: [
-        units.length && `${plural(units.length, 'unit buatan sendiri')}: ${sample(units, 4)}`,
-        enabled.length && `${plural(enabled.length, 'service aktif')}`,
+        units.length && `${t('{n} unit buatan sendiri', { n: units.length })}: ${sample(units, 4)}`,
+        enabled.length && t('{n} service aktif', { n: enabled.length }),
         crontabs.length && `crontab ${sample(crontabs)}`
       ]
         .filter(Boolean)
@@ -426,7 +427,7 @@ export function parseScan(
     items.push({
       id: 'ssl',
       group: 'config',
-      label: "Sertifikat SSL (Let's Encrypt)",
+      label: t("Sertifikat SSL (Let's Encrypt)"),
       detail: sample(certs),
       selected: true
     })
@@ -440,10 +441,12 @@ export function parseScan(
     items.push({
       id: 'firewall',
       group: 'config',
-      label: 'Aturan firewall (UFW)',
-      detail: `${plural(ufw.rules.length, 'aturan')}${ufw.active ? ', aktif' : ', tidak aktif'}`,
+      label: t('Aturan firewall (UFW)'),
+      detail: ufw.active
+        ? t('{n} aturan, aktif', { n: ufw.rules.length })
+        : t('{n} aturan, tidak aktif', { n: ufw.rules.length }),
       selected: true,
-      warning: 'Port SSH server baru selalu dibuka lebih dulu supaya akses tidak terkunci.'
+      warning: t('Port SSH server baru selalu dibuka lebih dulu supaya akses tidak terkunci.')
     })
 
   const sizeLines = get('sizes')
@@ -457,12 +460,14 @@ export function parseScan(
       id: `path:${path}`,
       group: 'apps',
       label: path,
-      detail:
-        APP_LABEL[path] ?? (mounts.has(path) ? 'Disk terpisah (mount)' : 'Folder di luar standar'),
+      detail: t(
+        APP_LABEL[path] ??
+          (mounts.has(path) ? tk('Disk terpisah (mount)') : tk('Folder di luar standar'))
+      ),
       sizeKb: kb,
       selected: true,
       warning: mounts.has(path)
-        ? 'Folder ini disk terpisah di server lama. Di server baru isinya masuk ke disk utama.'
+        ? t('Folder ini disk terpisah di server lama. Di server baru isinya masuk ke disk utama.')
         : undefined
     })
   }
@@ -482,8 +487,8 @@ export function parseScan(
       group: 'database',
       label: 'PostgreSQL',
       detail: `${pgLines.find((l) => l.startsWith('version'))?.slice(8)} · ${
-        pgDatabases.length ? sample(pgDatabases) : 'hanya user dan database bawaan'
-      } · semua user dan password ikut`,
+        pgDatabases.length ? sample(pgDatabases) : t('hanya user dan database bawaan')
+      } · ${t('semua user dan password ikut')}`,
       sizeKb: Math.round(kb),
       selected: true
     })
@@ -502,7 +507,7 @@ export function parseScan(
       id: 'mysql',
       group: 'database',
       label: 'MySQL / MariaDB',
-      detail: `${mysqlDatabases.length ? sample(mysqlDatabases) : 'tidak ada database aplikasi'} · user dan hak akses ikut`,
+      detail: `${mysqlDatabases.length ? sample(mysqlDatabases) : t('tidak ada database aplikasi')} · ${t('user dan hak akses ikut')}`,
       sizeKb: Math.round(kb),
       selected: true
     })
@@ -546,40 +551,55 @@ export function parseScan(
     items.push({
       id: 'docker',
       group: 'docker',
-      label: 'Docker: project compose dan volume',
+      label: t('Docker: project compose dan volume'),
       detail: [
         composeProjects.length &&
-          `${plural(composeProjects.length, 'project')}: ${sample(composeProjects.map((p) => p.name))}`,
-        volumes.length && plural(volumes.length, 'volume'),
-        `${plural(containers.length, 'container')}`
+          `${t('{n} project', { n: composeProjects.length })}: ${sample(composeProjects.map((p) => p.name))}`,
+        volumes.length && t('{n} volume', { n: volumes.length }),
+        t('{n} container', { n: containers.length })
       ]
         .filter(Boolean)
         .join(' · '),
       sizeKb: volumeKb,
       selected: true,
       warning: loose.length
-        ? `${loose.length} container dibuat tanpa compose (${sample(
-            loose.map((c) => c.name),
-            4
-          )}): volumenya ikut disalin, tetapi containernya perlu dibuat ulang dengan docker run.`
+        ? t(
+            '{n} container dibuat tanpa compose ({names}): volumenya ikut disalin, tetapi containernya perlu dibuat ulang dengan docker run.',
+            {
+              n: loose.length,
+              names: sample(
+                loose.map((c) => c.name),
+                4
+              )
+            }
+          )
         : undefined
     })
     for (const c of loose)
       manual.push(
-        `Container ${c.name} (${c.image}) dibuat tanpa docker compose. Buat ulang dengan perintah docker run yang sama di server baru.`
+        t(
+          'Container {name} ({image}) dibuat tanpa docker compose. Buat ulang dengan perintah docker run yang sama di server baru.',
+          { name: c.name, image: c.image }
+        )
       )
   }
 
   if (pm2Homes.length)
     manual.push(
-      `PM2 dipakai di ${pm2Homes.join(', ')}: daftar proses dipulihkan otomatis (pm2 resurrect) bila folder home ikut disalin.`
+      t(
+        'PM2 dipakai di {homes}: daftar proses dipulihkan otomatis (pm2 resurrect) bila folder home ikut disalin.',
+        { homes: pm2Homes.join(', ') }
+      )
     )
   for (const path of mounts)
     manual.push(
-      `${path} adalah disk terpisah di server lama. Tambahkan disk serupa di server baru bila datanya besar.`
+      t(
+        '{path} adalah disk terpisah di server lama. Tambahkan disk serupa di server baru bila datanya besar.',
+        { path }
+      )
     )
   manual.push(
-    'Alamat IP berubah: arahkan DNS domain ke IP server baru setelah clone selesai dan dicek.'
+    t('Alamat IP berubah: arahkan DNS domain ke IP server baru setelah clone selesai dan dicek.')
   )
 
   const domains = [
@@ -629,12 +649,12 @@ export function parseScan(
 }
 
 const APP_LABEL: Record<string, string> = {
-  '/var/www': 'Website dan aplikasi web',
-  '/srv': 'Data layanan',
-  '/opt': 'Aplikasi yang dipasang manual',
-  '/usr/local': 'Program dan skrip buatan sendiri (/usr/local/bin, npm global)',
-  '/root': 'Home root: skrip, .env, kredensial Docker, project',
-  '/home': 'Home semua user: project, .env, nvm, PM2'
+  '/var/www': tk('Website dan aplikasi web'),
+  '/srv': tk('Data layanan'),
+  '/opt': tk('Aplikasi yang dipasang manual'),
+  '/usr/local': tk('Program dan skrip buatan sendiri (/usr/local/bin, npm global)'),
+  '/root': tk('Home root: skrip, .env, kredensial Docker, project'),
+  '/home': tk('Home semua user: project, .env, nvm, PM2')
 }
 
 /** Pola exclude tar sederhana: `etc/passwd*` atau `etc/ssh`. */

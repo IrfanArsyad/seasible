@@ -42,6 +42,7 @@ import type { HostConnector } from '../ssh/host-connector'
 import { issueOf, SshNetworkError } from '../ssh/issue'
 import type { HostKeyVerifier } from '../ssh/known-hosts'
 import type { InventoryService } from './inventory.service'
+import { t } from '../app/locale'
 
 /** Koneksi ditutup bila halaman monitoring tidak meminta data selama ini. */
 const IDLE_MS = 60_000
@@ -83,7 +84,7 @@ const BAD_PASSWORD = /incorrect password|sorry, try again|authentication failed/
 function safeDiskPath(path: string): string {
   const clean = String(path ?? '').replace(/\/+$/, '') || '/'
   if (!SAFE_PATH.test(clean) || clean.split('/').includes('..'))
-    throw new Error('Path tidak valid.')
+    throw new Error(t('Path tidak valid.'))
   return clean
 }
 
@@ -201,7 +202,7 @@ export class MonitoringService {
 
   async forgetHostKey(hostId: string): Promise<void> {
     const host = (await this.deps.inventory.listHosts()).find((h) => h.id === hostId)
-    if (!host) throw new Error('Host tidak ditemukan.')
+    if (!host) throw new Error(t('Host tidak ditemukan.'))
     this.close(host.id)
     await this.deps.verifier.forget(host.address, host.port || 22)
   }
@@ -212,15 +213,23 @@ export class MonitoringService {
     unit: string,
     action: ServiceAction
   ): Promise<ServiceActionResult> {
-    if (!UNIT.test(unit)) throw new Error('Nama service tidak valid.')
-    if (!SERVICE_ACTIONS.includes(action)) throw new Error('Aksi tidak dikenal.')
+    if (!UNIT.test(unit)) throw new Error(t('Nama service tidak valid.'))
+    if (!SERVICE_ACTIONS.includes(action)) throw new Error(t('Aksi tidak dikenal.'))
     const host = await this.activeHost(hostId)
     if (action === 'disable' && PROTECTED_UNITS.test(unit)) {
-      throw new Error(`${unit} dipakai untuk koneksi ke server, jadi tidak dimatikan dari sini.`)
+      throw new Error(
+        t('{unit} dipakai untuk koneksi ke server, jadi tidak dimatikan dari sini.', { unit })
+      )
     }
     if (host.becomeMethod === 'su' && !READ_ONLY_ACTIONS.includes(action)) {
       throw new Error(
-        `${host.name} memakai su untuk root. Jalankan "systemctl ${action === 'reset' ? 'reset-failed' : action === 'disable' ? 'disable --now' : action} ${unit}" lewat halaman Perintah dengan opsi root.`
+        t(
+          '{host} memakai su untuk root. Jalankan "{command}" lewat halaman Perintah dengan opsi root.',
+          {
+            host: host.name,
+            command: `systemctl ${action === 'reset' ? 'reset-failed' : action === 'disable' ? 'disable --now' : action} ${unit}`
+          }
+        )
       )
     }
     const output = await this.run(host, (pw) => serviceScript(unit, action, pw), ACTION_TIMEOUT_MS)
@@ -232,49 +241,81 @@ export class MonitoringService {
     if (action !== 'logs' && output.includes('@@noroot')) {
       return {
         ok: false,
-        message: `Butuh akses root. Simpan password sudo untuk ${host.name} di Inventory, lalu coba lagi.`,
+        message: t(
+          'Butuh akses root. Simpan password sudo untuk {host} di Inventory, lalu coba lagi.',
+          { host: host.name }
+        ),
         output: ''
       }
     }
     if (BAD_PASSWORD.test(output)) {
       return {
         ok: false,
-        message: `Password sudo ${host.name} yang tersimpan salah. Perbarui di Inventory.`,
+        message: t('Password sudo {host} yang tersimpan salah. Perbarui di Inventory.', {
+          host: host.name
+        }),
         output: clipped
       }
     }
-    if (action === 'logs') return { ok: true, message: `Log ${unit}`, output: clipped }
+    if (action === 'logs')
+      return { ok: true, message: t('Log {name}', { name: unit }), output: clipped }
     if (action === 'restart' || action === 'start' || action === 'stop') {
       const state = /@@active (\S+)/.exec(output)?.[1] ?? 'unknown'
       const body = clipped.replace(/^@@active.*\n?/m, '')
       if (action === 'stop') {
         return state === 'active'
-          ? { ok: false, message: `${unit} masih berjalan setelah dihentikan.`, output: body }
-          : { ok: true, message: `${unit} dihentikan.`, output: body }
+          ? {
+              ok: false,
+              message: t('{unit} masih berjalan setelah dihentikan.', { unit }),
+              output: body
+            }
+          : { ok: true, message: t('{unit} dihentikan.', { unit }), output: body }
       }
-      const verb = action === 'start' ? 'dijalankan' : 'di-restart'
+      const started = action === 'start'
       return state === 'active'
-        ? { ok: true, message: `${unit} berhasil ${verb} dan sekarang berjalan.`, output: body }
+        ? {
+            ok: true,
+            message: started
+              ? t('{unit} berhasil dijalankan dan sekarang berjalan.', { unit })
+              : t('{unit} berhasil di-restart dan sekarang berjalan.', { unit }),
+            output: body
+          }
         : {
             ok: false,
-            message: `${unit} masih ${state} setelah ${verb}. Lihat log di bawah untuk penyebabnya.`,
+            message: started
+              ? t(
+                  '{unit} masih {state} setelah dijalankan. Lihat log di bawah untuk penyebabnya.',
+                  { unit, state }
+                )
+              : t(
+                  '{unit} masih {state} setelah di-restart. Lihat log di bawah untuk penyebabnya.',
+                  { unit, state }
+                ),
             output: body
           }
     }
     const code = /@@code (\d+)/.exec(output)?.[1]
     if (action === 'disable') {
       return code === '0'
-        ? { ok: true, message: `${unit} dihentikan dan tidak dinyalakan saat boot.`, output: '' }
-        : { ok: false, message: `Tidak bisa mematikan ${unit}.`, output: clipped }
+        ? {
+            ok: true,
+            message: t('{unit} dihentikan dan tidak dinyalakan saat boot.', { unit }),
+            output: ''
+          }
+        : { ok: false, message: t('Tidak bisa mematikan {unit}.', { unit }), output: clipped }
     }
     return code === '0'
-      ? { ok: true, message: `Status gagal ${unit} dihapus.`, output: '' }
-      : { ok: false, message: `Tidak bisa menghapus status gagal ${unit}.`, output: clipped }
+      ? { ok: true, message: t('Status gagal {unit} dihapus.', { unit }), output: '' }
+      : {
+          ok: false,
+          message: t('Tidak bisa menghapus status gagal {unit}.', { unit }),
+          output: clipped
+        }
   }
 
   /** Detail server per bagian. Hanya membaca; diambil saat tab dibuka, tidak ikut polling. */
   async inspect(hostId: string, section: InspectSection): Promise<HostInspect> {
-    if (!SECTIONS.includes(section)) throw new Error('Bagian tidak dikenal.')
+    if (!SECTIONS.includes(section)) throw new Error(t('Bagian tidak dikenal.'))
     const host = await this.activeHost(hostId)
     const output = await this.run(host, (pw) => inspectScript(section, pw), INSPECT_TIMEOUT_MS)
     return parseInspect(section, output)
@@ -305,19 +346,25 @@ export class MonitoringService {
     mount: string,
     action: DiskCleanup
   ): Promise<ServiceActionResult> {
-    if (!(action in CLEANUPS)) throw new Error('Aksi pembersihan tidak dikenal.')
+    if (!(action in CLEANUPS)) throw new Error(t('Aksi pembersihan tidak dikenal.'))
     const clean = safeDiskPath(mount)
     const host = await this.activeHost(hostId)
     const output = await this.run(host, (pw) => cleanupScript(action, clean, pw), 600_000)
     if (/@@noroot/.test(output)) {
       return {
         ok: false,
-        message: `Pembersihan butuh akses root di ${host.name}. Isi password sudo di Edit host.`,
+        message: t('Pembersihan butuh akses root di {host}. Isi password sudo di Edit host.', {
+          host: host.name
+        }),
         output: ''
       }
     }
     if (BAD_PASSWORD.test(output)) {
-      return { ok: false, message: `Password sudo ${host.name} yang tersimpan salah.`, output: '' }
+      return {
+        ok: false,
+        message: t('Password sudo {host} yang tersimpan salah.', { host: host.name }),
+        output: ''
+      }
     }
     const body = output
       .split('@@out')
@@ -327,32 +374,50 @@ export class MonitoringService {
       .trim()
     const code = /@@code (\d+)/.exec(output)?.[1]
     const freedKb = Number(/@@freed (-?\d+)/.exec(output)?.[1] ?? 0)
-    const freed = freedKb > 0 ? ` ${formatSize(freedKb)} kembali tersedia.` : ''
+    const freed =
+      freedKb > 0 ? ` ${t('{size} kembali tersedia.', { size: formatSize(freedKb) })}` : ''
     return code === '0'
-      ? { ok: true, message: `${CLEANUPS[action].label}: selesai.${freed}`, output: body }
-      : { ok: false, message: `${CLEANUPS[action].label} gagal.`, output: body }
+      ? {
+          ok: true,
+          message: `${t('{label}: selesai.', { label: t(CLEANUPS[action].label) })}${freed}`,
+          output: body
+        }
+      : {
+          ok: false,
+          message: t('{label} gagal.', { label: t(CLEANUPS[action].label) }),
+          output: body
+        }
   }
 
   /** Hentikan proses: TERM dulu, KILL bila dipaksa. */
   async processAction(hostId: string, pid: number, force: boolean): Promise<ServiceActionResult> {
-    if (!Number.isInteger(pid) || pid <= 1) throw new Error('PID tidak valid.')
+    if (!Number.isInteger(pid) || pid <= 1) throw new Error(t('PID tidak valid.'))
     const host = await this.activeHost(hostId)
     const output = await this.run(host, (pw) => killScript(pid, force, pw), ACTION_TIMEOUT_MS)
     if (BAD_PASSWORD.test(output)) {
-      return { ok: false, message: `Password sudo ${host.name} yang tersimpan salah.`, output: '' }
+      return {
+        ok: false,
+        message: t('Password sudo {host} yang tersimpan salah.', { host: host.name }),
+        output: ''
+      }
     }
     const body = output.replace(/^@@\w+.*\n?/gm, '').trim()
     return /@@code 0/.test(output)
       ? {
           ok: true,
-          message: `Sinyal ${force ? 'KILL' : 'TERM'} dikirim ke PID ${pid}.`,
+          message: t('Sinyal {signal} dikirim ke PID {pid}.', {
+            signal: force ? 'KILL' : 'TERM',
+            pid
+          }),
           output: ''
         }
       : {
           ok: false,
           message: NO_ROOT.test(output)
-            ? `Tidak bisa menghentikan PID ${pid}. Proses milik user lain butuh akses root.`
-            : `Tidak bisa menghentikan PID ${pid}.`,
+            ? t('Tidak bisa menghentikan PID {pid}. Proses milik user lain butuh akses root.', {
+                pid
+              })
+            : t('Tidak bisa menghentikan PID {pid}.', { pid }),
           output: body
         }
   }
@@ -362,22 +427,31 @@ export class MonitoringService {
     id: string,
     action: ContainerAction
   ): Promise<ServiceActionResult> {
-    if (!CONTAINER_ID.test(id)) throw new Error('ID container tidak valid.')
-    if (!CONTAINER_ACTIONS.includes(action)) throw new Error('Aksi tidak dikenal.')
+    if (!CONTAINER_ID.test(id)) throw new Error(t('ID container tidak valid.'))
+    if (!CONTAINER_ACTIONS.includes(action)) throw new Error(t('Aksi tidak dikenal.'))
     const host = await this.activeHost(hostId)
     const output = await this.run(host, (pw) => containerScript(id, action, pw), ACTION_TIMEOUT_MS)
     const body = clip((output.split('@@out\n')[1] ?? '').replace(/^@@code.*\n?/m, '').trimEnd())
-    if (action === 'logs') return { ok: true, message: `Log ${id}`, output: body }
-    const verb = { restart: 'di-restart', stop: 'dihentikan', start: 'dijalankan' }[action]
-    return /@@code 0/.test(output)
-      ? { ok: true, message: `Container ${id} ${verb}.`, output: '' }
-      : { ok: false, message: `Container ${id} gagal ${verb}.`, output: body }
+    if (action === 'logs') return { ok: true, message: t('Log {name}', { name: id }), output: body }
+    const ok = /@@code 0/.test(output)
+    const message = {
+      restart: ok
+        ? t('Container {id} di-restart.', { id })
+        : t('Container {id} gagal di-restart.', { id }),
+      stop: ok
+        ? t('Container {id} dihentikan.', { id })
+        : t('Container {id} gagal dihentikan.', { id }),
+      start: ok
+        ? t('Container {id} dijalankan.', { id })
+        : t('Container {id} gagal dijalankan.', { id })
+    }[action]
+    return ok ? { ok: true, message, output: '' } : { ok: false, message, output: body }
   }
 
   private async activeHost(hostId: string): Promise<Host> {
     const host = (await this.deps.inventory.listHosts()).find((h) => h.id === hostId)
-    if (!host) throw new Error('Host tidak ditemukan.')
-    if (host.disabled) throw new Error(`Host ${host.name} sedang nonaktif.`)
+    if (!host) throw new Error(t('Host tidak ditemukan.'))
+    if (host.disabled) throw new Error(t('Host {name} sedang nonaktif.', { name: host.name }))
     return host
   }
 
@@ -391,7 +465,7 @@ export class MonitoringService {
     const conn = await withTimeout(
       this.connection(host),
       CONNECT_TIMEOUT_MS,
-      'Waktu habis saat menghubungi host.'
+      t('Waktu habis saat menghubungi host.')
     )
     const password =
       host.becomeMethod === 'su' ? null : await this.deps.inventory.sudoPasswordFor(host.id)
@@ -416,7 +490,7 @@ export class MonitoringService {
       const conn = await withTimeout(
         this.connection(host),
         CONNECT_TIMEOUT_MS,
-        'Waktu habis saat menghubungi host.'
+        t('Waktu habis saat menghubungi host.')
       )
       const output = await execScript(conn.client, collectScript(!conn.cpu), COLLECT_TIMEOUT_MS)
       const sample = parseSample(output)

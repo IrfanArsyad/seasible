@@ -50,6 +50,7 @@ import type { SkillService } from './skill.service'
 import type { RunService } from './run.service'
 import type { SettingsService } from './settings.service'
 import type { WorkflowService } from './workflow.service'
+import { t } from '../app/locale'
 
 /** Batas langkah tool dalam satu giliran; tugas sysadmin sering butuh puluhan perintah. */
 const MAX_STEPS = 40
@@ -154,7 +155,7 @@ export class AiService {
       if (!res.ok) {
         return {
           ok: false,
-          message: `${baseUrl} menjawab ${res.status}. ${res.status === 401 ? 'API key salah atau belum diisi.' : await res.text().then((t) => t.slice(0, 200))}`,
+          message: `${t('{url} menjawab {status}.', { url: baseUrl, status: res.status })} ${res.status === 401 ? t('API key salah atau belum diisi.') : await res.text().then((body) => body.slice(0, 200))}`,
           models: []
         }
       }
@@ -163,14 +164,17 @@ export class AiService {
       return {
         ok: true,
         message: models.length
-          ? `Terhubung. ${models.length} model tersedia.`
-          : 'Terhubung, tetapi belum ada model.',
+          ? t('Terhubung. {n} model tersedia.', { n: models.length })
+          : t('Terhubung, tetapi belum ada model.'),
         models
       }
     } catch (error) {
       return {
         ok: false,
-        message: `Tidak bisa menghubungi ${baseUrl}: ${toMessage(error)}. Pastikan 9router sudah berjalan.`,
+        message: t('Tidak bisa menghubungi {url}: {error}. Pastikan 9router sudah berjalan.', {
+          url: baseUrl,
+          error: toMessage(error)
+        }),
         models: []
       }
     }
@@ -190,7 +194,7 @@ export class AiService {
         current: ai.codexModel || models[0]?.value || '',
         error: models.length
           ? undefined
-          : 'Daftar model Codex belum ada. Jalankan Codex sekali atau ketik nama modelnya.'
+          : t('Daftar model Codex belum ada. Jalankan Codex sekali atau ketik nama modelnya.')
       }
     }
     const result = await this.test()
@@ -214,7 +218,7 @@ export class AiService {
   ): Promise<AiMessage[]> {
     const { ai } = await this.deps.settings.getSettings()
     if (ai.provider === 'router' && !ai.model) {
-      throw new Error('Pilih model AI dulu di Settings, bagian Asisten AI.')
+      throw new Error(t('Pilih model AI dulu di Settings, bagian Asisten AI.'))
     }
 
     this.cancel(chatId)
@@ -239,7 +243,9 @@ export class AiService {
       if (!controller.signal.aborted) {
         messages.push({
           role: 'assistant',
-          content: 'Saya berhenti di sini supaya tidak berputar terlalu lama. Mau saya lanjutkan?'
+          content: t(
+            'Saya berhenti di sini supaya tidak berputar terlalu lama. Mau saya lanjutkan?'
+          )
         })
       }
       return messages
@@ -350,7 +356,10 @@ export class AiService {
       } catch (error) {
         if (signal.aborted) throw error
         throw new Error(
-          `Tidak bisa menghubungi AI di ${ai.baseUrl}: ${toMessage(error)}. Pastikan 9router berjalan.`,
+          t('Tidak bisa menghubungi AI di {url}: {error}. Pastikan 9router berjalan.', {
+            url: ai.baseUrl,
+            error: toMessage(error)
+          }),
           { cause: error }
         )
       }
@@ -360,11 +369,22 @@ export class AiService {
     if (res.status === 400 || res.status === 422) {
       const text = await res.text().catch(() => '')
       if (/stream_options|include_usage/i.test(text)) res = await request(false)
-      else throw new Error(`AI menolak permintaan (${res.status}): ${text.slice(0, 300)}`)
+      else
+        throw new Error(
+          t('AI menolak permintaan ({status}): {detail}', {
+            status: res.status,
+            detail: text.slice(0, 300)
+          })
+        )
     }
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '')
-      throw new Error(`AI menolak permintaan (${res.status}): ${text.slice(0, 300)}`)
+      throw new Error(
+        t('AI menolak permintaan ({status}): {detail}', {
+          status: res.status,
+          detail: text.slice(0, 300)
+        })
+      )
     }
 
     let content = ''
@@ -384,7 +404,7 @@ export class AiService {
       } catch {
         return
       }
-      if (chunk.error) throw new Error(`AI: ${chunk.error.message ?? 'kesalahan tidak dikenal'}`)
+      if (chunk.error) throw new Error(`AI: ${chunk.error.message ?? t('kesalahan tidak dikenal')}`)
       if (chunk.usage) usage = chunk.usage
       const delta = chunk.choices?.[0]?.delta
       if (!delta) return
@@ -636,12 +656,12 @@ export class AiService {
       }
       switch (name) {
         case 'list_hosts': {
-          this.emit({ ...base, summary: 'Melihat daftar server', status: 'running' })
+          this.emit({ ...base, summary: t('Melihat daftar server'), status: 'running' })
           const [hosts, groups] = await Promise.all([
             this.deps.inventory.listHosts(),
             this.deps.inventory.listGroups()
           ])
-          this.emit({ ...base, summary: 'Melihat daftar server', status: 'done' })
+          this.emit({ ...base, summary: t('Melihat daftar server'), status: 'done' })
           return JSON.stringify(
             hosts.map((h) => ({
               name: h.name,
@@ -657,7 +677,7 @@ export class AiService {
         }
         case 'host_status': {
           const hostName = String(args.host ?? '')
-          const summary = `Mengecek kondisi ${hostName}`
+          const summary = t('Mengecek kondisi {host}', { host: hostName })
           this.emit({ ...base, summary, status: 'running' })
           const host = (await this.deps.inventory.listHosts()).find((h) => h.name === hostName)
           if (!host) {
@@ -669,10 +689,10 @@ export class AiService {
           return JSON.stringify(metrics ? summarizeMetrics(metrics) : { status: 'unknown' })
         }
         case 'recent_runs': {
-          this.emit({ ...base, summary: 'Melihat riwayat run', status: 'running' })
+          this.emit({ ...base, summary: t('Melihat riwayat run'), status: 'running' })
           const limit = Math.min(30, Math.max(1, Number(args.limit) || 10))
           const runs = (await this.deps.runs.list()).slice(0, limit)
-          this.emit({ ...base, summary: 'Melihat riwayat run', status: 'done' })
+          this.emit({ ...base, summary: t('Melihat riwayat run'), status: 'done' })
           return JSON.stringify(
             runs.map((r) => ({
               id: r.id,
@@ -694,13 +714,13 @@ export class AiService {
         }
         case 'read_run_log': {
           const runId = String(args.run_id ?? '')
-          this.emit({ ...base, summary: 'Membaca log run', status: 'running', runId })
+          this.emit({ ...base, summary: t('Membaca log run'), status: 'running', runId })
           const log = await this.deps.runs.log(runId)
-          this.emit({ ...base, summary: 'Membaca log run', status: 'done', runId })
+          this.emit({ ...base, summary: t('Membaca log run'), status: 'done', runId })
           return log ? clipOutput(log) : 'Log run tidak ditemukan.'
         }
         case 'list_packages': {
-          this.emit({ ...base, summary: 'Melihat katalog paket', status: 'done' })
+          this.emit({ ...base, summary: t('Melihat katalog paket'), status: 'done' })
           return JSON.stringify(
             recipeCatalog().map((r) => ({
               id: r.id,
@@ -718,14 +738,14 @@ export class AiService {
           )
         }
         case 'list_workflows': {
-          this.emit({ ...base, summary: 'Melihat daftar workflow', status: 'done' })
+          this.emit({ ...base, summary: t('Melihat daftar workflow'), status: 'done' })
           return JSON.stringify(await this.deps.workflows.list())
         }
         case 'get_workflow': {
           const workflow = await this.deps.workflows.get(String(args.workflow_id ?? ''))
           this.emit({
             ...base,
-            summary: `Membaca workflow ${workflow.name}`,
+            summary: t('Membaca workflow {name}', { name: workflow.name }),
             status: 'done',
             workflowId: workflow.id
           })
@@ -740,14 +760,14 @@ export class AiService {
           })
         }
         case 'list_playbooks': {
-          this.emit({ ...base, summary: 'Melihat daftar playbook', status: 'done' })
+          this.emit({ ...base, summary: t('Melihat daftar playbook'), status: 'done' })
           return JSON.stringify(await this.deps.playbooks.list())
         }
         case 'read_playbook': {
           const file = await this.deps.playbooks.read(String(args.name ?? '').trim())
           this.emit({
             ...base,
-            summary: `Membaca playbook ${file.name}`,
+            summary: t('Membaca playbook {name}', { name: file.name }),
             status: 'done',
             playbook: file.name
           })
@@ -758,7 +778,7 @@ export class AiService {
             : content
         }
         case 'list_environments': {
-          this.emit({ ...base, summary: 'Melihat daftar environment', status: 'done' })
+          this.emit({ ...base, summary: t('Melihat daftar environment'), status: 'done' })
           const envs = await this.deps.environments.list()
           return JSON.stringify(
             envs.map((env) => ({
@@ -786,8 +806,10 @@ export class AiService {
         case 'read_file':
           return await this.readFile(base, args)
         case 'list_local_files': {
-          const where = String(args.path ?? '').trim() || 'daftar drive'
-          const summary = `Melihat ${where} di komputer ini`
+          const where = String(args.path ?? '').trim()
+          const summary = where
+            ? t('Melihat {path} di komputer ini', { path: where })
+            : t('Melihat daftar drive di komputer ini')
           this.emit({ ...base, summary, status: 'running' })
           const result = await listLocalFiles(args, this.deps.privateDirs ?? [])
           this.emit({ ...base, summary, status: result.startsWith('{') ? 'done' : 'error' })
@@ -795,7 +817,7 @@ export class AiService {
         }
         case 'check_url': {
           const url = String(args.url ?? '').trim()
-          const summary = `Mengecek ${url}`
+          const summary = t('Mengecek {url}', { url })
           this.emit({ ...base, summary, status: 'running' })
           const result = await checkUrl(url)
           this.emit({ ...base, summary, status: 'error' in result ? 'error' : 'done' })
@@ -803,8 +825,8 @@ export class AiService {
         }
         case 'create_document': {
           const format = args.format === 'pdf' ? 'pdf' : 'md'
-          const title = String(args.title ?? '').trim() || 'Dokumen'
-          const summary = `Membuat ${format.toUpperCase()} ${title}`
+          const title = String(args.title ?? '').trim() || t('Dokumen')
+          const summary = t('Membuat {name}', { name: `${format.toUpperCase()} ${title}` })
           this.emit({ ...base, summary, status: 'running' })
           const document = await this.deps.documents.create({
             title,
@@ -812,7 +834,12 @@ export class AiService {
             content: String(args.content ?? ''),
             filename: typeof args.filename === 'string' ? args.filename : undefined
           })
-          this.emit({ ...base, summary: `Membuat ${document.name}`, status: 'done', document })
+          this.emit({
+            ...base,
+            summary: t('Membuat {name}', { name: document.name }),
+            status: 'done',
+            document
+          })
           return JSON.stringify({
             file: document.name,
             size: document.size,
@@ -844,18 +871,18 @@ export class AiService {
     const target = String(args.target ?? '').trim()
     const asRoot = Boolean(args.as_root)
     const base = { chatId, type: 'tool' as const, callId: call.id, name: 'run_command' }
-    const summary = `${command.split('\n')[0]} · ${target || 'semua server'}${asRoot ? ' · root' : ''}`
+    const summary = `${command.split('\n')[0]} · ${target || t('semua server')}${asRoot ? ' · root' : ''}`
     if (!command) return 'Perintah kosong.'
 
     // Perintah yang hanya membaca langsung jalan; sisanya menunggu persetujuan.
     const allowed =
       isReadOnlyCommand(command) ||
       (await this.askApproval(chatId, signal, {
-        title: 'AI ingin menjalankan perintah di',
+        title: t('AI ingin menjalankan perintah di'),
         command,
-        target: target || 'semua server',
+        target: target || t('semua server'),
         asRoot,
-        reason: dangerReason(command) ?? ''
+        reason: t(dangerReason(command) ?? '')
       }))
     if (!allowed) {
       this.emit({ ...base, summary, status: 'denied' })
@@ -897,7 +924,7 @@ export class AiService {
     const content = String(args.content ?? '')
       .replace(/\r\n/g, '\n')
       .trimEnd()
-    const summary = `Menyimpan playbook ${name}`
+    const summary = t('Menyimpan playbook {name}', { name })
     const fail = (message: string): string => {
       this.emit({ ...base, summary, status: 'error' })
       return message
@@ -925,14 +952,14 @@ export class AiService {
       if (previous.trimEnd() === content) {
         this.emit({
           ...base,
-          summary: `Playbook ${name} tidak berubah`,
+          summary: t('Playbook {name} tidak berubah', { name }),
           status: 'done',
           playbook: name
         })
         return JSON.stringify({ name, saved: true, unchanged: true })
       }
       const allowed = await this.askApproval(chatId, signal, {
-        title: 'AI ingin mengganti isi playbook',
+        title: t('AI ingin mengganti isi playbook'),
         command: content,
         target: name,
         asRoot: false,
@@ -948,7 +975,9 @@ export class AiService {
     await this.deps.playbooks.save({ name, content: `${content}\n` }, exists ? name : undefined)
     this.emit({
       ...base,
-      summary: `Playbook ${name} ${exists ? 'diperbarui' : 'dibuat'}`,
+      summary: exists
+        ? t('Playbook {name} diperbarui', { name })
+        : t('Playbook {name} dibuat', { name }),
       status: 'done',
       playbook: name
     })
@@ -974,9 +1003,11 @@ export class AiService {
     const file = await this.deps.playbooks.read(name)
 
     const allowed = await this.askApproval(chatId, signal, {
-      title: checkMode ? 'AI ingin mensimulasikan playbook di' : 'AI ingin menjalankan playbook di',
-      command: `# ${file.name}${checkMode ? ' (check mode, tidak mengubah server)' : ''}${environment ? `\n# environment: ${environment.name}` : ''}\n${file.content}`,
-      target: target || 'host sesuai playbook',
+      title: checkMode
+        ? t('AI ingin mensimulasikan playbook di')
+        : t('AI ingin menjalankan playbook di'),
+      command: `# ${file.name}${checkMode ? ` ${t('(check mode, tidak mengubah server)')}` : ''}${environment ? `\n# environment: ${environment.name}` : ''}\n${file.content}`,
+      target: target || t('host sesuai playbook'),
       asRoot: /become:\s*(true|yes)/i.test(file.content),
       reason: ''
     })
@@ -1021,7 +1052,7 @@ export class AiService {
     args: Record<string, unknown>
   ): Promise<string> {
     const name = String(args.name ?? '').trim()
-    const summary = `Menyusun workflow ${name}`
+    const summary = t('Menyusun workflow {name}', { name })
     this.emit({ ...base, summary, status: 'running' })
 
     const catalog = new Map(recipeCatalog().map((r) => [r.id, r]))
@@ -1075,7 +1106,7 @@ export class AiService {
     const saved = await this.deps.workflows.save(input)
     this.emit({
       ...base,
-      summary: `Workflow ${saved.name} disimpan`,
+      summary: t('Workflow {name} disimpan', { name: saved.name }),
       status: 'done',
       workflowId: saved.id
     })
@@ -1101,15 +1132,17 @@ export class AiService {
     this.deps.workflows.preview(workflow)
 
     const allowed = await this.askApproval(chatId, signal, {
-      title: checkMode ? 'AI ingin mensimulasikan workflow di' : 'AI ingin menjalankan workflow di',
+      title: checkMode
+        ? t('AI ingin mensimulasikan workflow di')
+        : t('AI ingin menjalankan workflow di'),
       command: [
-        `Workflow: ${workflow.name}${checkMode ? ' (check mode, tidak mengubah server)' : ''}`,
+        `Workflow: ${workflow.name}${checkMode ? ` ${t('(check mode, tidak mengubah server)')}` : ''}`,
         ...plans.flatMap((plan) => [
-          `${plan.target || 'Semua server'}:`,
+          `${plan.target || t('Semua server')}:`,
           ...plan.steps.map((step, i) => `  ${i + 1}. ${step.label}`)
         ])
       ].join('\n'),
-      target: [...new Set(plans.map((p) => p.target || 'semua server'))].join(', '),
+      target: [...new Set(plans.map((p) => p.target || t('semua server')))].join(', '),
       asRoot: true,
       reason: ''
     })
@@ -1170,17 +1203,23 @@ export class AiService {
       const cached = await this.deps.memory.facts(host)
       if (cached) {
         const hours = Math.max(0, (Date.now() - Date.parse(cached.at)) / 3_600_000)
-        const age =
-          hours < 1 ? `${Math.max(1, Math.round(hours * 60))} menit` : `${Math.round(hours)} jam`
+        const minutes = Math.max(1, Math.round(hours * 60))
+        const age = hours < 1 ? `${minutes} menit` : `${Math.round(hours)} jam`
         this.emit({
           ...base,
-          summary: `Mengenali server ${host} (tersimpan ${age} lalu)`,
+          summary:
+            hours < 1
+              ? t('Mengenali server {host} (tersimpan {n} menit lalu)', { host, n: minutes })
+              : t('Mengenali server {host} (tersimpan {n} jam lalu)', {
+                  host,
+                  n: Math.round(hours)
+                }),
           status: 'done'
         })
         return `(Hasil tersimpan ${age} lalu. Panggil server_facts dengan refresh=true bila butuh keadaan terbaru.)\n${cached.text}${await this.notesFor(host)}`
       }
     }
-    const summary = `Mengenali server ${host}`
+    const summary = t('Mengenali server {host}', { host })
     this.emit({ ...base, summary, status: 'running' })
     const result = await this.readOnly(host, SERVER_FACTS)
     this.emit({ ...base, summary, status: result.ok ? 'done' : 'error', runId: result.runId })
@@ -1196,7 +1235,7 @@ export class AiService {
   private async readFile(base: ToolBase, args: Record<string, unknown>): Promise<string> {
     const host = String(args.host ?? '').trim()
     const path = posix.normalize(String(args.path ?? '').trim())
-    const summary = `Membaca ${path} · ${host}`
+    const summary = t('Membaca {path} · {host}', { path, host })
     if (!path.startsWith('/') || /[\0\n]/.test(path))
       return 'Path harus absolut, misalnya /var/log/nginx/error.log.'
     const forbidden = forbiddenPath(path)

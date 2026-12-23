@@ -6,7 +6,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { slide } from 'svelte/transition'
+  import { tk } from '@shared/i18n'
   import type { InstallAnsibleResult } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { dialogs } from '../../../stores/dialogs.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import { monitoring } from '../../../stores/monitoring.svelte'
@@ -26,13 +28,13 @@
   type StepId = 'hosts' | 'unlock' | 'reach' | 'sudo' | 'control' | 'ansible' | 'run'
 
   const STEPS: { id: StepId; title: string }[] = [
-    { id: 'hosts', title: 'Tambahkan server' },
-    { id: 'unlock', title: 'Buka private key' },
-    { id: 'reach', title: 'Hubungi server' },
-    { id: 'sudo', title: 'Siapkan akses root' },
-    { id: 'control', title: 'Pilih control node' },
-    { id: 'ansible', title: 'Pastikan Ansible terpasang' },
-    { id: 'run', title: 'Jalankan playbook pertama' }
+    { id: 'hosts', title: tk('Tambahkan server') },
+    { id: 'unlock', title: tk('Buka private key') },
+    { id: 'reach', title: tk('Hubungi server') },
+    { id: 'sudo', title: tk('Siapkan akses root') },
+    { id: 'control', title: tk('Pilih control node') },
+    { id: 'ansible', title: tk('Pastikan Ansible terpasang') },
+    { id: 'run', title: tk('Jalankan playbook pertama') }
   ]
   const DISMISS_KEY = 'seasible.setup.dismissed'
   const PING = 'ping.yml'
@@ -112,35 +114,44 @@
   function summary(id: StepId): string {
     switch (id) {
       case 'hosts':
-        return done.hosts ? `${hosts.length} host di inventory` : 'Belum ada server'
+        return done.hosts ? t('{n} host di inventory', { n: hosts.length }) : t('Belum ada server')
       case 'unlock':
-        if (!hosts.length) return 'Setelah server ditambahkan'
+        if (!hosts.length) return t('Setelah server ditambahkan')
         return locked.length
-          ? `${locked.length} host menunggu passphrase`
-          : 'Semua private key bisa dipakai'
+          ? t('{n} host menunggu passphrase', { n: locked.length })
+          : t('Semua private key bisa dipakai')
       case 'reach':
-        if (!hosts.length) return 'Setelah server ditambahkan'
-        if (checking && !onlineHosts.length) return 'Menghubungi…'
-        return `${onlineHosts.length} dari ${hosts.length} host online`
+        if (!hosts.length) return t('Setelah server ditambahkan')
+        if (checking && !onlineHosts.length) return t('Menghubungi…')
+        return t('{online} dari {total} host online', {
+          online: onlineHosts.length,
+          total: hosts.length
+        })
       case 'sudo':
-        if (!onlineHosts.length) return 'Setelah server terhubung'
-        if (sudoMissing.length) return `${sudoMissing.length} host butuh password sudo`
-        if (noSudo.length) return `${noSudo.length} host tanpa sudo`
-        return 'Semua host online bisa menjadi root'
+        if (!onlineHosts.length) return t('Setelah server terhubung')
+        if (sudoMissing.length) {
+          return t('{n} host butuh password sudo', { n: sudoMissing.length })
+        }
+        if (noSudo.length) return t('{n} host tanpa sudo', { n: noSudo.length })
+        return t('Semua host online bisa menjadi root')
       case 'control':
         if (done.control && settings.current?.executor === 'direct')
-          return 'Langsung dari komputer ini ke tiap server'
+          return t('Langsung dari komputer ini ke tiap server')
         if (done.control && settings.current?.executor === 'wsl')
-          return `WSL di komputer ini${settings.current.wsl.distro ? ` · ${settings.current.wsl.distro}` : ''}`
+          return `${t('WSL di komputer ini')}${settings.current.wsl.distro ? ` · ${settings.current.wsl.distro}` : ''}`
         if (done.control && ssh)
           return `${controlHost?.name ?? ssh.host} · ${ssh.username}@${ssh.host}`
-        return settings.controlKeyLocked ? 'Key control node menunggu passphrase' : 'Belum dipilih'
+        return settings.controlKeyLocked
+          ? t('Key control node menunggu passphrase')
+          : t('Belum dipilih')
       case 'ansible':
-        if (done.ansible) return settings.lastTest?.ansibleVersion ?? 'Siap menjalankan playbook'
-        if (settings.testing) return 'Mengecek…'
-        return settings.lastTest ? 'Belum lolos tes' : 'Belum dicek'
+        if (done.ansible) {
+          return settings.lastTest?.ansibleVersion ?? t('Siap menjalankan playbook')
+        }
+        if (settings.testing) return t('Mengecek…')
+        return settings.lastTest ? t('Belum lolos tes') : t('Belum dicek')
       case 'run':
-        return done.run ? 'Sudah ada run yang sukses' : 'Belum ada run yang sukses'
+        return done.run ? t('Sudah ada run yang sukses') : t('Belum ada run yang sukses')
     }
   }
 
@@ -160,7 +171,7 @@
     install = null
     const saved = await attempt(
       () => settings.useHostAsControlNode(host),
-      `${host.name} dipakai sebagai control node.`
+      t('{name} dipakai sebagai control node.', { name: host.name })
     )
     if (saved && !saved.keyLocked) await attempt(() => settings.testConnection())
     busy = false
@@ -198,45 +209,54 @@
 {#snippet body(id: StepId)}
   {#if id === 'hosts'}
     {@render note(
-      'Seasible membaca ~/.ssh/config di Windows, jadi server yang biasa Anda buka lewat ssh bisa diimport sekaligus beserta key-nya.'
+      t(
+        'Seasible membaca ~/.ssh/config di Windows, jadi server yang biasa Anda buka lewat ssh bisa diimport sekaligus beserta key-nya.'
+      )
     )}
     <div class="flex flex-wrap gap-2">
       <Button variant="primary" icon="download" onclick={() => dialogs.importSshConfig()}>
-        Import SSH config
+        {t('Import SSH config')}
       </Button>
-      <Button icon="plus" onclick={() => dialogs.newHost()}>Tambah manual</Button>
+      <Button icon="plus" onclick={() => dialogs.newHost()}>{t('Tambah manual')}</Button>
     </div>
   {:else if id === 'unlock'}
     {#if !hosts.length}
-      {@render note('Tambahkan server dulu di langkah 1.')}
+      {@render note(t('Tambahkan server dulu di langkah 1.'))}
     {:else if locked.length}
       {@const first = locked[0]}
       {@render note(
-        `Key ${keyName(first.privateKeyPath || first.defaultKeyPath || '')} dikunci passphrase, jadi Seasible belum bisa login ke ${locked
-          .map((h) => h.name)
-          .join(
-            ', '
-          )}. Isi sekali: passphrase disimpan terenkripsi oleh Windows, tidak pernah ditampilkan lagi, dan otomatis dipakai host lain dengan key yang sama.`
+        t(
+          'Key {key} dikunci passphrase, jadi Seasible belum bisa login ke {hosts}. Isi sekali: passphrase disimpan terenkripsi oleh Windows, tidak pernah ditampilkan lagi, dan otomatis dipakai host lain dengan key yang sama.',
+          {
+            key: keyName(first.privateKeyPath || first.defaultKeyPath || ''),
+            hosts: locked.map((h) => h.name).join(', ')
+          }
+        )
       )}
       <div>
         <Button variant="primary" icon="lock" onclick={() => dialogs.editHost(first, 'passphrase')}>
-          Isi passphrase {first.name}
+          {t('Isi passphrase {name}', { name: first.name })}
         </Button>
       </div>
     {:else}
-      {@render note('Semua private key sudah bisa dipakai.')}
+      {@render note(t('Semua private key sudah bisa dipakai.'))}
     {/if}
   {:else if id === 'reach'}
     {#if !hosts.length}
-      {@render note('Tambahkan server dulu di langkah 1.')}
+      {@render note(t('Tambahkan server dulu di langkah 1.'))}
     {:else if onlineHosts.length}
       {@render note(
-        `Terhubung ke ${onlineHosts.map((s) => s.host.name).join(', ')}. Kondisinya bisa dipantau di halaman Monitoring.`
+        t('Terhubung ke {hosts}. Kondisinya bisa dipantau di halaman Monitoring.', {
+          hosts: onlineHosts.map((s) => s.host.name).join(', ')
+        })
       )}
     {:else if checking}
-      {@render waiting('Menghubungi server lewat SSH…')}
+      {@render waiting(t('Menghubungi server lewat SSH…'))}
     {:else if failing?.metrics}
-      {@render problem(`${failing.host.name} belum bisa dihubungi`, failing.metrics.error ?? '')}
+      {@render problem(
+        t('{name} belum bisa dihubungi', { name: failing.host.name }),
+        failing.metrics.error ?? ''
+      )}
     {/if}
     <div class="flex flex-wrap gap-2">
       {#if failingFix && !onlineHosts.length}
@@ -245,53 +265,60 @@
         </Button>
       {/if}
       {#if hosts.length}
-        <Button icon="activity" onclick={() => router.go('monitoring')}>Buka Monitoring</Button>
+        <Button icon="activity" onclick={() => router.go('monitoring')}>
+          {t('Buka Monitoring')}
+        </Button>
       {/if}
     </div>
   {:else if id === 'sudo'}
     {#if !onlineHosts.length}
-      {@render note('Hubungkan server dulu di langkah 3.')}
+      {@render note(t('Hubungkan server dulu di langkah 3.'))}
     {:else if sudoMissing.length}
       {@const first = sudoMissing[0]}
       {@render note(
-        `Paket, database, dan workflow butuh akses root. Sudo di ${sudoMissing
-          .map((h) => h.name)
-          .join(
-            ', '
-          )} meminta password. Simpan sekali; dipakai Ansible saat run dan tidak pernah ditampilkan lagi.`
+        t(
+          'Paket, database, dan workflow butuh akses root. Sudo di {hosts} meminta password. Simpan sekali; dipakai Ansible saat run dan tidak pernah ditampilkan lagi.',
+          { hosts: sudoMissing.map((h) => h.name).join(', ') }
+        )
       )}
       <div>
         <Button variant="primary" icon="shield" onclick={sudoFix(first).run}>
-          Isi password sudo {first.name}
+          {t('Isi password sudo {name}', { name: first.name })}
         </Button>
       </div>
     {:else if noSudo.length}
       {@render problem(
-        `${noSudo.map((h) => h.name).join(', ')} tidak punya sudo`,
-        'User SSH host ini bukan root dan tidak punya sudo. Buka Edit host, pilih "su ke root", lalu isi password root.'
+        t('{hosts} tidak punya sudo', { hosts: noSudo.map((h) => h.name).join(', ') }),
+        t(
+          'User SSH host ini bukan root dan tidak punya sudo. Buka Edit host, pilih "su ke root", lalu isi password root.'
+        )
       )}
       <div>
         <Button icon="pencil" onclick={() => dialogs.editHost(noSudo[0])}>
-          Edit {noSudo[0].name}
+          {t('Edit {name}', { name: noSudo[0].name })}
         </Button>
       </div>
     {:else}
-      {@render note('Semua host online bisa menjadi root lewat sudo atau login root.')}
+      {@render note(t('Semua host online bisa menjadi root lewat sudo atau login root.'))}
     {/if}
   {:else if id === 'control'}
     {@render note(
-      'Paket, database, dan workflow dijalankan Ansible dari satu server Linux. Pilih salah satu server Anda; alamat, user, key, dan passphrase-nya dipakai otomatis.'
+      t(
+        'Paket, database, dan workflow dijalankan Ansible dari satu server Linux. Pilih salah satu server Anda; alamat, user, key, dan passphrase-nya dipakai otomatis.'
+      )
     )}
     {#if settings.controlKeyLocked && !settings.needsSetup}
       {@render problem(
-        'Key control node masih terkunci',
-        'Pilih ulang server di bawah agar passphrase-nya ikut disalin, atau isi passphrase key di Settings.'
+        t('Key control node masih terkunci'),
+        t(
+          'Pilih ulang server di bawah agar passphrase-nya ikut disalin, atau isi passphrase key di Settings.'
+        )
       )}
     {/if}
     {#if hosts.length}
       <div class="flex flex-wrap items-end gap-2">
         <Select
-          aria-label="Server untuk control node"
+          aria-label={t('Server untuk control node')}
           options={hostOptions}
           value={selectedHost?.id}
           onchange={(value) => (chosenHostId = value)}
@@ -304,44 +331,48 @@
           disabled={!selectedHost || selectedHost.keyLocked}
           onclick={useAsControlNode}
         >
-          Jadikan control node
+          {t('Jadikan control node')}
         </Button>
         <Button variant="ghost" onclick={() => router.go('settings', 'executor')}>
-          Atur manual
+          {t('Atur manual')}
         </Button>
       </div>
       {#if selectedHost?.keyLocked}
         <p class="text-xs text-amber-300">
-          Key {selectedHost.name} masih terkunci. Isi passphrase-nya dulu di langkah 2.
+          {t('Key {name} masih terkunci. Isi passphrase-nya dulu di langkah 2.', {
+            name: selectedHost.name
+          })}
         </p>
       {/if}
     {:else}
       <Button icon="settings" onclick={() => router.go('settings', 'executor')}>
-        Atur di Settings
+        {t('Atur di Settings')}
       </Button>
     {/if}
   {:else if id === 'ansible'}
     {#if !done.control}
-      {@render note('Pilih control node dulu di langkah 5.')}
+      {@render note(t('Pilih control node dulu di langkah 5.'))}
     {:else if settings.testing}
-      {@render waiting('Mengecek SSH dan Ansible di control node…')}
+      {@render waiting(t('Mengecek SSH dan Ansible di control node…'))}
     {:else if settings.installing}
-      {@render waiting('Memasang Ansible. Biasanya 1 sampai 3 menit…')}
+      {@render waiting(t('Memasang Ansible. Biasanya 1 sampai 3 menit…'))}
     {:else if settings.ansibleMissing}
       {@render note(
-        'Control node bisa dihubungi, tetapi Ansible belum terpasang. Seasible bisa memasangnya lewat package manager server (butuh root atau sudo tanpa password).'
+        t(
+          'Control node bisa dihubungi, tetapi Ansible belum terpasang. Seasible bisa memasangnya lewat package manager server (butuh root atau sudo tanpa password).'
+        )
       )}
     {:else if settings.lastTest && !settings.lastTest.ok}
-      {@render problem('Tes control node gagal', settings.lastTest.message)}
+      {@render problem(t('Tes control node gagal'), settings.lastTest.message)}
     {:else if settings.lastTest?.ok}
-      {@render note(`Siap. ${settings.lastTest.ansibleVersion ?? ''}`)}
+      {@render note(t('Siap. {version}', { version: settings.lastTest.ansibleVersion ?? '' }))}
     {:else}
-      {@render note('Seasible mengecek koneksi SSH ke control node dan versi Ansible-nya.')}
+      {@render note(t('Seasible mengecek koneksi SSH ke control node dan versi Ansible-nya.'))}
     {/if}
 
     {#if install && !install.ok}
       <div class="flex flex-col gap-2" transition:slide={{ duration: 150 }}>
-        {@render problem('Ansible gagal dipasang', install.message)}
+        {@render problem(t('Ansible gagal dipasang'), install.message)}
         {#if install.output}
           <pre
             class="max-h-40 overflow-auto rounded-md border border-border bg-black/30 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-zinc-400">{install.output}</pre>
@@ -352,36 +383,42 @@
     {#if done.control && !settings.testing && !settings.installing}
       <div class="flex flex-wrap gap-2">
         {#if settings.ansibleMissing}
-          <Button variant="primary" icon="download" onclick={installAnsible}>Pasang Ansible</Button>
+          <Button variant="primary" icon="download" onclick={installAnsible}>
+            {t('Pasang Ansible')}
+          </Button>
         {/if}
         <Button
           variant={settings.ansibleMissing ? 'secondary' : 'primary'}
           icon="plug"
           onclick={() => attempt(() => settings.testConnection())}
         >
-          {settings.lastTest ? 'Tes lagi' : 'Tes sekarang'}
+          {settings.lastTest ? t('Tes lagi') : t('Tes sekarang')}
         </Button>
         {#if settings.lastTest && !settings.lastTest.ok && !settings.ansibleMissing}
           <Button variant="ghost" icon="settings" onclick={() => router.go('settings', 'executor')}>
-            Buka Settings
+            {t('Buka Settings')}
           </Button>
         {/if}
       </div>
     {/if}
   {:else if id === 'run'}
     {@render note(
-      'Coba ping semua host dari control node. Kalau hijau, Seasible siap dipakai untuk memasang paket, mengelola database, dan menjalankan workflow.'
+      t(
+        'Coba ping semua host dari control node. Kalau hijau, Seasible siap dipakai untuk memasang paket, mengelola database, dan menjalankan workflow.'
+      )
     )}
     {#if !done.ansible}
-      <p class="text-xs text-amber-300">Selesaikan langkah 6 dulu supaya run tidak gagal.</p>
+      <p class="text-xs text-amber-300">
+        {t('Selesaikan langkah 6 dulu supaya run tidak gagal.')}
+      </p>
     {/if}
     <div class="flex flex-wrap gap-2">
       {#if hasPing}
         <Button variant="primary" icon="play" disabled={!done.ansible} onclick={runPing}>
-          Jalankan ping
+          {t('Jalankan ping')}
         </Button>
       {/if}
-      <Button icon="terminal" onclick={() => router.go('runs')}>Buka halaman Run</Button>
+      <Button icon="terminal" onclick={() => router.go('runs')}>{t('Buka halaman Run')}</Button>
     </div>
   {/if}
 {/snippet}
@@ -389,23 +426,25 @@
 {#if visible}
   <section
     class="overflow-hidden rounded-xl border border-primary-500/20 bg-card shadow-card animate-in fade-in-0 slide-in-from-top-1"
-    aria-label="Langkah awal"
+    aria-label={t('Langkah awal')}
   >
     <header class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <div class="min-w-0 flex-1">
-        <h2 class="text-sm font-semibold tracking-tight text-zinc-50">Mulai pakai Seasible</h2>
+        <h2 class="text-sm font-semibold tracking-tight text-zinc-50">
+          {t('Mulai pakai Seasible')}
+        </h2>
         <p class="mt-0.5 text-[13px] text-zinc-500">
-          Ikuti langkah ini sekali. Panduan hilang sendiri setelah semuanya selesai.
+          {t('Ikuti langkah ini sekali. Panduan hilang sendiri setelah semuanya selesai.')}
         </p>
       </div>
       <div class="flex items-center gap-3">
         <span class="text-xs text-zinc-400 tabular-nums">
-          {completed} dari {STEPS.length} selesai
+          {t('{done} dari {total} selesai', { done: completed, total: STEPS.length })}
         </span>
         <span
           class="h-1.5 w-24 overflow-hidden rounded-full bg-white/[0.06]"
           role="progressbar"
-          aria-label="Kemajuan langkah awal"
+          aria-label={t('Kemajuan langkah awal')}
           aria-valuemin={0}
           aria-valuemax={STEPS.length}
           aria-valuenow={completed}
@@ -419,7 +458,7 @@
           size="icon-sm"
           variant="ghost"
           icon="x"
-          tooltip="Sembunyikan panduan"
+          tooltip={t('Sembunyikan panduan')}
           onclick={dismiss}
         />
       </div>
@@ -456,14 +495,14 @@
                   isDone ? 'text-zinc-400' : isNext ? 'text-zinc-50' : 'text-zinc-300'
                 ]}
               >
-                {step.title}
+                {t(step.title)}
               </span>
               {#if !isOpen}
                 <span class="block truncate text-xs text-zinc-500">{summary(step.id)}</span>
               {/if}
             </span>
             {#if isNext && !isOpen}
-              <span class="text-[11px] font-medium text-primary-300">Berikutnya</span>
+              <span class="text-[11px] font-medium text-primary-300">{t('Berikutnya')}</span>
             {/if}
             <Icon
               name="chevronDown"

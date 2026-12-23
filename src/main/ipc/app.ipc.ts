@@ -7,7 +7,7 @@ import type { ThemePreference } from '@shared/types'
 import type { Locale } from '@shared/i18n'
 import { applyBundle, buildBundle, parseBundle, summarize } from '../app/config-bundle'
 import { logRendererError } from '../app/crash-guard'
-import { setLocale } from '../app/locale'
+import { setLocale, t } from '../app/locale'
 import { updater } from '../app/updater'
 import { findChats, sendTelegram } from '../monitoring/telegram'
 import type { AlertService } from '../services/alert.service'
@@ -58,17 +58,17 @@ export function registerAppIpc(alerts: AlertService, settings: SettingsService):
   handle(IpcChannels.app.alertsCheck, () => alerts.check())
   const telegramToken = async (token?: string): Promise<string> => {
     const value = String(token ?? '').trim() || (await settings.getTelegramToken())
-    if (!value) throw new Error('Isi token bot Telegram dulu.')
+    if (!value) throw new Error(t('Isi token bot Telegram dulu.'))
     return value
   }
   handle(IpcChannels.app.telegramTest, async (chatId: string, token?: string) => {
     const id = String(chatId ?? '').trim()
     if (!id)
-      throw new Error('Isi chat ID dulu, atau tekan "Cari chat" setelah mengirim pesan ke bot.')
+      throw new Error(t('Isi chat ID dulu, atau tekan "Cari chat" setelah mengirim pesan ke bot.'))
     await sendTelegram(
       await telegramToken(token),
       id,
-      '✅ Seasible terhubung. Notifikasi server akan dikirim ke chat ini.'
+      `✅ ${t('Seasible terhubung. Notifikasi server akan dikirim ke chat ini.')}`
     )
   })
   handle(IpcChannels.app.telegramChats, async (token?: string) =>
@@ -77,7 +77,9 @@ export function registerAppIpc(alerts: AlertService, settings: SettingsService):
   registerConfigIpc()
 }
 
-const FILTERS = [{ name: 'Konfigurasi Seasible', extensions: ['json'] }]
+const filters = (): { name: string; extensions: string[] }[] => [
+  { name: t('Konfigurasi Seasible'), extensions: ['json'] }
+]
 
 function registerConfigIpc(): void {
   const root = (): string => app.getPath('userData')
@@ -86,9 +88,9 @@ function registerConfigIpc(): void {
     const stamp = new Date().toISOString().slice(0, 10)
     const window = BrowserWindow.getFocusedWindow()
     const options = {
-      title: 'Ekspor konfigurasi',
+      title: t('Ekspor konfigurasi'),
       defaultPath: join(app.getPath('documents'), `seasible-konfigurasi-${stamp}.json`),
-      filters: FILTERS
+      filters: filters()
     }
     const picked = window
       ? await dialog.showSaveDialog(window, options)
@@ -102,8 +104,8 @@ function registerConfigIpc(): void {
   handle(IpcChannels.app.configPreview, async () => {
     const window = BrowserWindow.getFocusedWindow()
     const options = {
-      title: 'Impor konfigurasi',
-      filters: FILTERS,
+      title: t('Impor konfigurasi'),
+      filters: filters(),
       properties: ['openFile' as const]
     }
     const picked = window

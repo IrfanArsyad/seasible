@@ -5,6 +5,7 @@ import electronUpdater from 'electron-updater'
 import { IpcChannels } from '@shared/ipc'
 import type { UpdateStatus } from '@shared/types'
 import { windowEventBus } from './event-bus'
+import { t } from './locale'
 import { isNoRelease, updateErrorMessage } from './update-error'
 
 /**
@@ -109,15 +110,15 @@ class Updater {
   /** Pengguna setuju: unduh versi baru. */
   async download(): Promise<UpdateStatus> {
     if (this.status.state === 'ready' || this.status.state === 'downloading') return this.status
-    if (this.status.state !== 'available') throw new Error('Tidak ada versi baru untuk diunduh.')
-    if (this.portable) throw new Error('Versi portable diperbarui manual dari halaman rilis.')
+    if (this.status.state !== 'available') throw new Error(t('Tidak ada versi baru untuk diunduh.'))
+    if (this.portable) throw new Error(t('Versi portable diperbarui manual dari halaman rilis.'))
     this.set({ state: 'downloading', percent: 0, error: undefined })
     autoUpdater.downloadUpdate().catch((error: unknown) => this.failed(error))
     return this.status
   }
 
   install(): void {
-    if (this.status.state !== 'ready') throw new Error('Belum ada update yang siap dipasang.')
+    if (this.status.state !== 'ready') throw new Error(t('Belum ada update yang siap dipasang.'))
     this.backup()
     // Pasang tanpa jendela installer, lalu buka lagi aplikasinya.
     autoUpdater.quitAndInstall(true, true)

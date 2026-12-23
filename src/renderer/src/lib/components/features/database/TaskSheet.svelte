@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { database } from '../../../stores/database.svelte'
   import { router } from '../../../stores/router.svelte'
   import { runs } from '../../../stores/runs.svelte'
@@ -23,15 +24,15 @@
 
 <Sheet
   bind:open
-  title={database.task?.title ?? 'Operasi database'}
-  description={`Target: ${database.limit || 'semua host'}`}
+  title={database.task?.title ?? t('Operasi database')}
+  description={t('Target: {target}', { target: database.limit || t('semua host') })}
   width="max-w-2xl"
 >
   <div class="min-h-0 flex-1">
     <RunConsole {run} />
   </div>
   {#snippet footer()}
-    <Button variant="ghost" icon="terminal" onclick={openInRuns}>Buka di Runs</Button>
-    <Button onclick={() => (open = false)}>Tutup</Button>
+    <Button variant="ghost" icon="terminal" onclick={openInRuns}>{t('Buka di Runs')}</Button>
+    <Button onclick={() => (open = false)}>{t('Tutup')}</Button>
   {/snippet}
 </Sheet>

@@ -87,7 +87,7 @@
         <span
           class="rounded-full bg-emerald-500/10 px-1.5 py-px text-[11px] font-medium text-emerald-400"
         >
-          Tersimpan
+          {t('Tersimpan')}
         </span>
       </div>
       {#if onclear && !disabled}
@@ -101,7 +101,7 @@
                 class="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-zinc-400 transition-colors outline-none hover:bg-red-500/10 hover:text-red-300 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon name="trash" size={12} />
-                Hapus
+                {t('Hapus')}
               </button>
             {/snippet}
           </Tooltip>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { cloudflare } from '../../../stores/cloudflare.svelte'
   import { attempt } from '../../../utils/action'
   import { HUE_TILE } from '../../../utils/hues'
@@ -17,7 +18,7 @@
 
   async function connect(): Promise<void> {
     busy = true
-    const ok = await attempt(() => cloudflare.connect(token), 'Cloudflare terhubung.')
+    const ok = await attempt(() => cloudflare.connect(token), t('Cloudflare terhubung.'))
     busy = false
     if (ok !== undefined) token = ''
   }
@@ -32,11 +33,11 @@
         <Icon name="cloud" size={22} />
       </span>
       <div class="min-w-0">
-        <h2 class="text-base font-semibold text-zinc-50">Hubungkan akun Cloudflare</h2>
+        <h2 class="text-base font-semibold text-zinc-50">{t('Hubungkan akun Cloudflare')}</h2>
         <p class="mt-1 text-[13px] leading-relaxed text-zinc-500">
-          Dengan Cloudflare Tunnel, aplikasi di server bisa diakses lewat domain Anda dengan HTTPS
-          otomatis, tanpa membuka port dan tanpa IP publik. Seasible membuat tunnel, mengatur domain
-          (DNS), dan memasang cloudflared di server untuk Anda.
+          {t(
+            'Dengan Cloudflare Tunnel, aplikasi di server bisa diakses lewat domain Anda dengan HTTPS otomatis, tanpa membuka port dan tanpa IP publik. Seasible membuat tunnel, mengatur domain (DNS), dan memasang cloudflared di server untuk Anda.'
+          )}
         </p>
       </div>
     </div>
@@ -45,7 +46,7 @@
       <li class="flex gap-3">
         <span class="step">1</span>
         <div class="min-w-0 text-[13px] text-zinc-300">
-          Buka
+          {t('Buka')}
           <a
             href="https://dash.cloudflare.com/profile/api-tokens"
             target="_blank"
@@ -55,16 +56,19 @@
             dash.cloudflare.com → My Profile → API Tokens
             <Icon name="external" size={12} class="inline" />
           </a>
-          , klik <b class="text-zinc-100">Create Token</b>, lalu pilih
+          {t(', klik')} <b class="text-zinc-100">Create Token</b>{t(', lalu pilih')}
           <b class="text-zinc-100">Create Custom Token</b>.
         </div>
       </li>
       <li class="flex gap-3">
         <span class="step">2</span>
         <div class="min-w-0 flex-1 text-[13px] text-zinc-300">
-          Tambahkan izin ini. Di <b class="text-zinc-100">Account Resources</b> pilih
-          <b class="text-zinc-100">Include › akun Anda</b> (tanpa ini daftar tunnel selalu kosong),
-          dan di <b class="text-zinc-100">Zone Resources</b> pilih semua domain:
+          {t('Tambahkan izin ini. Di')} <b class="text-zinc-100">Account Resources</b>
+          {t('pilih')}
+          <b class="text-zinc-100">{t('Include › akun Anda')}</b>
+          {t('(tanpa ini daftar tunnel selalu kosong), dan di')}
+          <b class="text-zinc-100">Zone Resources</b>
+          {t('pilih semua domain:')}
           <div class="mt-2 overflow-hidden rounded-lg border border-border">
             {#each PERMISSIONS as [scope, item, level] (item + level)}
               <div
@@ -94,20 +98,22 @@
             void connect()
           }}
         >
-          <span class="text-[13px] text-zinc-300">Tempel token di sini:</span>
+          <span class="text-[13px] text-zinc-300">{t('Tempel token di sini:')}</span>
           <div class="flex gap-2">
             <PasswordInput
               bind:value={token}
-              placeholder="Token API Cloudflare"
+              placeholder={t('Token API Cloudflare')}
               generator={false}
               class="flex-1"
             />
             <Button type="submit" variant="primary" icon="link" loading={busy} disabled={!token}>
-              Hubungkan
+              {t('Hubungkan')}
             </Button>
           </div>
           <p class="text-xs text-zinc-500">
-            Token disimpan terenkripsi di komputer ini dan hanya dipakai untuk API Cloudflare.
+            {t(
+              'Token disimpan terenkripsi di komputer ini dan hanya dipakai untuk API Cloudflare.'
+            )}
           </p>
         </form>
       </li>

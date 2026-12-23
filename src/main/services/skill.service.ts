@@ -9,6 +9,7 @@ import {
   skillProblem,
   skillScore
 } from '../ai/skills/format'
+import { t } from '../app/locale'
 
 function summary(skill: AiSkill): AiSkillSummary {
   const { content: _content, ...rest } = skill
@@ -75,23 +76,25 @@ export class SkillService {
     const traces = this.projectTraces(clean, await this.knownNames().catch(() => []))
     if (traces.length)
       throw new Error(
-        `Skill harus berlaku untuk server mana pun, tapi berisi data lingkungan pengguna: ${traces.join(', ')}. ` +
-          'Tulis ulang dengan contoh umum (example.com, /opt/app, <host>); fakta khusus server simpan di Memori.'
+        t(
+          'Skill harus berlaku untuk server mana pun, tapi berisi data lingkungan pengguna: {traces}. Tulis ulang dengan contoh umum (example.com, /opt/app, <host>); fakta khusus server simpan di Memori.',
+          { traces: traces.join(', ') }
+        )
       )
     await mkdir(this.dir, { recursive: true })
     const file = this.file(clean.name)
     await writeFile(`${file}.tmp`, renderSkill(clean), 'utf8')
     await rename(`${file}.tmp`, file)
     const saved = await this.get(clean.name)
-    if (!saved) throw new Error('Skill gagal disimpan.')
+    if (!saved) throw new Error(t('Skill gagal disimpan.'))
     return summary(saved)
   }
 
   /** Hapus skill custom. Skill bawaan tidak bisa dihapus (yang tertimpa kembali ke bawaan). */
   async remove(name: string): Promise<void> {
-    if (!SKILL_NAME.test(name)) throw new Error('Nama skill tidak valid.')
+    if (!SKILL_NAME.test(name)) throw new Error(t('Nama skill tidak valid.'))
     if (!(await this.custom()).some((s) => s.name === name))
-      throw new Error('Skill bawaan tidak bisa dihapus.')
+      throw new Error(t('Skill bawaan tidak bisa dihapus.'))
     await rm(this.file(name), { force: true })
   }
 

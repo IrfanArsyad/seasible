@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { WslSettings } from '@shared/types'
+import { t } from '../app/locale'
 import { ShellExecutor, type ExecOptions, type ExecResult, type ShellSession } from './executor'
 
 /** `WSL_UTF8=1` membuat pesan wsl.exe sendiri keluar sebagai UTF-8, bukan UTF-16. */
@@ -19,7 +20,7 @@ export class WslExecutor extends ShellExecutor {
   }
 
   protected async openSession(): Promise<ShellSession> {
-    if (process.platform !== 'win32') throw new Error('Mode WSL hanya tersedia di Windows.')
+    if (process.platform !== 'win32') throw new Error(t('Mode WSL hanya tersedia di Windows.'))
     return new WslSession(this.config.distro)
   }
 }
@@ -49,7 +50,7 @@ class WslSession implements ShellSession {
       child.stderr.on('data', handleData)
       child.on('error', (error) => {
         signal?.removeEventListener('abort', abort)
-        reject(new Error(`wsl.exe tidak bisa dijalankan: ${error.message}`))
+        reject(new Error(t('wsl.exe tidak bisa dijalankan: {error}', { error: error.message })))
       })
       child.on('close', (code) => {
         signal?.removeEventListener('abort', abort)

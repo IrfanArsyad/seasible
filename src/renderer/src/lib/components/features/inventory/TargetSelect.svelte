@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ClassValue } from 'svelte/elements'
+  import { t } from '../../../i18n/index.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import Select, { type SelectGroup } from '../../ui/Select.svelte'
 
@@ -22,15 +23,17 @@
 
   const groups: SelectGroup<string>[] = $derived([
     {
-      label: 'Group',
+      label: t('Group'),
       options: inventory.groups.map((g) => ({
         value: g.name,
         label: g.name,
-        description: `${inventory.activeHosts.filter((h) => h.groupIds.includes(g.id)).length} host`
+        description: t('{n} host', {
+          n: inventory.activeHosts.filter((h) => h.groupIds.includes(g.id)).length
+        })
       }))
     },
     {
-      label: 'Host',
+      label: t('Host'),
       options: inventory.activeHosts.map((h) => ({
         value: h.name,
         label: h.name,
@@ -44,7 +47,7 @@
   label={label || undefined}
   aria-label="Target"
   bind:value
-  options={[{ value: '', label: `Semua host (${inventory.activeHosts.length})` }]}
+  options={[{ value: '', label: t('Semua host ({n})', { n: inventory.activeHosts.length }) }]}
   {groups}
   class={className}
   {triggerClass}

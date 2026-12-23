@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import {
   DEFAULT_REMOTE_USER,
   PATTERNS,
@@ -10,12 +11,12 @@ export const dockerRecipe: Recipe = {
   meta: {
     id: 'docker',
     label: 'Docker',
-    description: 'Docker Engine dan Docker Compose dari skrip resmi get.docker.com.',
+    description: tk('Docker Engine dan Docker Compose dari skrip resmi get.docker.com.'),
     category: 'tools',
     options: [
       {
         key: 'addUser',
-        label: 'Izinkan user menjalankan docker tanpa sudo',
+        label: tk('Izinkan user menjalankan docker tanpa sudo'),
         type: 'boolean',
         default: true
       },
@@ -24,7 +25,7 @@ export const dockerRecipe: Recipe = {
         label: 'User',
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk user SSH',
+        placeholder: tk('Kosongkan untuk user SSH'),
         ...PATTERNS.unixUser
       }
     ]

@@ -1,6 +1,7 @@
+import { t } from '../app/locale'
 import { runRoot, sq } from '../clone/remote'
 import { clipOutput } from './output'
-import { DENIED, findHost, open, type ServerToolContext } from './server-shared'
+import { DENIED, field, findHost, open, type ServerToolContext } from './server-shared'
 
 /**
  * Query SQL langsung ke MySQL/MariaDB atau PostgreSQL di server. Login diselesaikan di server
@@ -102,7 +103,7 @@ export function isReadOnlySql(sql: string): boolean {
 
 export function sqlDanger(sql: string): string {
   const match = DANGER.exec(sql)
-  return match ? `SQL berisiko: ${match[0].trim().replace(/\s+/g, ' ')}` : ''
+  return match ? t('SQL berisiko: {sql}', { sql: match[0].trim().replace(/\s+/g, ' ') }) : ''
 }
 
 /** Bungkus query baca di transaksi read-only supaya dijamin tidak mengubah data. */
@@ -256,22 +257,27 @@ export async function runSqlTool(
   const readOnly = Boolean(query) && isReadOnlySql(query)
   const where = `${host.name}${container ? ` · ${container}` : ''}${database ? ` · ${database}` : ''}`
   const summary = importFile
-    ? `Impor ${importFile} → ${engine} ${where}`
-    : `${readOnly ? 'Baca SQL' : 'SQL'} ${query.split('\n')[0].slice(0, 80)} · ${where}`
+    ? t('Mengimpor {file} → {target}', { file: importFile, target: `${engine} ${where}` })
+    : `${readOnly ? t('Baca SQL') : 'SQL'} ${query.split('\n')[0].slice(0, 80)} · ${where}`
 
   if (!readOnly) {
     const reason = importFile
-      ? `mengimpor dump ke database ${database || '(dari file)'}; tabel bernama sama di dalam dump bisa ditimpa`
+      ? t('mengimpor dump ke database {name}; tabel bernama sama di dalam dump bisa ditimpa', {
+          name: database || t('(dari file)')
+        })
       : sqlDanger(query)
     const shown = importFile
-      ? `impor   ${importFile}\nke      ${engine}${database ? ` database ${database}` : ''}`
+      ? [
+          field(t('impor'), importFile),
+          field(t('ke'), `${engine}${database ? ` database ${database}` : ''}`)
+        ].join('\n')
       : query.split('\n').slice(0, 60).join('\n')
     const allowed = await ctx.approve({
-      title: importFile ? 'Impor database di' : 'Jalankan SQL yang mengubah data di',
+      title: importFile ? t('Impor database di') : t('Jalankan SQL yang mengubah data di'),
       command: [
         shown,
         container ? `container ${container}` : '',
-        envFile ? `login dengan kredensial dari ${envFile}` : ''
+        envFile ? t('login dengan kredensial dari {file}', { file: envFile }) : ''
       ]
         .filter(Boolean)
         .join('\n'),
@@ -291,7 +297,7 @@ export async function runSqlTool(
   const timer = importFile
     ? setInterval(() => {
         const minutes = Math.round((Date.now() - started) / 60_000)
-        ctx.progress(`${summary} · berjalan ${minutes} menit`, 'running')
+        ctx.progress(`${summary} · ${t('berjalan {n} menit', { n: minutes })}`, 'running')
       }, 30_000)
     : null
   try {

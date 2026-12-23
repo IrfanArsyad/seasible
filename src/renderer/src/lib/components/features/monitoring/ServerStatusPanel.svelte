@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { t } from '../../../i18n/index.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import {
     fullestDisk,
@@ -33,17 +34,19 @@
     value == null ? '–' : `${Math.round(value)}%`
 </script>
 
-<Card title="Status server" description="Langsung lewat SSH." padded={false}>
+<Card title={t('Status server')} description={t('Langsung lewat SSH.')} padded={false}>
   {#snippet actions()}
-    <Button size="sm" variant="ghost" onclick={() => router.go('monitoring')}>Monitoring</Button>
+    <Button size="sm" variant="ghost" onclick={() => router.go('monitoring')}>
+      {t('Monitoring')}
+    </Button>
   {/snippet}
 
   {#if inventory.activeHosts.length === 0}
     <EmptyState
       compact
       icon="server"
-      title="Belum ada host"
-      description="Tambah host di Inventory untuk mulai memantau."
+      title={t('Belum ada host')}
+      description={t('Tambah host di Inventory untuk mulai memantau.')}
     />
   {:else}
     <ul class="divide-y divide-border">
@@ -60,7 +63,7 @@
               >
                 {host.name}
                 {#if metrics && needsAttention(metrics)}
-                  <span class="text-amber-400" title="Perlu perhatian">
+                  <span class="text-amber-400" title={t('Perlu perhatian')}>
                     <Icon name="alert" size={12} />
                   </span>
                 {/if}
@@ -87,7 +90,9 @@
     </ul>
     {#if inventory.activeHosts.length > MAX_ROWS}
       <p class="border-t border-border px-5 py-2.5 text-xs text-zinc-500">
-        +{inventory.activeHosts.length - MAX_ROWS} host lainnya di halaman Monitoring
+        {t('+{n} host lainnya di halaman Monitoring', {
+          n: inventory.activeHosts.length - MAX_ROWS
+        })}
       </p>
     {/if}
   {/if}

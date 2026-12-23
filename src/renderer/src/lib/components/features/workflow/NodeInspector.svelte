@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { untrack } from 'svelte'
   import type { RecipeOptionValue } from '@shared/types'
   import type { FlowNode } from '../../../stores/workflows.svelte'
@@ -44,36 +45,43 @@
       <Icon name={visual.icon} size={18} />
     </span>
     <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-semibold text-zinc-50">{node.data.label || 'Tanpa nama'}</p>
+      <p class="truncate text-sm font-semibold text-zinc-50">
+        {t(node.data.label) || t('Tanpa nama')}
+      </p>
       <p class="truncate text-[11px] text-zinc-500">
-        {node.data.kind === 'target' ? 'Server (titik awal)' : (recipe?.label ?? 'Resep')} · {node.id}
+        {node.data.kind === 'target'
+          ? t('Server (titik awal)')
+          : recipe
+            ? t(recipe.label)
+            : t('Resep')} · {node.id}
       </p>
     </div>
     <Button
       size="icon-sm"
       variant="ghost"
       icon="x"
-      tooltip="Tutup panel"
+      tooltip={t('Tutup panel')}
       onclick={() => (workflows.selectedId = null)}
     />
   </header>
 
   <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-    <Input label="Nama node" bind:value={label} />
+    <Input label={t('Nama node')} bind:value={label} />
 
     {#if node.data.kind === 'target'}
-      <TargetSelect label="Jalankan di" bind:value={limit} />
+      <TargetSelect label={t('Jalankan di')} bind:value={limit} />
       <p class="text-xs leading-relaxed text-zinc-500">
-        Semua langkah yang tersambung dari node ini akan dijalankan di host yang dipilih, berurutan
-        mengikuti arah panah.
+        {t(
+          'Semua langkah yang tersambung dari node ini akan dijalankan di host yang dipilih, berurutan mengikuti arah panah.'
+        )}
       </p>
     {:else if recipe}
-      <p class="text-xs leading-relaxed text-zinc-500">{recipe.description}</p>
+      <p class="text-xs leading-relaxed text-zinc-500">{t(recipe.description)}</p>
       {#each recipe.options as option (option.key)}
         <RecipeOptionField {option} bind:value={options[option.key]} />
       {:else}
         <p class="rounded-lg border border-dashed border-border p-3 text-xs text-zinc-500">
-          Langkah ini tidak punya pengaturan.
+          {t('Langkah ini tidak punya pengaturan.')}
         </p>
       {/each}
     {/if}
@@ -86,7 +94,7 @@
       class="w-full text-red-400 hover:bg-red-500/10 hover:text-red-300"
       onclick={() => workflows.removeNode(node.id)}
     >
-      Hapus node
+      {t('Hapus node')}
     </Button>
   </footer>
 </aside>

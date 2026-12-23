@@ -1,5 +1,6 @@
 import type { DbEngine, DbEngineState, DbHostState, DbOperation, RunSummary } from '@shared/types'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import { runs } from './runs.svelte'
 
 export const ENGINE_LABELS: Record<DbEngine, string> = {
@@ -11,19 +12,24 @@ export const ENGINE_LABELS: Record<DbEngine, string> = {
 export function describeOperation(operation: DbOperation): string {
   switch (operation.kind) {
     case 'createUser':
-      return `Buat user ${operation.name}`
+      return t('Buat user {name}', { name: operation.name })
     case 'createDatabase':
-      return `Buat database ${operation.name}`
+      return t('Buat database {name}', { name: operation.name })
     case 'grant':
-      return `Beri akses ${operation.user} ke ${operation.database}`
+      return t('Beri akses {user} ke {database}', {
+        user: operation.user,
+        database: operation.database
+      })
     case 'setPassword':
-      return `Ganti password ${operation.user}`
+      return t('Ganti password {user}', { user: operation.user })
     case 'dropUser':
-      return `Hapus user ${operation.user}`
+      return t('Hapus user {user}', { user: operation.user })
     case 'dropDatabase':
-      return `Hapus database ${operation.name}`
+      return t('Hapus database {name}', { name: operation.name })
     case 'configure':
-      return `Ubah port ke ${operation.port}, akses ${operation.access === 'network' ? 'jaringan' : 'lokal'}`
+      return operation.access === 'network'
+        ? t('Ubah port ke {port}, akses jaringan', { port: operation.port })
+        : t('Ubah port ke {port}, akses lokal', { port: operation.port })
   }
 }
 
@@ -70,7 +76,7 @@ class DatabaseStore {
     if (!host) return []
     const native = host[this.engine]
     return [
-      ...(native.installed ? [{ key: '', label: 'Di server', state: native }] : []),
+      ...(native.installed ? [{ key: '', label: t('Di server'), state: native }] : []),
       ...(host.docker?.[this.engine] ?? []).map((state) => ({
         key: state.container!.name,
         label: state.container!.name,
@@ -108,9 +114,9 @@ class DatabaseStore {
       if (result.hosts.length === 0) {
         this.error =
           result.run.status === 'cancelled'
-            ? 'Pembacaan dibatalkan.'
+            ? t('Pembacaan dibatalkan.')
             : (result.run.error ??
-              'Tidak ada data dari server. Buka log run untuk melihat penyebabnya.')
+              t('Tidak ada data dari server. Buka log run untuk melihat penyebabnya.'))
       }
     } finally {
       this.loading = false
@@ -156,7 +162,10 @@ class DatabaseStore {
       checkMode: false
     })
     runs.track(run)
-    this.task = { title: `Pasang ${ENGINE_INSTALL_LABELS[this.engine]} di ${host}`, run }
+    this.task = {
+      title: t('Pasang {engine} di {host}', { engine: ENGINE_INSTALL_LABELS[this.engine], host }),
+      run
+    }
     const finished = await runs.waitFor(run.id)
     if (finished.status === 'success') await this.inspect().catch(() => undefined)
     return finished

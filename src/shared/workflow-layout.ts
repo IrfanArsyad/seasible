@@ -1,3 +1,4 @@
+import { tk } from './i18n'
 import type { RecipeOptionValue, WorkflowGraph, WorkflowNode } from './types'
 
 /** Satu alur: node Server lalu langkah-langkah berurutan. */
@@ -28,7 +29,11 @@ export function layoutWorkflow(plans: WorkflowPlan[]): WorkflowGraph {
     nodes.push({
       id: targetId,
       position: { x: 0, y },
-      data: { kind: 'target', label: target ? `Server: ${target}` : 'Semua server', limit: target }
+      data: {
+        kind: 'target',
+        label: target ? `Server: ${target}` : tk('Semua server'),
+        limit: target
+      }
     })
     let previous = targetId
     plan.steps.forEach((step, index) => {

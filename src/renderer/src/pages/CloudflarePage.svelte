@@ -31,10 +31,10 @@
 
   const hidden = $derived(cloudflare.insight?.hidden ?? [])
   const tabs = $derived([
-    { id: 'domains' as const, label: 'Domain & DNS', count: cloudflare.zones.length },
+    { id: 'domains' as const, label: t('Domain & DNS'), count: cloudflare.zones.length },
     {
       id: 'tunnels' as const,
-      label: 'Tunnel',
+      label: t('Tunnel'),
       count: cloudflare.tunnels.length + hidden.length
     }
   ])
@@ -53,7 +53,7 @@
 
   async function createTunnel(): Promise<void> {
     busy = true
-    const ok = await attempt(() => cloudflare.createTunnel(newName.trim()), 'Tunnel dibuat.')
+    const ok = await attempt(() => cloudflare.createTunnel(newName.trim()), t('Tunnel dibuat.'))
     busy = false
     if (ok === undefined) return
     newName = ''
@@ -62,10 +62,11 @@
 
   async function disconnect(): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Putuskan Cloudflare?',
-      message:
-        'Token dihapus dari komputer ini. Tunnel, rute, dan DNS di Cloudflare tidak diubah dan server tetap tersambung.',
-      confirmLabel: 'Putuskan'
+      title: t('Putuskan Cloudflare?'),
+      message: t(
+        'Token dihapus dari komputer ini. Tunnel, rute, dan DNS di Cloudflare tidak diubah dan server tetap tersambung.'
+      ),
+      confirmLabel: t('Putuskan')
     })
     if (ok) await attempt(() => cloudflare.disconnect())
   }
@@ -81,7 +82,7 @@
     {#if connected}
       {#if accountOptions.length > 1}
         <Select
-          aria-label="Akun Cloudflare"
+          aria-label={t('Akun Cloudflare')}
           options={accountOptions}
           value={cloudflare.status?.account?.id ?? ''}
           onchange={(id) => void attempt(() => cloudflare.selectAccount(id))}
@@ -93,9 +94,9 @@
         loading={cloudflare.loading}
         onclick={() => void attempt(() => cloudflare.refresh())}
       >
-        Perbarui
+        {t('Perbarui')}
       </Button>
-      <Button variant="ghost" icon="plug" onclick={disconnect}>Putuskan</Button>
+      <Button variant="ghost" icon="plug" onclick={disconnect}>{t('Putuskan')}</Button>
     {/if}
   {/snippet}
 
@@ -109,12 +110,12 @@
       <div class="grid min-w-0 items-start gap-6 lg:grid-cols-[280px_1fr]">
         <Card padded={false}>
           <div class="border-b border-border px-4 py-3">
-            <p class="text-sm font-semibold text-zinc-50">Domain</p>
+            <p class="text-sm font-semibold text-zinc-50">{t('Domain')}</p>
             <p class="truncate text-[11px] text-zinc-500">{cloudflare.status.account?.name}</p>
           </div>
           {#if cloudflare.zones.length > 6}
             <div class="border-b border-border p-2">
-              <Input bind:value={zoneQuery} icon="search" placeholder="Cari domain…" />
+              <Input bind:value={zoneQuery} icon="search" placeholder={t('Cari domain…')} />
             </div>
           {/if}
           {#if cloudflare.loading && !cloudflare.zones.length}
@@ -124,8 +125,9 @@
             </div>
           {:else if !cloudflare.zones.length}
             <p class="px-4 py-6 text-center text-[13px] text-zinc-500">
-              Belum ada domain yang bisa dibaca token ini. Tambahkan domain di dashboard Cloudflare,
-              atau pastikan Zone Resources token mencakup domain Anda.
+              {t(
+                'Belum ada domain yang bisa dibaca token ini. Tambahkan domain di dashboard Cloudflare, atau pastikan Zone Resources token mencakup domain Anda.'
+              )}
             </p>
           {:else}
             <div class="flex flex-col p-1.5">
@@ -151,12 +153,12 @@
                       {zone.name}
                     </span>
                     <span class="block truncate text-[11px] text-zinc-500">
-                      {zone.status === 'active' ? 'Aktif' : 'Menunggu name server'}{zone.plan
+                      {zone.status === 'active' ? t('Aktif') : t('Menunggu name server')}{zone.plan
                         ? ` · ${zone.plan}`
                         : ''}
                     </span>
                   </span>
-                  {#if zone.paused}<Badge tone="warning">Dijeda</Badge>{/if}
+                  {#if zone.paused}<Badge tone="warning">{t('Dijeda')}</Badge>{/if}
                 </button>
               {/each}
             </div>
@@ -171,8 +173,10 @@
           <Card>
             <EmptyState
               icon="globe"
-              title="Pilih domain"
-              description="Lihat dan atur record DNS, mode SSL, dan cache domain Anda di Cloudflare."
+              title={t('Pilih domain')}
+              description={t(
+                'Lihat dan atur record DNS, mode SSL, dan cache domain Anda di Cloudflare.'
+              )}
             />
           </Card>
         {/if}
@@ -183,10 +187,12 @@
         <Card padded={false}>
           <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-zinc-50">Tunnel</p>
+              <p class="text-sm font-semibold text-zinc-50">{t('Tunnel')}</p>
               <p class="truncate text-[11px] text-zinc-500">{cloudflare.status.account?.name}</p>
             </div>
-            <Button size="sm" icon="plus" onclick={() => (creating = !creating)}>Baru</Button>
+            <Button size="sm" icon="plus" onclick={() => (creating = !creating)}>
+              {t('Baru')}
+            </Button>
           </div>
 
           {#if creating}
@@ -198,13 +204,15 @@
               }}
             >
               <Input
-                placeholder="nama-tunnel, misalnya server-produksi"
+                placeholder={t('nama-tunnel, misalnya server-produksi')}
                 bind:value={newName}
-                hint="Biasanya satu tunnel per server."
+                hint={t('Biasanya satu tunnel per server.')}
                 autofocus
               />
               <div class="flex justify-end gap-2">
-                <Button size="sm" variant="ghost" onclick={() => (creating = false)}>Batal</Button>
+                <Button size="sm" variant="ghost" onclick={() => (creating = false)}>
+                  {t('Batal')}
+                </Button>
                 <Button
                   size="sm"
                   type="submit"
@@ -212,7 +220,7 @@
                   loading={busy}
                   disabled={!newName.trim()}
                 >
-                  Buat tunnel
+                  {t('Buat tunnel')}
                 </Button>
               </div>
             </form>
@@ -226,9 +234,10 @@
           {:else if !cloudflare.tunnels.length && !hidden.length}
             <p class="px-4 py-6 text-center text-[13px] text-zinc-500">
               {#if cloudflare.insightLoading}
-                Memeriksa tunnel yang dipakai DNS…
+                {t('Memeriksa tunnel yang dipakai DNS…')}
               {:else}
-                Belum ada tunnel. Klik <b class="text-zinc-300">Baru</b> untuk membuat.
+                {t('Belum ada tunnel. Klik')} <b class="text-zinc-300">{t('Baru')}</b>
+                {t('untuk membuat.')}
               {/if}
             </p>
           {:else}
@@ -251,9 +260,11 @@
                       {tunnel.name}
                     </span>
                     <span class="block truncate text-[11px] text-zinc-500">
-                      {status.label}{tunnel.connectors.length
-                        ? ` · ${tunnel.connectors.length} koneksi`
-                        : ''}
+                      {t(status.label)}{tunnel.connectors.length === 1
+                        ? ` · ${t('1 koneksi')}`
+                        : tunnel.connectors.length
+                          ? ` · ${t('{n} koneksi', { n: tunnel.connectors.length })}`
+                          : ''}
                     </span>
                   </span>
                 </button>
@@ -264,7 +275,7 @@
             <p
               class="border-t border-border px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase"
             >
-              Terdeteksi dari DNS
+              {t('Terdeteksi dari DNS')}
             </p>
             <div class="flex flex-col p-1.5 pt-0">
               {#each hidden as item (item.id)}
@@ -291,9 +302,12 @@
                       {item.hostnames[0]}
                     </span>
                     <span class="block truncate text-[11px] text-zinc-500">
-                      {item.hostnames.length} domain · {item.state === 'no-access'
-                        ? 'butuh izin token'
-                        : 'tunnel tidak ada'}
+                      {item.hostnames.length === 1
+                        ? t('1 domain')
+                        : t('{n} domain', { n: item.hostnames.length })} · {item.state ===
+                      'no-access'
+                        ? t('butuh izin token')
+                        : t('tunnel tidak ada')}
                     </span>
                   </span>
                 </button>
@@ -314,8 +328,10 @@
           <Card>
             <EmptyState
               icon="cloud"
-              title="Pilih atau buat tunnel"
-              description="Tunnel menghubungkan server ke Cloudflare. Setelah itu tambahkan domain dan pasang cloudflared di server."
+              title={t('Pilih atau buat tunnel')}
+              description={t(
+                'Tunnel menghubungkan server ke Cloudflare. Setelah itu tambahkan domain dan pasang cloudflared di server.'
+              )}
             />
           </Card>
         {/if}

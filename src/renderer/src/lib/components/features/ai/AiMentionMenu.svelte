@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { Icon } from '../../ui'
   import {
     MENTION_ICON,
@@ -43,16 +44,16 @@
 <div
   class="absolute right-0 bottom-full left-0 z-30 mb-2 overflow-hidden rounded-xl border border-border bg-card shadow-popover"
   role="listbox"
-  aria-label="Sebut server, group, domain, workflow, playbook, atau skill"
+  aria-label={t('Sebut server, group, domain, workflow, playbook, atau skill')}
 >
   <div class="flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-zinc-500">
     <Icon name="search" size={12} />
     {#if query}
-      Mencari <b class="font-medium text-zinc-300">{query}</b>
+      {t('Mencari')} <b class="font-medium text-zinc-300">{query}</b>
     {:else}
-      Sebut server, group, domain, workflow, playbook, atau skill
+      {t('Sebut server, group, domain, workflow, playbook, atau skill')}
     {/if}
-    <span class="ml-auto">↑↓ pilih · Enter/Tab sisipkan · Esc tutup</span>
+    <span class="ml-auto">{t('↑↓ pilih · Enter/Tab sisipkan · Esc tutup')}</span>
   </div>
   <div bind:this={list} class="max-h-72 overflow-y-auto p-1">
     {#each items as item, i (item.kind + item.name)}
@@ -93,21 +94,21 @@
                   ? 'Online'
                   : item.state === 'offline'
                     ? 'Offline'
-                    : 'Nonaktif'}
+                    : t('Nonaktif')}
               ></span>
             {/if}
           </span>
           <span class="block truncate text-[11.5px] text-zinc-500">{item.detail}</span>
         </span>
         <span class="shrink-0 text-[10.5px] tracking-wide text-zinc-500 uppercase">
-          {MENTION_LABEL[item.kind]}
+          {t(MENTION_LABEL[item.kind])}
         </span>
       </button>
     {:else}
       <p class="px-3 py-3 text-xs text-zinc-500">
         {query
-          ? `Tidak ada yang cocok dengan "${query}".`
-          : 'Belum ada data. Tambahkan server di Inventory dulu.'}
+          ? t('Tidak ada yang cocok dengan "{query}".', { query })
+          : t('Belum ada data. Tambahkan server di Inventory dulu.')}
       </p>
     {/each}
   </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Host, HostMetrics } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import {
     diskPercent,
     memoryPercent,
@@ -52,8 +53,12 @@
         list.push({
           icon: 'drive',
           tone: p >= 95 ? 'danger' : 'warning',
-          text: `Disk ${disk.mount} terisi ${Math.round(p)}% (sisa ${formatKb(disk.totalKb - disk.usedKb)})`,
-          action: { label: 'Cari yang besar', tab: 'storage' }
+          text: t('Disk {mount} terisi {percent}% (sisa {free})', {
+            mount: disk.mount,
+            percent: Math.round(p),
+            free: formatKb(disk.totalKb - disk.usedKb)
+          }),
+          action: { label: t('Cari yang besar'), tab: 'storage' }
         })
       }
     }
@@ -61,23 +66,26 @@
       list.push({
         icon: 'database',
         tone: 'warning',
-        text: `RAM terpakai ${Math.round(ram ?? 0)}%`,
-        action: { label: 'Lihat proses', tab: 'processes' }
+        text: t('RAM terpakai {percent}%', { percent: Math.round(ram ?? 0) }),
+        action: { label: t('Lihat proses'), tab: 'processes' }
       })
     }
     if ((loadPercent ?? 0) >= 100) {
       list.push({
         icon: 'activity',
         tone: 'warning',
-        text: `Load ${metrics.load?.[0].toFixed(2)} melebihi jumlah core (${metrics.cores})`,
-        action: { label: 'Lihat proses', tab: 'processes' }
+        text: t('Load {load} melebihi jumlah core ({cores})', {
+          load: metrics.load?.[0].toFixed(2),
+          cores: metrics.cores
+        }),
+        action: { label: t('Lihat proses'), tab: 'processes' }
       })
     }
     if (metrics.memory?.swapTotalKb && swapUsed / metrics.memory.swapTotalKb >= 0.5) {
       list.push({
         icon: 'layers',
         tone: 'warning',
-        text: `Swap terpakai ${formatKb(swapUsed)}, server kekurangan RAM`
+        text: t('Swap terpakai {used}, server kekurangan RAM', { used: formatKb(swapUsed) })
       })
     }
     return list
@@ -85,13 +93,13 @@
 
   const info = $derived([
     ['Hostname', metrics.hostname ?? '–'],
-    ['Sistem', metrics.os ?? '–'],
+    [t('Sistem'), metrics.os ?? '–'],
     ['Kernel', metrics.kernel ?? '–'],
     ['Uptime', formatUptime(metrics.uptimeSeconds)],
-    ['CPU', metrics.cores ? `${metrics.cores} core` : '–'],
-    ['Akses root', sudoLabel(host, metrics)],
+    ['CPU', metrics.cores ? t('{n} core', { n: metrics.cores }) : '–'],
+    [t('Akses root'), sudoLabel(host, metrics)],
     ['Login', `${host.user || 'root'}@${host.address}:${host.port}`],
-    ['Respons', `${metrics.durationMs} ms`]
+    [t('Respons'), `${metrics.durationMs} ms`]
   ])
 </script>
 
@@ -103,7 +111,7 @@
       tint="text-sky-400"
       hue="sky"
       value={metrics.cpuPercent == null ? '–' : `${Math.round(metrics.cpuPercent)}%`}
-      detail={metrics.cores ? `${metrics.cores} core` : undefined}
+      detail={metrics.cores ? t('{n} core', { n: metrics.cores }) : undefined}
       percent={metrics.cpuPercent}
       points={history?.cpu ?? []}
     />
@@ -143,7 +151,7 @@
       format={(v) => v.toFixed(2)}
     />
     <MetricTile
-      label="Jaringan"
+      label={t('Jaringan')}
       icon="network"
       tint="text-cyan-400"
       hue="cyan"
@@ -161,9 +169,9 @@
       icon="layers"
       tint="text-pink-400"
       hue="pink"
-      value={metrics.memory?.swapTotalKb ? formatKb(swapUsed) : 'Tidak ada'}
+      value={metrics.memory?.swapTotalKb ? formatKb(swapUsed) : t('Tidak ada')}
       detail={metrics.memory?.swapTotalKb
-        ? `dari ${formatKb(metrics.memory.swapTotalKb)}`
+        ? t('dari {total}', { total: formatKb(metrics.memory.swapTotalKb) })
         : undefined}
       percent={metrics.memory?.swapTotalKb ? (swapUsed / metrics.memory.swapTotalKb) * 100 : null}
       points={metrics.memory?.swapTotalKb ? (history?.swap ?? []) : undefined}
@@ -171,7 +179,7 @@
   </section>
 
   <section class="flex flex-col gap-2">
-    <SectionLabel>Perlu diperhatikan</SectionLabel>
+    <SectionLabel>{t('Perlu diperhatikan')}</SectionLabel>
     {#if failed.length}
       <FailedServices {host} units={failed} {onnavigate} />
     {/if}
@@ -200,8 +208,8 @@
     {:else}
       {#if !failed.length}
         <p class="flex h-8 items-center gap-1.5 text-[13px] text-emerald-400">
-          <Icon name="check" size={13} /> Semua normal. Tidak ada service gagal atau disk yang hampir
-          penuh.
+          <Icon name="check" size={13} />
+          {t('Semua normal. Tidak ada service gagal atau disk yang hampir penuh.')}
         </p>
       {/if}
     {/each}
@@ -209,7 +217,7 @@
 
   <div class="grid gap-5 lg:grid-cols-2">
     <section class="flex flex-col gap-2">
-      <SectionLabel>Sistem</SectionLabel>
+      <SectionLabel>{t('Sistem')}</SectionLabel>
       <dl
         class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 rounded-lg border border-border p-3 text-[13px]"
       >
@@ -223,7 +231,9 @@
     <section class="flex flex-col gap-2">
       <div class="flex items-center justify-between">
         <SectionLabel>Disk</SectionLabel>
-        <Button size="sm" variant="ghost" onclick={() => onnavigate('storage')}>Detail</Button>
+        <Button size="sm" variant="ghost" onclick={() => onnavigate('storage')}>
+          {t('Detail')}
+        </Button>
       </div>
       <div class="flex flex-col gap-3 rounded-lg border border-border p-3">
         {#each metrics.disks ?? [] as disk (disk.device + disk.mount)}
@@ -233,7 +243,7 @@
             detail={`${formatKb(disk.usedKb)} / ${formatKb(disk.totalKb)}`}
           />
         {:else}
-          <p class="text-xs text-zinc-500">Tidak ada data disk.</p>
+          <p class="text-xs text-zinc-500">{t('Tidak ada data disk.')}</p>
         {/each}
       </div>
     </section>
@@ -242,9 +252,9 @@
   {#if metrics.processes?.length}
     <section class="flex flex-col gap-2">
       <div class="flex items-center justify-between">
-        <SectionLabel>Proses teratas</SectionLabel>
+        <SectionLabel>{t('Proses teratas')}</SectionLabel>
         <Button size="sm" variant="ghost" onclick={() => onnavigate('processes')}>
-          Semua proses
+          {t('Semua proses')}
         </Button>
       </div>
       <ul class="divide-y divide-border rounded-lg border border-border">

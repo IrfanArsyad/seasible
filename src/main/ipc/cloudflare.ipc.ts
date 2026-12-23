@@ -6,6 +6,7 @@ import type {
   CloudflareZoneSettingKey
 } from '@shared/types'
 import type { CloudflareService } from '../services/cloudflare.service'
+import { t } from '../app/locale'
 import { handle } from './handle'
 
 export function registerCloudflareIpc(cloudflare: CloudflareService): void {
@@ -19,7 +20,7 @@ export function registerCloudflareIpc(cloudflare: CloudflareService): void {
   handle(ch.listDns, (id: string) => cloudflare.listDns(String(id ?? '')))
   handle(ch.tunnelInsight, () => cloudflare.tunnelInsight())
   handle(ch.saveDns, (input: CloudflareDnsInput) => {
-    if (!input || typeof input !== 'object') throw new Error('Data record tidak valid.')
+    if (!input || typeof input !== 'object') throw new Error(t('Data record tidak valid.'))
     return cloudflare.saveDns(input)
   })
   handle(ch.deleteDns, (zoneId: string, recordId: string) =>

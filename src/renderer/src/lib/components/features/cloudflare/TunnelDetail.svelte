@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CloudflareRoute, CloudflareTunnel } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { cloudflare } from '../../../stores/cloudflare.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
@@ -36,8 +37,8 @@
     const done = await runs.waitFor(run.id)
     if (done.status === 'success') {
       toast.success(
-        `cloudflared terpasang di ${target}.`,
-        'Status tunnel diperbarui sebentar lagi.'
+        t('cloudflared terpasang di {target}.', { target }),
+        t('Status tunnel diperbarui sebentar lagi.')
       )
       // Cloudflare butuh beberapa detik untuk melaporkan konektor baru.
       setTimeout(() => void attempt(() => cloudflare.refresh()), 4000)
@@ -92,17 +93,20 @@
     if (!result) return
     if (result.dnsConflict) {
       const ok = await confirmDialog.ask({
-        title: `${preview} sudah dipakai`,
-        message: `Domain ini sudah punya record DNS ${result.dnsConflict.type} ke ${result.dnsConflict.content}. Timpa supaya domain ini mengarah ke tunnel? Layanan lama di alamat itu tidak lagi bisa diakses lewat domain ini.`,
-        confirmLabel: 'Timpa DNS',
+        title: t('{domain} sudah dipakai', { domain: preview }),
+        message: t(
+          'Domain ini sudah punya record DNS {type} ke {content}. Timpa supaya domain ini mengarah ke tunnel? Layanan lama di alamat itu tidak lagi bisa diakses lewat domain ini.',
+          { type: result.dnsConflict.type, content: result.dnsConflict.content }
+        ),
+        confirmLabel: t('Timpa DNS'),
         danger: true
       })
       if (ok) await addRoute(true)
       return
     }
     toast.success(
-      `Rute ${preview} aktif.`,
-      'DNS dibuat otomatis. Bisa butuh 1 menit sebelum terbuka.'
+      t('Rute {domain} aktif.', { domain: preview }),
+      t('DNS dibuat otomatis. Bisa butuh 1 menit sebelum terbuka.')
     )
     subdomain = ''
     service = ''
@@ -112,25 +116,33 @@
   async function removeRoute(route: CloudflareRoute): Promise<void> {
     const shared = cloudflare.routes.filter((r) => r.hostname === route.hostname).length > 1
     const ok = await confirmDialog.ask({
-      title: `Hapus rute ${route.hostname}${route.path ? ` (path ${route.path})` : ''}?`,
+      title: route.path
+        ? t('Hapus rute {host} (path {path})?', { host: route.hostname, path: route.path })
+        : t('Hapus rute {host}?', { host: route.hostname }),
       message: shared
-        ? `Hanya aturan ini yang dihapus. Rute lain untuk ${route.hostname} dan record DNS-nya tetap ada. Aplikasi di server tidak diubah.`
-        : 'Rute dihapus dari tunnel dan record DNS yang mengarah ke tunnel ini ikut dihapus. Aplikasi di server tidak diubah.',
-      confirmLabel: 'Hapus rute',
+        ? t(
+            'Hanya aturan ini yang dihapus. Rute lain untuk {host} dan record DNS-nya tetap ada. Aplikasi di server tidak diubah.',
+            { host: route.hostname }
+          )
+        : t(
+            'Rute dihapus dari tunnel dan record DNS yang mengarah ke tunnel ini ikut dihapus. Aplikasi di server tidak diubah.'
+          ),
+      confirmLabel: t('Hapus rute'),
       danger: true
     })
-    if (ok) await attempt(() => cloudflare.removeRoute(route), 'Rute dihapus.')
+    if (ok) await attempt(() => cloudflare.removeRoute(route), t('Rute dihapus.'))
   }
 
   async function removeTunnel(): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: `Hapus tunnel ${tunnel.name}?`,
-      message:
-        'Tunnel dan semua record DNS yang mengarah ke tunnel ini dihapus dari Cloudflare. Server yang masih menjalankan cloudflared akan terputus.',
-      confirmLabel: 'Hapus tunnel',
+      title: t('Hapus tunnel {name}?', { name: tunnel.name }),
+      message: t(
+        'Tunnel dan semua record DNS yang mengarah ke tunnel ini dihapus dari Cloudflare. Server yang masih menjalankan cloudflared akan terputus.'
+      ),
+      confirmLabel: t('Hapus tunnel'),
       danger: true
     })
-    if (ok) await attempt(() => cloudflare.deleteTunnel(tunnel.id), 'Tunnel dihapus.')
+    if (ok) await attempt(() => cloudflare.deleteTunnel(tunnel.id), t('Tunnel dihapus.'))
   }
 
   const status = $derived(TUNNEL_STATUS[tunnel.status] ?? TUNNEL_STATUS.inactive)
@@ -148,18 +160,24 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
           <h2 class="truncate text-base font-semibold text-zinc-50">{tunnel.name}</h2>
-          <Badge tone={status.tone} dot pulse={tunnel.status === 'healthy'}>{status.label}</Badge>
+          <Badge tone={status.tone} dot pulse={tunnel.status === 'healthy'}>
+            {t(status.label)}
+          </Badge>
         </div>
         <p class="mt-0.5 truncate font-mono text-[11px] text-zinc-500">{tunnel.id}</p>
       </div>
-      <Button size="sm" variant="ghost" icon="trash" onclick={removeTunnel}>Hapus tunnel</Button>
+      <Button size="sm" variant="ghost" icon="trash" onclick={removeTunnel}>
+        {t('Hapus tunnel')}
+      </Button>
     </div>
   </Card>
 
   <!-- Server -->
   <Card
     title="Server"
-    description="Server yang menjalankan cloudflared untuk tunnel ini. Satu server cukup; tambah server lain untuk cadangan."
+    description={t(
+      'Server yang menjalankan cloudflared untuk tunnel ini. Satu server cukup; tambah server lain untuk cadangan.'
+    )}
   >
     {#if tunnel.connectors.length}
       <div class="mb-4 overflow-hidden rounded-lg border border-border">
@@ -176,17 +194,18 @@
       </div>
     {:else}
       <p class="mb-4 text-[13px] text-zinc-500">
-        Belum ada server yang tersambung. Pasang cloudflared di server supaya rute di bawah bisa
-        diakses.
+        {t(
+          'Belum ada server yang tersambung. Pasang cloudflared di server supaya rute di bawah bisa diakses.'
+        )}
       </p>
     {/if}
 
     <div class="flex flex-wrap items-end gap-2">
       <Select
-        label="Pasang di"
+        label={t('Pasang di')}
         options={targetOptions}
         bind:value={target}
-        placeholder="Pilih server"
+        placeholder={t('Pilih server')}
         class="w-64"
       />
       <Button
@@ -196,7 +215,7 @@
         disabled={!target}
         onclick={install}
       >
-        Pasang cloudflared
+        {t('Pasang cloudflared')}
       </Button>
       {#if installRun}
         <button
@@ -205,13 +224,16 @@
           onclick={openLog}
         >
           {#if installRun.status === 'running'}
-            <span class="size-1.5 animate-pulse rounded-full bg-sky-400"></span> Sedang memasang…
+            <span class="size-1.5 animate-pulse rounded-full bg-sky-400"></span>
+            {t('Sedang memasang…')}
           {:else if installRun.status === 'success'}
-            <Icon name="check" size={13} class="text-emerald-400" /> Terpasang
+            <Icon name="check" size={13} class="text-emerald-400" />
+            {t('Terpasang')}
           {:else}
-            <Icon name="alert" size={13} class="text-red-400" /> Gagal
+            <Icon name="alert" size={13} class="text-red-400" />
+            {t('Gagal')}
           {/if}
-          <span class="text-primary-400 underline-offset-2 hover:underline">Lihat log</span>
+          <span class="text-primary-400 underline-offset-2 hover:underline">{t('Lihat log')}</span>
         </button>
       {/if}
     </div>
@@ -219,8 +241,10 @@
 
   <!-- Rute domain -->
   <Card
-    title="Rute domain"
-    description="Domain di internet diteruskan ke layanan di server. HTTPS dan DNS diatur otomatis oleh Cloudflare."
+    title={t('Rute domain')}
+    description={t(
+      'Domain di internet diteruskan ke layanan di server. HTTPS dan DNS diatur otomatis oleh Cloudflare.'
+    )}
     padded={false}
   >
     {#if cloudflare.routes.length}
@@ -238,18 +262,21 @@
               {route.hostname}
             </a>
             {#if route.path}
-              <span class="shrink-0 font-mono text-xs text-zinc-500" title="Pola path aturan ini">
+              <span
+                class="shrink-0 font-mono text-xs text-zinc-500"
+                title={t('Pola path aturan ini')}
+              >
                 path {route.path}
               </span>
             {/if}
             <Icon name="arrowRight" size={13} class="shrink-0 text-zinc-600" />
             <span class="truncate font-mono text-xs text-zinc-400">{route.service}</span>
-            {#if route.noTlsVerify}<Badge tone="warning">TLS tidak dicek</Badge>{/if}
+            {#if route.noTlsVerify}<Badge tone="warning">{t('TLS tidak dicek')}</Badge>{/if}
             <Button
               size="icon-sm"
               variant="ghost"
               icon="trash"
-              tooltip="Hapus rute"
+              tooltip={t('Hapus rute')}
               class="ml-auto"
               onclick={() => removeRoute(route)}
             />
@@ -258,7 +285,7 @@
       </div>
     {:else if !cloudflare.routesLoading}
       <p class="border-b border-border px-5 py-4 text-[13px] text-zinc-500">
-        Belum ada rute. Tambahkan domain di bawah.
+        {t('Belum ada rute. Tambahkan domain di bawah.')}
       </p>
     {/if}
 
@@ -271,27 +298,32 @@
     >
       {#if !cloudflare.zones.length}
         <p class="text-[13px] text-amber-400">
-          Token belum bisa membaca domain. Pastikan domain sudah ada di Cloudflare dan token punya
-          izin Zone › Zone › Read serta Zone › DNS › Edit.
+          {t(
+            'Token belum bisa membaca domain. Pastikan domain sudah ada di Cloudflare dan token punya izin Zone › Zone › Read serta Zone › DNS › Edit.'
+          )}
         </p>
       {/if}
       <div class="grid gap-3 md:grid-cols-[1fr_1fr_1fr]">
-        <Input label="Subdomain" placeholder="app (kosong = domain utama)" bind:value={subdomain} />
+        <Input
+          label="Subdomain"
+          placeholder={t('app (kosong = domain utama)')}
+          bind:value={subdomain}
+        />
         <Select
           label="Domain"
           options={zoneOptions}
           bind:value={zoneId}
-          placeholder="Pilih domain"
+          placeholder={t('Pilih domain')}
         />
         <Input
-          label="Layanan di server"
-          placeholder="3000 atau http://localhost:3000"
+          label={t('Layanan di server')}
+          placeholder={t('3000 atau http://localhost:3000')}
           mono
           bind:value={service}
         />
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-xs text-zinc-500">Contoh:</span>
+        <span class="text-xs text-zinc-500">{t('Contoh:')}</span>
         {#each EXAMPLES as example (example.label)}
           <button
             type="button"
@@ -305,8 +337,10 @@
       {#if service.trim().startsWith('https://')}
         <Checkbox
           bind:checked={noTlsVerify}
-          label="Jangan cek sertifikat layanan"
-          description="Untuk layanan HTTPS dengan sertifikat self-signed, misalnya Portainer di port 9443."
+          label={t('Jangan cek sertifikat layanan')}
+          description={t(
+            'Untuk layanan HTTPS dengan sertifikat self-signed, misalnya Portainer di port 9443.'
+          )}
         />
       {/if}
       <div class="flex items-center justify-between gap-3">
@@ -322,7 +356,7 @@
           loading={adding}
           disabled={!zoneId || !service.trim()}
         >
-          Tambah rute
+          {t('Tambah rute')}
         </Button>
       </div>
     </form>

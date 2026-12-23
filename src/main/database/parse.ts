@@ -14,6 +14,7 @@ import {
   emptyContainerState,
   type RawDockerInstance
 } from './docker'
+import { t } from '../app/locale'
 import { INSPECT_MARKER } from './playbook'
 
 // eslint-disable-next-line no-control-regex -- kode warna ANSI dari output Ansible
@@ -180,7 +181,7 @@ function parseEngine(
 
   const errorText = (): string =>
     shorten([raw.stderr, raw.msg].filter((v) => typeof v === 'string' && v.trim()).join(' ')) ||
-    'Gagal membaca database.'
+    t('Gagal membaca database.')
 
   if (raw.rc !== 0) {
     const text = errorText()
@@ -200,7 +201,7 @@ function parseEngine(
       .filter((d): d is DbDatabase => d !== null)
     state.connection = connectionOf(engine, data, ss, ufw)
   } catch {
-    state.error = 'Output database tidak bisa dibaca.'
+    state.error = t('Output database tidak bisa dibaca.')
   }
   return state
 }
@@ -271,7 +272,7 @@ export function parseDocker(raw: unknown, ss = ''): Record<DbEngine, DbEngineSta
           .map(compactRule)
         if (rules.length) state.connection.rules = rules
       } catch {
-        state.error = 'Output database di container tidak bisa dibaca.'
+        state.error = t('Output database di container tidak bisa dibaca.')
       }
     }
     state.container = containerOf(instance)
@@ -297,7 +298,7 @@ function fatalMessage(json: string, kind: string): string {
   } catch {
     /* bukan JSON: pakai pesan umum */
   }
-  return kind === 'UNREACHABLE' ? 'Host tidak bisa dijangkau.' : 'Gagal membaca host.'
+  return kind === 'UNREACHABLE' ? t('Host tidak bisa dijangkau.') : t('Gagal membaca host.')
 }
 
 /** Baca log run inspect menjadi status database per host, sesuai urutan kemunculan. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n/index.svelte'
   import { onMount } from 'svelte'
   import { fly } from 'svelte/transition'
   import { SvelteFlowProvider } from '@xyflow/svelte'
@@ -66,7 +67,7 @@
             class="shadow-popover"
             onclick={() => (paletteOpen = true)}
           >
-            Tambah node
+            {t('Tambah node')}
           </Button>
         </div>
       {/if}
@@ -84,7 +85,7 @@
           <button
             type="button"
             class="absolute top-2.5 right-2.5 z-10 flex size-6 items-center justify-center rounded-md text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
-            aria-label="Tutup info akses"
+            aria-label={t('Tutup info akses')}
             onclick={() => (dismissedAccess = workflows.activeRun?.id ?? null)}
           >
             <Icon name="x" size={14} />

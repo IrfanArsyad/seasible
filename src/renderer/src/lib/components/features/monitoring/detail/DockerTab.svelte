@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ContainerAction, InspectContainer } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { api } from '../../../../api/client'
   import { confirmDialog } from '../../../../stores/confirm.svelte'
   import { Badge, DataTable, EmptyState, Input, type Column, type MenuItem } from '../../../ui'
@@ -16,14 +17,14 @@
   let query = $state('')
   let busy = $state<string | null>(null)
 
-  const columns: Column[] = [
+  const columns: Column[] = $derived([
     { key: 'name', label: 'Container' },
     { key: 'image', label: 'Image', class: 'w-full max-w-0' },
-    { key: 'status', label: 'Status', class: 'w-44' },
+    { key: 'status', label: t('Status'), class: 'w-44' },
     { key: 'usage', label: 'CPU / RAM', class: 'w-40 tabular-nums' },
     { key: 'ports', label: 'Port' },
     { key: 'actions', label: '', class: 'w-10 text-right' }
-  ]
+  ])
 
   const running = (c: InspectContainer): boolean => c.state === 'running'
 
@@ -37,9 +38,12 @@
   async function act(c: InspectContainer, action: ContainerAction): Promise<void> {
     if (action === 'stop') {
       const ok = await confirmDialog.ask({
-        title: `Hentikan ${c.name}?`,
-        message: `Container ${c.name} (${c.image}) berhenti sampai dijalankan lagi. Bila restart policy-nya "always", Docker menjalankannya lagi saat reboot.`,
-        confirmLabel: 'Hentikan',
+        title: t('Hentikan {name}?', { name: c.name }),
+        message: t(
+          'Container {name} ({image}) berhenti sampai dijalankan lagi. Bila restart policy-nya "always", Docker menjalankannya lagi saat reboot.',
+          { name: c.name, image: c.image }
+        ),
+        confirmLabel: t('Hentikan'),
         danger: true
       })
       if (!ok) return
@@ -54,13 +58,20 @@
 
   const menu = (c: InspectContainer): MenuItem[] => [
     { heading: c.name },
-    { label: 'Lihat log', icon: 'file', onselect: () => act(c, 'logs') },
+    { label: t('Lihat log'), icon: 'file', onselect: () => act(c, 'logs') },
     { separator: true },
     running(c)
-      ? { label: 'Restart', icon: 'refresh', onselect: () => act(c, 'restart') }
-      : { label: 'Jalankan', icon: 'play', onselect: () => act(c, 'start') },
+      ? { label: t('Restart'), icon: 'refresh', onselect: () => act(c, 'restart') }
+      : { label: t('Jalankan'), icon: 'play', onselect: () => act(c, 'start') },
     ...(running(c)
-      ? [{ label: 'Hentikan', icon: 'stop' as const, danger: true, onselect: () => act(c, 'stop') }]
+      ? [
+          {
+            label: t('Hentikan'),
+            icon: 'stop' as const,
+            danger: true,
+            onselect: () => act(c, 'stop')
+          }
+        ]
       : [])
   ]
 
@@ -84,17 +95,17 @@
       <FilterChips
         bind:value={filter}
         options={[
-          { id: 'all', label: 'Semua', count: all.length },
-          { id: 'running', label: 'Berjalan', count: all.filter(running).length },
-          { id: 'stopped', label: 'Berhenti', count: all.filter((c) => !running(c)).length }
+          { id: 'all', label: t('Semua'), count: all.length },
+          { id: 'running', label: t('Berjalan'), count: all.filter(running).length },
+          { id: 'stopped', label: t('Berhenti'), count: all.filter((c) => !running(c)).length }
         ]}
       />
       <Input
         icon="search"
-        placeholder="Cari container"
+        placeholder={t('Cari container')}
         bind:value={query}
         class="w-48"
-        aria-label="Cari container"
+        aria-label={t('Cari container')}
       />
     {/if}
   {/snippet}
@@ -103,15 +114,19 @@
       <EmptyState
         compact
         icon="package"
-        title="Docker tidak terpasang"
-        description="Pasang Docker dari halaman Paket bila server ini akan menjalankan container."
+        title={t('Docker tidak terpasang')}
+        description={t(
+          'Pasang Docker dari halaman Paket bila server ini akan menjalankan container.'
+        )}
       />
     {:else if !data.docker.accessible}
       <EmptyState
         compact
         icon="lock"
-        title="Tidak bisa membaca Docker"
-        description="User SSH bukan anggota group docker dan sudo meminta password. Simpan password sudo di Inventory."
+        title={t('Tidak bisa membaca Docker')}
+        description={t(
+          'User SSH bukan anggota group docker dan sudo meminta password. Simpan password sudo di Inventory.'
+        )}
       />
     {:else}
       {#if inspector.result}
@@ -154,11 +169,15 @@
             {:else if column.key === 'ports'}
               <span class="font-mono text-xs text-zinc-400">{ports(c.ports) || '–'}</span>
             {:else}
-              <RowMenu label={`Aksi untuk ${c.name}`} busy={busy === c.id} items={menu(c)} />
+              <RowMenu
+                label={t('Aksi untuk {name}', { name: c.name })}
+                busy={busy === c.id}
+                items={menu(c)}
+              />
             {/if}
           {/snippet}
           {#snippet empty()}
-            <EmptyState compact icon="package" title="Tidak ada container" />
+            <EmptyState compact icon="package" title={t('Tidak ada container')} />
           {/snippet}
         </DataTable>
       </div>

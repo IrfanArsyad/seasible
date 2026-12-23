@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import { Alert, Button, Checkbox, Modal } from '../../ui'
 
@@ -39,18 +40,18 @@
 <Modal
   bind:open
   size="sm"
-  title="Jalankan jalur mana?"
-  description={`Workflow "${workflows.name}" punya ${chains.length} jalur.`}
+  title={t('Jalankan jalur mana?')}
+  description={t('Workflow "{name}" punya {n} jalur.', { name: workflows.name, n: chains.length })}
 >
   <div class="flex flex-col gap-3">
     <div class="flex items-center justify-between px-1">
       <Checkbox
-        label="Pilih semua"
+        label={t('Pilih semua')}
         checked={all}
         indeterminate={picked.length > 0 && !all}
         onchange={toggleAll}
       />
-      <span class="text-xs text-zinc-500">{picked.length} dipilih</span>
+      <span class="text-xs text-zinc-500">{t('{n} dipilih', { n: picked.length })}</span>
     </div>
 
     <ul class="flex flex-col gap-1.5">
@@ -67,21 +68,24 @@
           <Checkbox
             checked={on}
             onchange={(value) => toggle(chain.id, value)}
-            label={`${chain.label} · ${chain.limit || 'semua host'}`}
-            description={`${chain.steps.length} langkah: ${chain.steps.map((s) => s.data.label).join(' → ')}`}
+            label={`${t(chain.label)} · ${chain.limit || t('semua host')}`}
+            description={t('{n} langkah: {steps}', {
+              n: chain.steps.length,
+              steps: chain.steps.map((s) => t(s.data.label)).join(' → ')
+            })}
           />
         </li>
       {/each}
     </ul>
 
     {#if workflows.checkMode}
-      <Alert tone="info">Check mode aktif: hanya simulasi, server tidak diubah.</Alert>
+      <Alert tone="info">{t('Check mode aktif: hanya simulasi, server tidak diubah.')}</Alert>
     {/if}
   </div>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (open = false)}>Batal</Button>
+    <Button variant="ghost" onclick={() => (open = false)}>{t('Batal')}</Button>
     <Button variant="primary" icon="play" disabled={!picked.length} onclick={submit}>
-      Jalankan{picked.length ? ` (${picked.length})` : ''}
+      {t('Jalankan')}{picked.length ? ` (${picked.length})` : ''}
     </Button>
   {/snippet}
 </Modal>

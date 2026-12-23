@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IpcChannels, type SeasibleApi, type IpcResult, type Unsubscribe } from '@shared/ipc'
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -36,6 +36,7 @@ const {
   monitoring,
   commands,
   terminal,
+  files,
   ai,
   app,
   cloudflare,
@@ -192,6 +193,30 @@ const api: SeasibleApi = {
     actionsList: (host) => invoke(ai.actionsList, host),
     actionsClear: () => invoke(ai.actionsClear),
     onEvent: (listener) => subscribe(ai.event, listener)
+  },
+  files: {
+    list: (hostId, path, orHome) => invoke(files.list, hostId, path, orHome),
+    mkdir: (hostId, dir, name) => invoke(files.mkdir, hostId, dir, name),
+    rename: (hostId, path, name) => invoke(files.rename, hostId, path, name),
+    remove: (hostId, paths) => invoke(files.remove, hostId, paths),
+    readText: (hostId, path) => invoke(files.readText, hostId, path),
+    writeText: (hostId, path, content, expectedMtime) =>
+      invoke(files.writeText, hostId, path, content, expectedMtime),
+    upload: (request) => invoke(files.upload, request),
+    download: (request) => invoke(files.download, request),
+    transfers: () => invoke(files.transfers),
+    cancel: (id) => invoke(files.cancel, id),
+    retry: (id, overwrite) => invoke(files.retry, id, overwrite),
+    clearFinished: () => invoke(files.clearFinished),
+    pickUpload: (kind) => invoke(files.pickUpload, kind),
+    pickFolder: (current) => invoke(files.pickFolder, current),
+    defaultDownloadDir: () => invoke(files.defaultDownloadDir),
+    reveal: (path) => invoke(files.reveal, path),
+    openLocal: (path) => invoke(files.openLocal, path),
+    reset: (hostId) => invoke(files.reset, hostId),
+    pathForFile: (file) => webUtils.getPathForFile(file),
+    onTransfer: (listener) => subscribe(files.transfer, listener),
+    onTransfersCleared: (listener) => subscribe(files.transfersCleared, listener)
   },
   terminal: {
     open: (hostId, size) => invoke(terminal.open, hostId, size),

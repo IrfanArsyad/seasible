@@ -1,10 +1,14 @@
 <script lang="ts" module>
-  /** 1234 → "1,2k", 2_500_000 → "2,5 jt". */
+  import { i18n, t } from '../../../i18n/index.svelte'
+
+  /** 1234 → "1,2k", 2_500_000 → "2,5 jt" (bahasa Inggris: "1.2k", "2.5M"). */
   export function formatTokens(value: number): string {
     if (value < 1000) return String(Math.round(value))
     if (value < 1_000_000)
-      return `${(value / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })}k`
-    return `${(value / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`
+      return `${(value / 1000).toLocaleString(i18n.tag, { maximumFractionDigits: 1 })}k`
+    return t('{n} jt', {
+      n: (value / 1_000_000).toLocaleString(i18n.tag, { maximumFractionDigits: 1 })
+    })
   }
 
   export function formatUsd(value: number): string {
@@ -41,21 +45,21 @@
     if (!usage) return []
     const list: [string, string][] = [
       ['Provider', `${AI_PROVIDER_LABEL[usage.provider]}${usage.model ? ` · ${usage.model}` : ''}`],
-      ['Token masuk', formatTokens(usage.inputTokens)],
-      ['Token keluar', formatTokens(usage.outputTokens)]
+      [t('Token masuk'), formatTokens(usage.inputTokens)],
+      [t('Token keluar'), formatTokens(usage.outputTokens)]
     ]
     if (usage.cachedTokens)
       list.push([
-        'Dari cache',
+        t('Dari cache'),
         `${formatTokens(usage.cachedTokens)} (${Math.round((usage.cachedTokens / Math.max(1, usage.inputTokens)) * 100)}%)`
       ])
     list.push([
-      'Konteks terakhir',
+      t('Konteks terakhir'),
       usage.contextWindow
         ? `${formatTokens(usage.contextTokens)} / ${formatTokens(usage.contextWindow)}`
         : formatTokens(usage.contextTokens)
     ])
-    list.push(['Panggilan model', String(usage.calls)])
+    list.push([t('Panggilan model'), String(usage.calls)])
     return list
   })
 </script>
@@ -64,8 +68,8 @@
   <Popover.Trigger
     disabled={!usage}
     class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-zinc-400 tabular-nums transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-zinc-400"
-    aria-label="Pemakaian token"
-    title={!usage && answered ? 'Server AI ini tidak melaporkan pemakaian token' : undefined}
+    aria-label={t('Pemakaian token')}
+    title={!usage && answered ? t('Server AI ini tidak melaporkan pemakaian token') : undefined}
   >
     <svg width="14" height="14" viewBox="0 0 16 16" class="shrink-0 -rotate-90" aria-hidden="true">
       <circle
@@ -92,7 +96,7 @@
       {/if}
     </svg>
     <span class={warn ? 'text-amber-400' : undefined}>
-      {usage ? formatTokens(total) : answered ? '–' : '0'}{compact ? '' : ' token'}
+      {usage ? formatTokens(total) : answered ? '–' : '0'}{compact ? '' : ` ${t('token')}`}
     </span>
   </Popover.Trigger>
   <Popover.Portal>
@@ -103,7 +107,7 @@
       collisionPadding={8}
       class={[popoverClass, 'w-64 p-3 origin-(--bits-floating-transform-origin)']}
     >
-      <p class="mb-2 text-xs font-semibold text-zinc-100">Pemakaian percakapan ini</p>
+      <p class="mb-2 text-xs font-semibold text-zinc-100">{t('Pemakaian percakapan ini')}</p>
       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
         {#each rows as [label, value] (label)}
           <dt class="text-zinc-500">{label}</dt>
@@ -118,26 +122,31 @@
           ></div>
         </div>
         <p class="mt-1 text-[11px] text-zinc-500">
-          {percent.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% jendela konteks terpakai
+          {t('{percent}% jendela konteks terpakai', {
+            percent: percent.toLocaleString(i18n.tag, { maximumFractionDigits: 1 })
+          })}
         </p>
       {/if}
       {#if long && usage}
         <p
           class="mt-2.5 rounded-md bg-amber-400/10 px-2 py-1.5 text-[11px] leading-relaxed text-amber-300"
         >
-          Percakapan sudah panjang: tiap langkah membawa ±{formatTokens(usage.contextTokens)} token. Untuk
-          topik baru, mulai percakapan baru supaya lebih hemat; fakta penting tetap diingat lewat Memori.
+          {t(
+            'Percakapan sudah panjang: tiap langkah membawa ±{tokens} token. Untuk topik baru, mulai percakapan baru supaya lebih hemat; fakta penting tetap diingat lewat Memori.',
+            { tokens: formatTokens(usage.contextTokens) }
+          )}
         </p>
       {/if}
       {#if usage?.costUsd}
         <p class="mt-2.5 border-t border-border pt-2 text-[11px] leading-relaxed text-zinc-500">
-          Setara {formatUsd(usage.costUsd)} bila lewat API.
-          {#if usage.provider === 'claude'}Anda memakai langganan Claude, jadi tidak ditagih per
-            token; angka ini memotong kuota langganan.{/if}
+          {t('Setara {cost} bila lewat API.', { cost: formatUsd(usage.costUsd) })}
+          {#if usage.provider === 'claude'}{t(
+              'Anda memakai langganan Claude, jadi tidak ditagih per token; angka ini memotong kuota langganan.'
+            )}{/if}
         </p>
       {:else if usage?.provider === 'codex'}
         <p class="mt-2.5 border-t border-border pt-2 text-[11px] leading-relaxed text-zinc-500">
-          Memakai kuota akun ChatGPT, tidak ditagih per token.
+          {t('Memakai kuota akun ChatGPT, tidak ditagih per token.')}
         </p>
       {/if}
     </Popover.Content>

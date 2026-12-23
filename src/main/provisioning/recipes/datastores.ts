@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import {
   accessInfo,
   aptInstall,
@@ -22,21 +23,21 @@ import {
 
 const accessOption = {
   key: 'access',
-  label: 'Bisa diakses',
+  label: tk('Bisa diakses'),
   type: 'select' as const,
   default: 'local',
   choices: [
-    { value: 'local', label: 'Hanya dari server ini (aman)' },
-    { value: 'network', label: 'Dari jaringan (dilindungi password)' }
+    { value: 'local', label: tk('Hanya dari server ini (aman)') },
+    { value: 'network', label: tk('Dari jaringan (dilindungi password)') }
   ],
-  hint: 'Port Docker tidak dibatasi UFW: "Dari jaringan" berarti terbuka ke internet.'
+  hint: tk('Port Docker tidak dibatasi UFW: "Dari jaringan" berarti terbuka ke internet.')
 }
 
 export const mongodbRecipe: Recipe = {
   meta: {
     id: 'mongodb',
     label: 'MongoDB',
-    description: 'Database dokumen (NoSQL) MongoDB 8 dengan user admin dan password acak.',
+    description: tk('Database dokumen (NoSQL) MongoDB 8 dengan user admin dan password acak.'),
     category: 'database',
     options: [accessOption, portOption(27017)]
   },
@@ -80,9 +81,11 @@ export const rabbitmqRecipe: Recipe = {
   meta: {
     id: 'rabbitmq',
     label: 'RabbitMQ',
-    description: 'Message broker untuk antrean job dan event antar aplikasi, dengan panel admin.',
+    description: tk(
+      'Message broker untuk antrean job dan event antar aplikasi, dengan panel admin.'
+    ),
     category: 'database',
-    options: [accessOption, panelOption(15672), portOption(15672, 'Port panel')]
+    options: [accessOption, panelOption(15672), portOption(15672, tk('Port panel'))]
   },
   tasks(v) {
     const network = v.text('access') === 'network'
@@ -113,12 +116,12 @@ export const memcachedRecipe: Recipe = {
   meta: {
     id: 'memcached',
     label: 'Memcached',
-    description: 'Cache memori sederhana dan cepat untuk aplikasi PHP, Python, dan lainnya.',
+    description: tk('Cache memori sederhana dan cepat untuk aplikasi PHP, Python, dan lainnya.'),
     category: 'database',
     options: [
       {
         key: 'memory',
-        label: 'Batas memori',
+        label: tk('Batas memori'),
         type: 'select',
         default: '64',
         choices: ['64', '128', '256', '512', '1024'].map((value) => ({

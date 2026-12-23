@@ -22,9 +22,9 @@
   providePageContext('inventory', () => [`Tab aktif: ${tab}`])
 
   const tabs: TabItem<Tab>[] = $derived([
-    { id: 'hosts', label: 'Host', count: inventory.hosts.length },
-    { id: 'groups', label: 'Group', count: inventory.groups.length },
-    { id: 'preview', label: 'File inventory' }
+    { id: 'hosts', label: t('Host'), count: inventory.hosts.length },
+    { id: 'groups', label: t('Group'), count: inventory.groups.length },
+    { id: 'preview', label: t('File inventory') }
   ])
 
   onMount(() => {
@@ -33,30 +33,39 @@
 
   async function deleteHost(host: Host): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Hapus host?',
-      message: `Host ${host.name} akan dihapus dari inventory.`,
-      confirmLabel: 'Hapus',
+      title: t('Hapus host?'),
+      message: t('Host {name} akan dihapus dari inventory.', { name: host.name }),
+      confirmLabel: t('Hapus'),
       danger: true
     })
-    if (ok) await attempt(() => inventory.deleteHost(host.id), 'Host dihapus.')
+    if (ok) await attempt(() => inventory.deleteHost(host.id), t('Host dihapus.'))
   }
 
   async function deleteGroup(group: Group): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Hapus group?',
-      message: `Group ${group.name} akan dihapus dan dilepas dari semua host. Host-nya tidak ikut terhapus.`,
-      confirmLabel: 'Hapus',
+      title: t('Hapus group?'),
+      message: t(
+        'Group {name} akan dihapus dan dilepas dari semua host. Host-nya tidak ikut terhapus.',
+        { name: group.name }
+      ),
+      confirmLabel: t('Hapus'),
       danger: true
     })
-    if (ok) await attempt(() => inventory.deleteGroup(group.id), 'Group dihapus.')
+    if (ok) await attempt(() => inventory.deleteGroup(group.id), t('Group dihapus.'))
   }
 </script>
 
 <Page title={t('Inventory')} description={t('Daftar server dan pengelompokannya.')}>
   {#snippet actions()}
-    <Button icon="download" onclick={() => dialogs.importSshConfig()}>Import SSH config</Button>
-    <Button icon="layers" onclick={() => (groupModal = { group: null })}>Tambah group</Button>
-    <Button variant="primary" icon="plus" onclick={() => dialogs.newHost()}>Tambah host</Button>
+    <Button icon="download" onclick={() => dialogs.importSshConfig()}>
+      {t('Import SSH config')}
+    </Button>
+    <Button icon="layers" onclick={() => (groupModal = { group: null })}>
+      {t('Tambah group')}
+    </Button>
+    <Button variant="primary" icon="plus" onclick={() => dialogs.newHost()}>
+      {t('Tambah host')}
+    </Button>
   {/snippet}
 
   <Tabs {tabs} bind:active={tab} />

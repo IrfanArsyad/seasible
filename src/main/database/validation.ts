@@ -15,7 +15,8 @@ import {
   PROTECTED_DATABASES,
   PROTECTED_DB_USERS
 } from '@shared/validation'
-
+import { tk } from '@shared/i18n'
+import { t } from '../app/locale'
 import { containerName } from './docker'
 
 // eslint-disable-next-line no-control-regex -- sengaja menolak karakter kontrol
@@ -31,21 +32,27 @@ export { DEFAULT_MYSQL_HOST, PROTECTED_DATABASES, PROTECTED_USERS }
 const ENGINES: DbEngine[] = ['postgresql', 'mysql']
 const PRIVILEGES: DbPrivilege[] = ['all', 'readonly']
 
-export function userName(value: unknown, label = 'Nama user'): string {
+export function userName(value: unknown, label = tk('Nama user')): string {
   const name = String(value ?? '').trim()
   if (!USER_NAME.test(name)) {
     throw new Error(
-      `${label} tidak valid. Gunakan huruf kecil, angka, atau _, diawali huruf atau _, maksimal 32 karakter.`
+      t(
+        '{label} tidak valid. Gunakan huruf kecil, angka, atau _, diawali huruf atau _, maksimal 32 karakter.',
+        { label: t(label) }
+      )
     )
   }
   return name
 }
 
-export function databaseName(value: unknown, label = 'Nama database'): string {
+export function databaseName(value: unknown, label = tk('Nama database')): string {
   const name = String(value ?? '').trim()
   if (!DATABASE_NAME.test(name)) {
     throw new Error(
-      `${label} tidak valid. Gunakan huruf kecil, angka, atau _, diawali huruf atau _, maksimal 63 karakter.`
+      t(
+        '{label} tidak valid. Gunakan huruf kecil, angka, atau _, diawali huruf atau _, maksimal 63 karakter.',
+        { label: t(label) }
+      )
     )
   }
   return name
@@ -55,14 +62,16 @@ export function databaseName(value: unknown, label = 'Nama database'): string {
 export function editableUser(value: unknown): string {
   const name = userName(value)
   if (PROTECTED_USERS.has(name))
-    throw new Error(`User sistem "${name}" tidak boleh diubah dari sini.`)
+    throw new Error(t('User sistem "{name}" tidak boleh diubah dari sini.', { name }))
   return name
 }
 
 export function editableDatabase(value: unknown): string {
   const name = databaseName(value)
   if (PROTECTED_DATABASES.has(name)) {
-    throw new Error(`Database sistem "${name}" tidak boleh diubah atau dihapus dari sini.`)
+    throw new Error(
+      t('Database sistem "{name}" tidak boleh diubah atau dihapus dari sini.', { name })
+    )
   }
   return name
 }
@@ -70,51 +79,51 @@ export function editableDatabase(value: unknown): string {
 export function mysqlHost(value: unknown): string {
   const host = String(value ?? '').trim() || DEFAULT_MYSQL_HOST
   if (!MYSQL_HOST.test(host)) {
-    throw new Error('Host MySQL tidak valid. Contoh: localhost, %, atau 10.0.0.%.')
+    throw new Error(t('Host MySQL tidak valid. Contoh: localhost, %, atau 10.0.0.%.'))
   }
   return host
 }
 
 export function password(value: unknown): string {
   const text = typeof value === 'string' ? value : ''
-  if (/[\r\n]/.test(text)) throw new Error('Password tidak boleh berisi baris baru.')
-  if (text.length < 8) throw new Error('Password minimal 8 karakter.')
-  if (text.length > 128) throw new Error('Password maksimal 128 karakter.')
+  if (/[\r\n]/.test(text)) throw new Error(t('Password tidak boleh berisi baris baru.'))
+  if (text.length < 8) throw new Error(t('Password minimal 8 karakter.'))
+  if (text.length > 128) throw new Error(t('Password maksimal 128 karakter.'))
   return text
 }
 
 export function engine(value: unknown): DbEngine {
-  if (!ENGINES.includes(value as DbEngine)) throw new Error('Pilih engine database yang valid.')
+  if (!ENGINES.includes(value as DbEngine)) throw new Error(t('Pilih engine database yang valid.'))
   return value as DbEngine
 }
 
 export function limit(value: unknown): string {
   const text = String(value ?? '').trim()
-  if (CONTROL_CHARS.test(text)) throw new Error('Target tidak boleh berisi baris baru.')
-  if (text.length > 200) throw new Error('Target terlalu panjang.')
+  if (CONTROL_CHARS.test(text)) throw new Error(t('Target tidak boleh berisi baris baru.'))
+  if (text.length > 200) throw new Error(t('Target terlalu panjang.'))
   return text
 }
 
 export function port(value: unknown, label = 'Port'): number {
   const error = portError(value)
-  if (error) throw new Error(`${label}: ${error}`)
+  if (error) throw new Error(`${t(label)}: ${t(error)}`)
   return Number(value)
 }
 
 export function allowFrom(value: unknown): string {
   const text = String(value ?? '').trim() || 'any'
   const error = allowFromError(text)
-  if (error) throw new Error(error)
+  if (error) throw new Error(t(error))
   return text
 }
 
 function access(value: unknown): DbAccess {
-  if (value !== 'local' && value !== 'network') throw new Error('Pilih akses yang valid.')
+  if (value !== 'local' && value !== 'network') throw new Error(t('Pilih akses yang valid.'))
   return value
 }
 
 function privilege(value: unknown): DbPrivilege {
-  if (!PRIVILEGES.includes(value as DbPrivilege)) throw new Error('Pilih hak akses yang valid.')
+  if (!PRIVILEGES.includes(value as DbPrivilege)) throw new Error(t('Pilih hak akses yang valid.'))
   return value as DbPrivilege
 }
 
@@ -126,7 +135,8 @@ export function cleanOperation(dbEngine: DbEngine, op: DbOperation): DbOperation
   switch (op?.kind) {
     case 'createUser': {
       const name = userName(op.name)
-      if (PROTECTED_USERS.has(name)) throw new Error(`Nama "${name}" dipakai user sistem.`)
+      if (PROTECTED_USERS.has(name))
+        throw new Error(t('Nama "{name}" dipakai user sistem.', { name }))
       const database = String(op.database ?? '').trim()
       return {
         kind: 'createUser',
@@ -143,7 +153,7 @@ export function cleanOperation(dbEngine: DbEngine, op: DbOperation): DbOperation
       return {
         kind: 'createDatabase',
         name: editableDatabase(op.name),
-        owner: !isMysql && owner ? userName(owner, 'Pemilik database') : undefined
+        owner: !isMysql && owner ? userName(owner, tk('Pemilik database')) : undefined
       }
     }
     case 'grant':
@@ -177,7 +187,7 @@ export function cleanOperation(dbEngine: DbEngine, op: DbOperation): DbOperation
       }
     }
     default:
-      throw new Error('Operasi database tidak dikenal.')
+      throw new Error(t('Operasi database tidak dikenal.'))
   }
 }
 
@@ -187,10 +197,12 @@ export function cleanRequest(request: DbOperationRequest): DbOperationRequest {
   const container = String(request.container ?? '').trim()
   if (container) {
     if (!target || /[,:&!*]/.test(target))
-      throw new Error('Operasi di container hanya untuk satu host. Pilih host-nya dulu.')
+      throw new Error(t('Operasi di container hanya untuk satu host. Pilih host-nya dulu.'))
     if (request.operation?.kind === 'configure')
       throw new Error(
-        'Port dan akses database di container diatur oleh Docker (ports di docker compose atau -p di docker run).'
+        t(
+          'Port dan akses database di container diatur oleh Docker (ports di docker compose atau -p di docker run).'
+        )
       )
   }
   return {

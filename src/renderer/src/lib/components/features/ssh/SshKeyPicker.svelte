@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { SshKeyFile } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { ssh } from '../../../stores/ssh.svelte'
   import { attempt } from '../../../utils/action'
   import { DropdownMenu, Field, Icon, type MenuItem } from '../../ui'
@@ -45,13 +46,17 @@
 
   const items: MenuItem[] = $derived([
     ...(ssh.keys.length
-      ? [{ heading: 'Key di folder .ssh' }, ...keyItems(ssh.keys)]
-      : [{ heading: 'Tidak ada key di folder .ssh' }]),
+      ? [{ heading: t('Key di folder .ssh') }, ...keyItems(ssh.keys)]
+      : [{ heading: t('Tidak ada key di folder .ssh') }]),
     ...(ssh.picked.length
-      ? [{ heading: 'Dipilih dari folder lain' }, ...keyItems(ssh.picked)]
+      ? [{ heading: t('Dipilih dari folder lain') }, ...keyItems(ssh.picked)]
       : []),
     { separator: true as const },
-    { label: 'Cari file key… (.ppk, .pem)', icon: 'folder' as const, onselect: () => void browse() }
+    {
+      label: t('Cari file key… (.ppk, .pem)'),
+      icon: 'folder' as const,
+      onselect: () => void browse()
+    }
   ])
 </script>
 
@@ -73,7 +78,7 @@
             class="flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium text-zinc-400 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-ring state-open:bg-white/[0.06] state-open:text-zinc-100"
           >
             <Icon name="key" size={13} />
-            Pilih key
+            {t('Pilih key')}
             <Icon name="chevronDown" size={12} />
           </button>
         {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import type { RecipeMeta } from '@shared/types'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
@@ -46,7 +47,10 @@
   const sections = $derived.by(() => {
     const q = query.trim().toLowerCase()
     const match = (r: RecipeMeta): boolean =>
-      !q || r.label.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)
+      !q ||
+      [r.label, r.description, t(r.label), t(r.description)].some((s) =>
+        s.toLowerCase().includes(q)
+      )
     return CATEGORY_ORDER.map((category) => ({
       category,
       items: provisioning.catalog.filter((r) => r.category === category && match(r))
@@ -72,7 +76,7 @@
     {ondragstart}
     {onclick}
     class="group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] active:scale-[0.98]"
-    title="Klik untuk menambah, atau seret ke canvas"
+    title={t('Klik untuk menambah, atau seret ke canvas')}
   >
     <span class={['flex size-8 shrink-0 items-center justify-center rounded-md', visual.tile]}>
       <Icon name={visual.icon} size={16} />
@@ -92,35 +96,42 @@
 <aside class="flex h-full w-full flex-col">
   <div class="flex flex-col gap-2.5 border-b border-border p-3">
     <div class="flex items-center justify-between">
-      <p class="text-sm font-semibold text-zinc-50">Tambah node</p>
+      <p class="text-sm font-semibold text-zinc-50">{t('Tambah node')}</p>
       {#if onclose}
         <Button
           size="icon-sm"
           variant="ghost"
           icon="chevronLeft"
-          tooltip="Sembunyikan panel"
-          aria-label="Sembunyikan panel node"
+          tooltip={t('Sembunyikan panel')}
+          aria-label={t('Sembunyikan panel node')}
           onclick={onclose}
         />
       {/if}
     </div>
-    <Input icon="search" placeholder="Cari node..." bind:value={query} aria-label="Cari node" />
+    <Input
+      icon="search"
+      placeholder={t('Cari node...')}
+      bind:value={query}
+      aria-label={t('Cari node')}
+    />
   </div>
 
   <div class="flex-1 overflow-y-auto px-2 py-2.5">
     {#if !query.trim() || 'server target'.includes(query.trim().toLowerCase())}
-      <SectionLabel as="p" class="px-2 pb-1">Titik awal</SectionLabel>
-      {@render item('Server', 'Pilih host atau group tujuan', TARGET_VISUAL, addTarget, (e) =>
+      <SectionLabel as="p" class="px-2 pb-1">{t('Titik awal')}</SectionLabel>
+      {@render item('Server', t('Pilih host atau group tujuan'), TARGET_VISUAL, addTarget, (e) =>
         onDragStart(e, { kind: 'target' })
       )}
     {/if}
 
     {#each sections as section (section.category)}
-      <SectionLabel as="p" class="px-2 pt-4 pb-1">{CATEGORY_LABELS[section.category]}</SectionLabel>
+      <SectionLabel as="p" class="px-2 pt-4 pb-1">
+        {t(CATEGORY_LABELS[section.category])}
+      </SectionLabel>
       {#each section.items as recipe (recipe.id)}
         {@render item(
-          recipe.label,
-          recipe.description,
+          t(recipe.label),
+          t(recipe.description),
           recipeVisual(recipe.id, recipe.category),
           () => addRecipe(recipe),
           (e) => onDragStart(e, { kind: 'recipe', recipeId: recipe.id })

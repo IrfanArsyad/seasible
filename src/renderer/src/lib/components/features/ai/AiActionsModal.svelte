@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { AiActionRecord, AiToolStatus } from '@shared/types'
+  import { tk } from '@shared/i18n'
   import { api } from '../../../api/client'
+  import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
@@ -31,21 +33,21 @@
   let loading = $state(false)
 
   const STATUS: Record<AiToolStatus, { label: string; tone: BadgeTone }> = {
-    done: { label: 'Berhasil', tone: 'success' },
-    error: { label: 'Gagal', tone: 'danger' },
-    denied: { label: 'Ditolak', tone: 'warning' },
-    running: { label: 'Berjalan', tone: 'info' }
+    done: { label: tk('Berhasil'), tone: 'success' },
+    error: { label: tk('Gagal'), tone: 'danger' },
+    denied: { label: tk('Ditolak'), tone: 'warning' },
+    running: { label: tk('Berjalan'), tone: 'info' }
   }
 
   const TOOL_LABEL: Record<string, string> = {
-    run_command: 'Perintah',
+    run_command: tk('Perintah'),
     run_playbook: 'Playbook',
     run_workflow: 'Workflow',
-    save_playbook: 'Simpan playbook',
-    save_workflow: 'Simpan workflow',
-    copy_files: 'Salin file',
-    write_file: 'Tulis file',
-    upload_local_file: 'Unggah file',
+    save_playbook: tk('Simpan playbook'),
+    save_workflow: tk('Simpan workflow'),
+    copy_files: tk('Salin file'),
+    write_file: tk('Tulis file'),
+    upload_local_file: tk('Unggah file'),
     sql_query: 'SQL'
   }
 
@@ -69,7 +71,7 @@
   }
 
   const hostOptions = $derived([
-    { value: ALL, label: 'Semua server' },
+    { value: ALL, label: t('Semua server') },
     ...inventory.hosts.map((h) => ({ value: h.name, label: h.name, description: h.address }))
   ])
 
@@ -82,7 +84,7 @@
   })
 
   const label = (tool: string): string =>
-    TOOL_LABEL[tool] ?? (tool.startsWith('cloudflare_') ? 'Cloudflare' : tool)
+    TOOL_LABEL[tool] ? t(TOOL_LABEL[tool]) : tool.startsWith('cloudflare_') ? 'Cloudflare' : tool
 
   function openRun(runId: string): void {
     runs.selectedId = runId
@@ -101,14 +103,14 @@
     if (!action.path || !action.backup) return
     const q = (v: string): string => `'${v.replace(/'/g, `'\\''`)}'`
     await navigator.clipboard.writeText(`sudo cp -a ${q(action.backup)} ${q(action.path)}`)
-    toast.success('Perintah pemulihan disalin. Jalankan di terminal server tersebut.')
+    toast.success(t('Perintah pemulihan disalin. Jalankan di terminal server tersebut.'))
   }
 
   async function clear(): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Kosongkan riwayat?',
-      message: 'Riwayat aksi AI dihapus. Backup file di server tidak ikut terhapus.',
-      confirmLabel: 'Kosongkan',
+      title: t('Kosongkan riwayat?'),
+      message: t('Riwayat aksi AI dihapus. Backup file di server tidak ikut terhapus.'),
+      confirmLabel: t('Kosongkan'),
       danger: true
     })
     if (!ok) return
@@ -119,16 +121,18 @@
 
 <Modal
   bind:open
-  title="Riwayat aksi AI"
-  description="Semua yang diubah asisten: perintah, file yang ditulis atau disalin, playbook, workflow, dan Cloudflare. File yang ditimpa punya backup yang bisa dipulihkan."
+  title={t('Riwayat aksi AI')}
+  description={t(
+    'Semua yang diubah asisten: perintah, file yang ditulis atau disalin, playbook, workflow, dan Cloudflare. File yang ditimpa punya backup yang bisa dipulihkan.'
+  )}
   size="xl"
 >
   <div class="flex h-[min(64vh,640px)] min-h-0 flex-col gap-3">
     <div class="flex gap-2">
       <Select bind:value={filter} options={hostOptions} triggerClass="w-52" aria-label="Server" />
-      <Input bind:value={query} icon="search" placeholder="Cari aksi, file…" class="flex-1" />
+      <Input bind:value={query} icon="search" placeholder={t('Cari aksi, file…')} class="flex-1" />
       <Button variant="ghost" icon="trash" disabled={!items.length} onclick={clear}>
-        Kosongkan
+        {t('Kosongkan')}
       </Button>
     </div>
 
@@ -139,8 +143,10 @@
         <div class="py-10">
           <EmptyState
             icon="clock"
-            title={items.length ? 'Tidak ada yang cocok' : 'Belum ada aksi'}
-            description="Aksi yang mengubah server, playbook, workflow, atau Cloudflare akan tercatat di sini. Perintah yang hanya membaca tidak dicatat."
+            title={items.length ? t('Tidak ada yang cocok') : t('Belum ada aksi')}
+            description={t(
+              'Aksi yang mengubah server, playbook, workflow, atau Cloudflare akan tercatat di sini. Perintah yang hanya membaca tidak dicatat.'
+            )}
           />
         </div>
       {:else}
@@ -156,12 +162,12 @@
                   <span class="text-[11px] font-medium tracking-wide text-zinc-400 uppercase">
                     {label(a.tool)}
                   </span>
-                  <Badge tone={st.tone}>{st.label}</Badge>
-                  {#each a.targets as t (t)}
+                  <Badge tone={st.tone}>{t(st.label)}</Badge>
+                  {#each a.targets as target (target)}
                     <span
                       class="rounded bg-white/[0.05] px-1.5 py-px font-mono text-[10.5px] text-zinc-300"
                     >
-                      {t}
+                      {target}
                     </span>
                   {/each}
                 </div>
@@ -175,7 +181,7 @@
               <div class="flex shrink-0 gap-1">
                 {#if a.backup && a.path}
                   <Button size="sm" variant="ghost" icon="undo" onclick={() => copyRestore(a)}>
-                    Pulihkan
+                    {t('Pulihkan')}
                   </Button>
                 {/if}
                 {#if a.runId}

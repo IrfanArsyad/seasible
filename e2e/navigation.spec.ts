@@ -5,6 +5,7 @@ const PAGES = [
   'Asisten AI',
   'Inventory',
   'Monitoring',
+  'File',
   'Database',
   'Clone server',
   'Workflow',

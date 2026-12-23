@@ -36,21 +36,21 @@
   layout="fill"
 >
   {#snippet actions()}
-    <Button icon="clock" onclick={() => (showActions = true)}>Riwayat aksi</Button>
+    <Button icon="clock" onclick={() => (showActions = true)}>{t('Riwayat aksi')}</Button>
     <Button icon="brain" onclick={() => (showMemory = true)}>
-      Memori{#if memory.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
+      {t('Memori')}{#if memory.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
           {memory.notes.length}
         </span>{/if}
     </Button>
     <Button icon="book" onclick={() => (showSkills = true)}>
-      Skill{#if skills.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
+      {t('Skill')}{#if skills.loaded}<span class="ml-1 text-zinc-500 tabular-nums">
           {skills.list.length}
         </span>{/if}
     </Button>
   {/snippet}
   <Card padded={false} class="min-h-0 flex-1 overflow-hidden">
     <div class="grid h-full min-h-0 grid-cols-[240px_1fr]">
-      <aside class="min-h-0 border-r border-border" aria-label="Riwayat percakapan">
+      <aside class="min-h-0 border-r border-border" aria-label={t('Riwayat percakapan')}>
         <AiHistory />
       </aside>
       <div class="min-h-0">

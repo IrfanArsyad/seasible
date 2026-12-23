@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import type { CloneApproval } from '@shared/types'
   import Button from '../../ui/Button.svelte'
   import Icon from '../../ui/Icon.svelte'
@@ -32,14 +33,14 @@
         {/each}
       </ul>
       <p class="mt-2 text-xs text-zinc-500">
-        Dijalankan sebagai root di server baru. Server lama tidak disentuh.
+        {t('Dijalankan sebagai root di server baru. Server lama tidak disentuh.')}
       </p>
       <div class="mt-3 flex gap-2">
         <Button size="sm" icon="play" loading={busy} onclick={() => answer(true)}>
-          Jalankan perbaikan
+          {t('Jalankan perbaikan')}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onclick={() => answer(false)}>
-          Lewati
+          {t('Lewati')}
         </Button>
       </div>
     </div>

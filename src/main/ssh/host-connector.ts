@@ -8,6 +8,7 @@ import { testHostInput } from './host-test'
 import { issueOf } from './issue'
 import { listPrivateKeys } from './key-files'
 import type { HostKeyVerifier } from './known-hosts'
+import { t } from '../app/locale'
 
 /**
  * Membuka koneksi SSH langsung dari komputer ini ke host inventory: memakai key dan passphrase
@@ -101,9 +102,11 @@ export class HostConnector {
 
   async findHost(hostId: string): Promise<Host> {
     const host = (await this.inventory.listHosts()).find((h) => h.id === hostId)
-    if (!host) throw new Error('Host tidak ditemukan. Mungkin sudah dihapus dari Inventory.')
+    if (!host) throw new Error(t('Host tidak ditemukan. Mungkin sudah dihapus dari Inventory.'))
     if (host.disabled) {
-      throw new Error(`Host ${host.name} sedang nonaktif. Aktifkan dulu di Inventory.`)
+      throw new Error(
+        t('Host {name} sedang nonaktif. Aktifkan dulu di Inventory.', { name: host.name })
+      )
     }
     return host
   }

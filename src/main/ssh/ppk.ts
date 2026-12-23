@@ -1,5 +1,6 @@
 import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { argon2dAsync, argon2iAsync, argon2idAsync } from '@noble/hashes/argon2'
+import { t } from '../app/locale'
 import { WrongPassphraseError } from './key-decrypt'
 
 /**
@@ -26,7 +27,7 @@ interface PpkFile {
 
 class PpkFormatError extends Error {
   constructor(detail: string) {
-    super(`File .ppk tidak valid: ${detail}.`)
+    super(t('File .ppk tidak valid: {detail}.', { detail }))
     this.name = 'PpkFormatError'
   }
 }
@@ -59,7 +60,7 @@ function parsePpk(content: string): PpkFile {
     if (block) {
       const count = Number(value)
       if (!Number.isInteger(count) || count < 0 || i + 1 + count > lines.length)
-        throw new PpkFormatError(`jumlah baris ${name} salah`)
+        throw new PpkFormatError(t('jumlah baris {name} salah', { name }))
       blocks.set(block[1], Buffer.from(lines.slice(i + 1, i + 1 + count).join(''), 'base64'))
       i += count
       continue
@@ -69,26 +70,28 @@ function parsePpk(content: string): PpkFile {
 
   if (version === 1) {
     throw new PpkFormatError(
-      'ini format PuTTY lama (versi 1). Buka di PuTTYgen lalu simpan ulang dengan Save private key'
+      t(
+        'ini format PuTTY lama (versi 1). Buka di PuTTYgen lalu simpan ulang dengan Save private key'
+      )
     )
   }
-  if (version !== 2 && version !== 3) throw new PpkFormatError('versi tidak dikenal')
+  if (version !== 2 && version !== 3) throw new PpkFormatError(t('versi tidak dikenal'))
 
   const publicBlob = blocks.get('Public')
   const privateBlob = blocks.get('Private')
   const mac = fields.get('Private-MAC')
   if (!publicBlob?.length || !privateBlob || !mac)
-    throw new PpkFormatError('bagian key tidak lengkap')
+    throw new PpkFormatError(t('bagian key tidak lengkap'))
 
   const encryption = fields.get('Encryption') ?? 'none'
   if (encryption !== 'none' && encryption !== 'aes256-cbc')
-    throw new PpkFormatError(`enkripsi "${encryption}" tidak didukung`)
+    throw new PpkFormatError(t('enkripsi "{encryption}" tidak didukung', { encryption }))
 
   let kdf: PpkFile['kdf']
   if (version === 3 && encryption !== 'none') {
     const type = fields.get('Key-Derivation') ?? ''
     if (!['Argon2id', 'Argon2i', 'Argon2d'].includes(type))
-      throw new PpkFormatError(`derivasi kunci "${type}" tidak didukung`)
+      throw new PpkFormatError(t('derivasi kunci "{type}" tidak didukung', { type }))
     kdf = {
       type,
       memory: Number(fields.get('Argon2-Memory')),
@@ -97,9 +100,9 @@ function parsePpk(content: string): PpkFile {
       salt: Buffer.from(fields.get('Argon2-Salt') ?? '', 'hex')
     }
     if (![kdf.memory, kdf.passes, kdf.parallelism].every((n) => Number.isInteger(n) && n > 0))
-      throw new PpkFormatError('parameter Argon2 rusak')
+      throw new PpkFormatError(t('parameter Argon2 rusak'))
     // Batas wajar supaya file aneh tidak menghabiskan memori aplikasi (bawaan PuTTY 8 MiB).
-    if (kdf.memory > 1024 * 1024) throw new PpkFormatError('parameter Argon2 terlalu besar')
+    if (kdf.memory > 1024 * 1024) throw new PpkFormatError(t('parameter Argon2 terlalu besar'))
   }
 
   return {
@@ -132,10 +135,10 @@ class Reader {
   constructor(private readonly data: Buffer) {}
 
   string(): Buffer {
-    if (this.offset + 4 > this.data.length) throw new PpkFormatError('isi key terpotong')
+    if (this.offset + 4 > this.data.length) throw new PpkFormatError(t('isi key terpotong'))
     const length = this.data.readUInt32BE(this.offset)
     const start = this.offset + 4
-    if (start + length > this.data.length) throw new PpkFormatError('isi key terpotong')
+    if (start + length > this.data.length) throw new PpkFormatError(t('isi key terpotong'))
     this.offset = start + length
     return this.data.subarray(start, start + length)
   }
@@ -193,7 +196,7 @@ function opensshFields(algorithm: string, publicBlob: Buffer, privateBlob: Buffe
   const pub = new Reader(publicBlob)
   const priv = new Reader(privateBlob)
   const type = pub.string().toString('latin1')
-  if (type !== algorithm) throw new PpkFormatError('jenis key tidak cocok')
+  if (type !== algorithm) throw new PpkFormatError(t('jenis key tidak cocok'))
 
   if (type === 'ssh-rsa') {
     const e = pub.string()
@@ -213,11 +216,15 @@ function opensshFields(algorithm: string, publicBlob: Buffer, privateBlob: Buffe
   if (type === 'ssh-ed25519') {
     const publicKey = pub.string()
     const seed = priv.string()
-    if (publicKey.length !== 32 || seed.length !== 32) throw new PpkFormatError('key ed25519 rusak')
+    if (publicKey.length !== 32 || seed.length !== 32)
+      throw new PpkFormatError(t('key ed25519 rusak'))
     return [publicKey, Buffer.concat([seed, publicKey])]
   }
   throw new Error(
-    `Jenis key ${type} tidak didukung OpenSSH maupun Ansible. Buat key baru jenis ed25519 atau RSA.`
+    t(
+      'Jenis key {type} tidak didukung OpenSSH maupun Ansible. Buat key baru jenis ed25519 atau RSA.',
+      { type }
+    )
   )
 }
 
@@ -233,7 +240,7 @@ export async function convertPpk(content: string, passphrase?: string | null): P
   const secrets = await deriveSecrets(ppk, encrypted ? (passphrase ?? '') : '')
   let privateBlob = ppk.privateBlob
   if (encrypted) {
-    if (privateBlob.length % 16 !== 0) throw new PpkFormatError('panjang data terenkripsi salah')
+    if (privateBlob.length % 16 !== 0) throw new PpkFormatError(t('panjang data terenkripsi salah'))
     const decipher = createDecipheriv('aes-256-cbc', secrets.cipherKey!, secrets.iv!)
     decipher.setAutoPadding(false)
     privateBlob = Buffer.concat([decipher.update(privateBlob), decipher.final()])
@@ -249,7 +256,7 @@ export async function convertPpk(content: string, passphrase?: string | null): P
   const expected = createHmac(secrets.mac, secrets.macKey).update(macData).digest()
   if (expected.length !== ppk.mac.length || !timingSafeEqual(expected, ppk.mac)) {
     if (encrypted) throw new WrongPassphraseError()
-    throw new PpkFormatError('isi key rusak atau sudah diubah (MAC tidak cocok)')
+    throw new PpkFormatError(t('isi key rusak atau sudah diubah (MAC tidak cocok)'))
   }
 
   const check = randomBytes(4)

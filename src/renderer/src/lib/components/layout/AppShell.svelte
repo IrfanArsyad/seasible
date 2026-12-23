@@ -28,11 +28,17 @@
     return () => clearInterval(timer)
   })
 
+  const OPEN_DIALOG = ['dialog', 'alertdialog']
+    .map((role) => `[role="${role}"][data-state="open"]`)
+    .join()
+
   function onKeydown(event: KeyboardEvent): void {
     // Di terminal, Ctrl+K/J/B milik shell (hapus baris, enter, mundur satu huruf).
     if (event.target instanceof Element && event.target.closest('.xterm')) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault()
+      // Dialog yang terbuka bisa berisi ketikan yang belum disimpan; pindah halaman membuangnya.
+      if (!layout.commandOpen && document.querySelector(OPEN_DIALOG)) return
       layout.commandOpen = !layout.commandOpen
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {

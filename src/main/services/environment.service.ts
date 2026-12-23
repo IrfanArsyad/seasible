@@ -4,6 +4,7 @@ import type { EnvironmentInput, EnvVariable, PlaybookEnvironment } from '@shared
 import type { JobFile } from '../ansible/executor'
 import type { SecretStore } from '../security/secret-store'
 import type { JsonStore } from '../storage/json-store'
+import { t } from '../app/locale'
 
 interface StoredVariable {
   id: string
@@ -60,17 +61,19 @@ export class EnvironmentService {
 
   async save(input: EnvironmentInput): Promise<PlaybookEnvironment> {
     const name = String(input.name ?? '').trim()
-    if (!name) throw new Error('Nama environment wajib diisi.')
+    if (!name) throw new Error(t('Nama environment wajib diisi.'))
     if (name.length > ENV_NAME_MAX)
-      throw new Error(`Nama environment maksimal ${ENV_NAME_MAX} huruf.`)
+      throw new Error(t('Nama environment maksimal {max} huruf.', { max: ENV_NAME_MAX }))
     const variables = Array.isArray(input.variables) ? input.variables : []
-    if (variables.length > ENV_VARS_MAX) throw new Error(`Maksimal ${ENV_VARS_MAX} variabel.`)
+    if (variables.length > ENV_VARS_MAX)
+      throw new Error(t('Maksimal {max} variabel.', { max: ENV_VARS_MAX }))
 
     const { environments } = await this.store.read()
     if (environments.some((e) => e.id !== input.id && e.name.toLowerCase() === name.toLowerCase()))
-      throw new Error(`Environment "${name}" sudah ada.`)
+      throw new Error(t('Environment "{name}" sudah ada.', { name }))
     const previous = input.id ? environments.find((e) => e.id === input.id) : undefined
-    if (input.id && !previous) throw new Error('Environment tidak ditemukan. Muat ulang halaman.')
+    if (input.id && !previous)
+      throw new Error(t('Environment tidak ditemukan. Muat ulang halaman.'))
     const id = previous?.id ?? randomUUID()
 
     const seen = new Set<string>()
@@ -80,10 +83,12 @@ export class EnvironmentService {
       const varName = String(variable.name ?? '').trim()
       const problem = envVarNameProblem(varName)
       if (problem) throw new Error(problem)
-      if (seen.has(varName)) throw new Error(`Variabel "${varName}" ditulis lebih dari sekali.`)
+      if (seen.has(varName))
+        throw new Error(t('Variabel "{name}" ditulis lebih dari sekali.', { name: varName }))
       seen.add(varName)
       const value = String(variable.value ?? '')
-      if (value.length > ENV_VALUE_MAX) throw new Error(`Nilai "${varName}" terlalu panjang.`)
+      if (value.length > ENV_VALUE_MAX)
+        throw new Error(t('Nilai "{name}" terlalu panjang.', { name: varName }))
 
       const old = variable.id ? previous?.variables.find((v) => v.id === variable.id) : undefined
       const varId = old?.id ?? randomUUID()
@@ -137,7 +142,7 @@ export class EnvironmentService {
   /** Siapkan file vars untuk run. */
   async resolve(id: string): Promise<ResolvedEnvironment> {
     const env = (await this.store.read()).environments.find((e) => e.id === id)
-    if (!env) throw new Error('Environment yang dipilih tidak ada lagi. Pilih environment lain.')
+    if (!env) throw new Error(t('Environment yang dipilih tidak ada lagi. Pilih environment lain.'))
     const lines = ['# Dibuat Seasible dari environment, dihapus setelah run selesai.']
     const secrets: string[] = []
     const missing: string[] = []

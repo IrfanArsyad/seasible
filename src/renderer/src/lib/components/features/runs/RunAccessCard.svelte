@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { RunAccess } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { toast } from '../../../stores/toast.svelte'
   import { Icon } from '../../ui'
 
@@ -20,7 +21,7 @@
 
   async function copy(value: string, label: string): Promise<void> {
     await navigator.clipboard.writeText(value)
-    toast.success(`${label} disalin.`)
+    toast.success(t('{label} disalin.', { label }))
   }
 </script>
 
@@ -55,7 +56,9 @@
         <button
           type="button"
           class="flex size-6 items-center justify-center rounded text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
-          aria-label={hidden ? `Tampilkan ${label}` : `Sembunyikan ${label}`}
+          aria-label={hidden
+            ? t('Tampilkan {label}', { label })
+            : t('Sembunyikan {label}', { label })}
           onclick={() => (shown[opts.key ?? ''] = !shown[opts.key ?? ''])}
         >
           <Icon name={hidden ? 'eye' : 'eyeOff'} size={13} />
@@ -64,7 +67,7 @@
       <button
         type="button"
         class="flex size-6 items-center justify-center rounded text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
-        aria-label={`Salin ${label}`}
+        aria-label={t('Salin {label}', { label })}
         onclick={() => copy(value, label)}
       >
         <Icon name="copy" size={13} />
@@ -75,12 +78,12 @@
 
 <section
   class={[!bare && 'rounded-lg border border-primary-500/25 bg-primary-500/[0.04]']}
-  aria-label="Info akses"
+  aria-label={t('Info akses')}
 >
   <header class="flex items-center gap-2 px-4 pt-3 pb-1">
     <Icon name="key" size={14} class="text-primary-400" />
-    <h3 class="text-[13px] font-semibold text-zinc-100">Akses</h3>
-    <span class="text-xs text-zinc-500">Cara membuka yang baru dipasang</span>
+    <h3 class="text-[13px] font-semibold text-zinc-100">{t('Akses')}</h3>
+    <span class="text-xs text-zinc-500">{t('Cara membuka yang baru dipasang')}</span>
   </header>
   <div class="divide-y divide-border">
     {#each access as item (`${item.host}|${item.title}`)}
@@ -90,9 +93,9 @@
           <span class="font-medium text-zinc-100">{item.title}</span>
           {#if multiHost}<span class="font-mono text-[11px] text-zinc-500">{item.host}</span>{/if}
         </p>
-        {#if item.url}{@render field('Alamat', item.url, { link: true })}{/if}
-        {#if item.username}{@render field('User', item.username, {})}{/if}
-        {#if item.password}{@render field('Password', item.password, { secret: true, key })}{/if}
+        {#if item.url}{@render field(t('Alamat'), item.url, { link: true })}{/if}
+        {#if item.username}{@render field(t('User'), item.username, {})}{/if}
+        {#if item.password}{@render field(t('Password'), item.password, { secret: true, key })}{/if}
         {#if item.note}
           <p class="text-xs leading-relaxed text-zinc-400">{item.note}</p>
         {/if}

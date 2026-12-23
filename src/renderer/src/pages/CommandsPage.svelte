@@ -33,7 +33,7 @@
   <CommandForm />
 
   <div class="grid min-h-0 flex-1 grid-cols-[320px_1fr] gap-6">
-    <Card title="Riwayat perintah" padded={false} class="min-h-0">
+    <Card title={t('Riwayat perintah')} padded={false} class="min-h-0">
       <div class="h-full overflow-y-auto">
         <RunHistory
           items={commands.history}

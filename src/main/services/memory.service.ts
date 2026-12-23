@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AiMemoryNote, AiMemoryNoteInput, AiMemoryState } from '@shared/types'
 import { redactSecrets } from '../ai/diagnostics'
 import { JsonStore } from '../storage/json-store'
+import { t } from '../app/locale'
 
 /**
  * Memori asisten: catatan yang berlaku lintas percakapan (lokasi aplikasi, port, cara deploy,
@@ -49,7 +50,7 @@ export class MemoryService {
         .replace(/\s+/g, ' ')
         .trim()
     ).slice(0, MAX_NOTE_CHARS)
-    if (!text) throw new Error('Catatan kosong.')
+    if (!text) throw new Error(t('Catatan kosong.'))
     const host = input.host ? String(input.host).trim() || null : null
     const now = new Date().toISOString()
     let saved: AiMemoryNote | undefined

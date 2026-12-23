@@ -79,9 +79,9 @@
 
   function confirmDiscard(): Promise<boolean> {
     return confirmDialog.ask({
-      title: 'Buang perubahan?',
-      message: 'Perubahan yang belum disimpan akan hilang.',
-      confirmLabel: 'Buang',
+      title: t('Buang perubahan?'),
+      message: t('Perubahan yang belum disimpan akan hilang.'),
+      confirmLabel: t('Buang'),
       danger: true
     })
   }
@@ -91,7 +91,7 @@
     saving = true
     const ok = await attempt(
       () => playbooks.save({ name: selected!, content }, selected!),
-      'Playbook disimpan.'
+      t('Playbook disimpan.')
     )
     saving = false
     if (ok) saved = content
@@ -100,7 +100,7 @@
   async function create(name: string): Promise<boolean> {
     const ok = await attempt(
       () => playbooks.save({ name, content: NEW_TEMPLATE }),
-      'Playbook dibuat.'
+      t('Playbook dibuat.')
     )
     if (!ok) return false
     selected = name
@@ -112,7 +112,7 @@
     if (!selected) return false
     const ok = await attempt(
       () => playbooks.save({ name, content }, selected!),
-      'Playbook di-rename.'
+      t('Playbook di-rename.')
     )
     if (!ok) return false
     selected = name
@@ -123,13 +123,13 @@
   async function remove(): Promise<void> {
     if (!selected) return
     const ok = await confirmDialog.ask({
-      title: 'Hapus playbook?',
-      message: `File ${selected} akan dihapus permanen.`,
-      confirmLabel: 'Hapus',
+      title: t('Hapus playbook?'),
+      message: t('File {name} akan dihapus permanen.', { name: selected }),
+      confirmLabel: t('Hapus'),
       danger: true
     })
     if (!ok) return
-    if (await attempt(() => playbooks.remove(selected!).then(() => true), 'Playbook dihapus.')) {
+    if (await attempt(() => playbooks.remove(selected!).then(() => true), t('Playbook dihapus.'))) {
       selected = null
       content = saved = ''
     }
@@ -153,23 +153,29 @@
     const envName = env?.name ?? 'default'
     const ok =
       found.length > 0 &&
-      (await attempt(async () => {
-        await playbooks.saveEnvironment({
-          id: env?.id,
-          name: envName,
-          variables: [
-            ...(env?.variables ?? []).map((v) => ({
-              id: v.id,
-              name: v.name,
-              secret: v.secret,
-              value: v.secret ? '' : v.value
-            })),
-            ...found.map((f) => ({ name: f.name, secret: true, value: f.value }))
-          ]
+      (await attempt(
+        async () => {
+          await playbooks.saveEnvironment({
+            id: env?.id,
+            name: envName,
+            variables: [
+              ...(env?.variables ?? []).map((v) => ({
+                id: v.id,
+                name: v.name,
+                secret: v.secret,
+                value: v.secret ? '' : v.value
+              })),
+              ...found.map((f) => ({ name: f.name, secret: true, value: f.value }))
+            ]
+          })
+          await playbooks.save({ name: file, content: next }, file)
+          return true
+        },
+        t('{n} rahasia dipindahkan ke environment {env}. Pilih environment itu saat menjalankan.', {
+          n: found.length,
+          env: envName
         })
-        await playbooks.save({ name: file, content: next }, file)
-        return true
-      }, `${found.length} rahasia dipindahkan ke environment ${envName}. Pilih environment itu saat menjalankan.`))
+      ))
     moving = false
     if (ok) {
       content = saved = next
@@ -185,7 +191,7 @@
   }
 
   /** Fitur editor khusus Ansible: warna modul/Jinja, saran otomatis, dan cek error. */
-  const ansibleExtensions = ansibleEditor()
+  const ansibleExtensions = ansibleEditor(t)
   let editor = $state<CodeEditor | null>(null)
   let guideOpen = $state(localStorage.getItem('seasible.playbook-guide') !== '0')
   function setGuide(open: boolean): void {
@@ -197,9 +203,11 @@
 <Page title={t('Playbooks')} description={t('Tulis dan kelola playbook Ansible.')} layout="fill">
   {#snippet actions()}
     <Button icon="lock" onclick={() => (envOpen = true)}>Environment</Button>
-    <Button icon="folder" onclick={() => attempt(() => playbooks.openFolder())}>Buka folder</Button>
+    <Button icon="folder" onclick={() => attempt(() => playbooks.openFolder())}>
+      {t('Buka folder')}
+    </Button>
     <Button variant="primary" icon="plus" onclick={() => (nameModal = 'create')}>
-      Playbook baru
+      {t('Playbook baru')}
     </Button>
   {/snippet}
 
@@ -216,7 +224,7 @@
           >
             <div class="flex items-center gap-2">
               <span class="font-mono text-xs text-zinc-200">{selected}</span>
-              {#if dirty}<span class="text-[11px] text-amber-400">belum disimpan</span>{/if}
+              {#if dirty}<span class="text-[11px] text-amber-400">{t('belum disimpan')}</span>{/if}
             </div>
             <div class="flex gap-2">
               <Button
@@ -225,9 +233,9 @@
                 icon="pencil"
                 onclick={() => (nameModal = 'rename')}
               >
-                Rename
+                {t('Rename')}
               </Button>
-              <Button size="sm" variant="ghost" icon="trash" onclick={remove}>Hapus</Button>
+              <Button size="sm" variant="ghost" icon="trash" onclick={remove}>{t('Hapus')}</Button>
               <Button
                 size="sm"
                 variant={guideOpen ? 'soft' : 'ghost'}
@@ -235,9 +243,9 @@
                 aria-pressed={guideOpen}
                 onclick={() => setGuide(!guideOpen)}
               >
-                Panduan
+                {t('Panduan')}
               </Button>
-              <Button size="sm" icon="play" onclick={runSelected}>Jalankan</Button>
+              <Button size="sm" icon="play" onclick={runSelected}>{t('Jalankan')}</Button>
               <Button
                 size="sm"
                 variant="primary"
@@ -246,7 +254,7 @@
                 disabled={!dirty}
                 onclick={save}
               >
-                Simpan
+                {t('Simpan')}
               </Button>
             </div>
           </div>
@@ -255,21 +263,23 @@
               tone="warning"
               icon="lock"
               class="mx-3 mt-3"
-              title="Ada rahasia yang ditulis langsung"
+              title={t('Ada rahasia yang ditulis langsung')}
             >
               {hardcoded
                 .slice(0, 4)
-                .map((s) => `baris ${s.line} (${s.key})`)
-                .join(', ')}{hardcoded.length > 4 ? `, dan ${hardcoded.length - 4} lagi` : ''}. File
-              playbook tersimpan polos dan bisa ikut terbaca. Pindahkan ke environment supaya
-              terenkripsi dan disensor dari log.
+                .map((s) => t('baris {line} ({key})', { line: s.line, key: s.key }))
+                .join(', ')}{hardcoded.length > 4
+                ? t(', dan {n} lagi', { n: hardcoded.length - 4 })
+                : ''}. {t(
+                'File playbook tersimpan polos dan bisa ikut terbaca. Pindahkan ke environment supaya terenkripsi dan disensor dari log.'
+              )}
               {#snippet action()}
                 <div class="flex items-center gap-2">
                   {#if envOptions.length > 1}
                     <Select
                       options={envOptions}
                       bind:value={moveTarget}
-                      placeholder="Pilih environment"
+                      placeholder={t('Pilih environment')}
                       class="w-40"
                     />
                   {/if}
@@ -281,8 +291,10 @@
                     onclick={moveSecrets}
                   >
                     {envOptions.length > 1
-                      ? 'Pindahkan'
-                      : `Pindahkan ke ${playbooks.environments[0]?.name ?? 'environment default'}`}
+                      ? t('Pindahkan')
+                      : t('Pindahkan ke {env}', {
+                          env: playbooks.environments[0]?.name ?? t('environment default')
+                        })}
                   </Button>
                 </div>
               {/snippet}
@@ -308,8 +320,8 @@
       {:else}
         <EmptyState
           icon="file"
-          title="Pilih playbook"
-          description="Pilih playbook di kiri, atau buat yang baru."
+          title={t('Pilih playbook')}
+          description={t('Pilih playbook di kiri, atau buat yang baru.')}
         />
       {/if}
     </Card>
@@ -322,16 +334,16 @@
 
 {#if nameModal === 'create'}
   <PlaybookNameModal
-    title="Playbook baru"
-    confirmLabel="Buat"
+    title={t('Playbook baru')}
+    confirmLabel={t('Buat')}
     onsubmit={create}
     onclose={() => (nameModal = null)}
   />
 {:else if nameModal === 'rename' && selected}
   <PlaybookNameModal
-    title="Rename playbook"
+    title={t('Rename playbook')}
     initialName={selected}
-    confirmLabel="Rename"
+    confirmLabel={t('Rename')}
     onsubmit={rename}
     onclose={() => (nameModal = null)}
   />

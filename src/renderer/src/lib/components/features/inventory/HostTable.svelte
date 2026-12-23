@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Host } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { dialogs } from '../../../stores/dialogs.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import { attempt } from '../../../utils/action'
@@ -18,14 +19,14 @@
   let historyOpen = $state(false)
   let historyHost = $state('')
 
-  const columns: Column[] = [
-    { key: 'status', label: 'Status', class: 'w-32' },
-    { key: 'name', label: 'Nama' },
-    { key: 'address', label: 'Alamat' },
-    { key: 'user', label: 'User' },
-    { key: 'groups', label: 'Group' },
+  const columns: Column[] = $derived([
+    { key: 'status', label: t('Status'), class: 'w-32' },
+    { key: 'name', label: t('Nama') },
+    { key: 'address', label: t('Alamat') },
+    { key: 'user', label: t('User') },
+    { key: 'groups', label: t('Group') },
     { key: 'actions', label: '', class: 'w-32 text-right' }
-  ]
+  ])
 </script>
 
 <DataTable rows={hosts} {columns} rowKey={(h) => h.id}>
@@ -33,19 +34,23 @@
     {#if column.key === 'status'}
       <div class="flex items-center gap-2">
         <Switch
-          label={host.disabled ? `Aktifkan ${host.name}` : `Nonaktifkan ${host.name}`}
+          label={host.disabled
+            ? t('Aktifkan {name}', { name: host.name })
+            : t('Nonaktifkan {name}', { name: host.name })}
           hideLabel
           checked={!host.disabled}
           onchange={(on) =>
             attempt(
               () => inventory.setHostDisabled(host.id, !on),
               on
-                ? `${host.name} aktif lagi.`
-                : `${host.name} dinonaktifkan. Seasible tidak akan menghubunginya.`
+                ? t('{name} aktif lagi.', { name: host.name })
+                : t('{name} dinonaktifkan. Seasible tidak akan menghubunginya.', {
+                    name: host.name
+                  })
             )}
         />
         <span class={['text-xs', host.disabled ? 'text-zinc-500' : 'text-emerald-400']}>
-          {host.disabled ? 'Nonaktif' : 'Aktif'}
+          {host.disabled ? t('Nonaktif') : t('Aktif')}
         </span>
       </div>
     {:else if column.key === 'name'}
@@ -57,11 +62,11 @@
           <button
             type="button"
             class="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-px text-[11px] font-medium text-amber-300 transition-colors outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring"
-            title="Key host ini dikunci passphrase yang belum diisi"
+            title={t('Key host ini dikunci passphrase yang belum diisi')}
             onclick={() => dialogs.editHost(host, 'passphrase')}
           >
             <Icon name="lock" size={11} />
-            Isi passphrase
+            {t('Isi passphrase')}
           </button>
         {/if}
       </span>
@@ -70,7 +75,9 @@
         {host.address}:{host.port}
         {#if host.privateKeyPath}
           <span
-            title={`Key: ${host.privateKeyPath}${host.hasPassphrase ? ' (passphrase tersimpan)' : ''}`}
+            title={host.hasPassphrase
+              ? t('Key: {path} (passphrase tersimpan)', { path: host.privateKeyPath })
+              : t('Key: {path}', { path: host.privateKeyPath })}
             class="inline-flex items-center gap-0.5 text-primary-400"
           >
             <Icon name="key" size={12} />
@@ -81,9 +88,9 @@
           <span
             title={host.hasPassword
               ? host.authMethod === 'both'
-                ? 'Password SSH tersimpan, dipakai bila key ditolak'
-                : 'Login dengan password SSH'
-              : 'Password SSH belum diisi'}
+                ? t('Password SSH tersimpan, dipakai bila key ditolak')
+                : t('Login dengan password SSH')
+              : t('Password SSH belum diisi')}
             class={host.hasPassword ? 'text-sky-400' : 'text-amber-400'}
           >
             <Icon name="keyboard" size={12} />
@@ -106,7 +113,7 @@
           size="icon-sm"
           variant="ghost"
           icon="clock"
-          tooltip="Riwayat aksi AI"
+          tooltip={t('Riwayat aksi AI')}
           onclick={() => {
             historyHost = host.name
             historyOpen = true
@@ -116,14 +123,14 @@
           size="icon-sm"
           variant="ghost"
           icon="pencil"
-          tooltip="Edit"
+          tooltip={t('Edit')}
           onclick={() => onedit(host)}
         />
         <Button
           size="icon-sm"
           variant="ghost"
           icon="trash"
-          tooltip="Hapus"
+          tooltip={t('Hapus')}
           class="hover:bg-red-500/10 hover:text-red-400"
           onclick={() => ondelete(host)}
         />
@@ -133,11 +140,11 @@
   {#snippet empty()}
     <EmptyState
       icon="server"
-      title="Belum ada host"
-      description="Tambahkan server yang ingin dikelola."
+      title={t('Belum ada host')}
+      description={t('Tambahkan server yang ingin dikelola.')}
     >
       {#snippet action()}
-        <Button variant="primary" icon="plus" onclick={oncreate}>Tambah host</Button>
+        <Button variant="primary" icon="plus" onclick={oncreate}>{t('Tambah host')}</Button>
       {/snippet}
     </EmptyState>
   {/snippet}

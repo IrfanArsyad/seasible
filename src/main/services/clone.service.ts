@@ -96,6 +96,8 @@ import {
 import type { HostConnector } from '../ssh/host-connector'
 import type { InventoryService } from './inventory.service'
 import type { SettingsService } from './settings.service'
+import { t } from '../app/locale'
+import { tk } from '@shared/i18n'
 
 interface CloneDeps {
   inventory: InventoryService
@@ -188,8 +190,8 @@ function tarStatus(result: { source: RootResult; target: RootResult }): CloneSte
   const untar = Number(/@@untar (\d+)/.exec(result.target.stderr)?.[1] ?? -1)
   if (tar > 1 || untar > 1 || tar < 0 || untar < 0) {
     const reason = /No space left on device/i.test(result.target.stderr)
-      ? 'Disk server baru penuh.'
-      : 'Penyalinan gagal.'
+      ? t('Disk server baru penuh.')
+      : t('Penyalinan gagal.')
     throw new Error(`${reason}\n${tailLines(result.target.stderr + '\n' + result.source.stderr)}`)
   }
   return tar === 1 || untar === 1 ? 'warning' : 'done'
@@ -198,7 +200,7 @@ function tarStatus(result: { source: RootResult; target: RootResult }): CloneSte
 /** Server database tujuan tidak bisa dihubungi: dump tidak dipulihkan, jadi langkahnya gagal. */
 function noDatabase(output: string): void {
   const reason = /^@@nodb (.+)$/m.exec(output)?.[1]
-  if (reason) throw new Error(`${reason} Dump tidak dipulihkan.`)
+  if (reason) throw new Error(`${reason} ${t('Dump tidak dipulihkan.')}`)
 }
 
 const tailLines = (text: string, lines = 12): string =>
@@ -243,7 +245,7 @@ export class CloneService {
         fullStdout: true
       })
       if (!result.stdout.includes('@@end'))
-        throw new Error(`Pemindaian tidak selesai. ${tailLines(result.stderr, 4)}`)
+        throw new Error(`${t('Pemindaian tidak selesai.')} ${tailLines(result.stderr, 4)}`)
       const { scan, details } = parseScan(result.stdout, { id: side.host.id, name: side.host.name })
       this.details.set(hostId, details)
       this.scans.set(hostId, scan)
@@ -289,12 +291,12 @@ export class CloneService {
    * Analisis AI dialirkan ke tampilan selama disusun.
    */
   async plan(request: ClonePlanRequest): Promise<ClonePlan> {
-    if (this.job?.status === 'running') throw new Error('Masih ada clone yang berjalan.')
+    if (this.job?.status === 'running') throw new Error(t('Masih ada clone yang berjalan.'))
     if (request.sourceId === request.targetId)
-      throw new Error('Server lama dan server baru harus berbeda.')
+      throw new Error(t('Server lama dan server baru harus berbeda.'))
     const scan = this.scans.get(request.sourceId)
     const details = this.details.get(request.sourceId)
-    if (!scan || !details) throw new Error('Pindai server lama dulu.')
+    if (!scan || !details) throw new Error(t('Pindai server lama dulu.'))
 
     this.planController?.abort()
     const controller = new AbortController()
@@ -303,12 +305,12 @@ export class CloneService {
     const say = (text: string): void => this.deps.events.emit(IpcChannels.clone.planText, { text })
 
     try {
-      say('Membaca port, service, container, situs web, dan folder di kedua server...\n\n')
+      say(`${t('Membaca port, service, container, situs web, dan folder di kedua server...')}\n\n`)
       const [sourceFacts, targetFacts] = await Promise.all([
         this.facts(request.sourceId, signal),
         this.facts(request.targetId, signal)
       ])
-      if (signal.aborted) throw new Error('Dibatalkan.')
+      if (signal.aborted) throw new Error(t('Dibatalkan.'))
       const { ai } = await this.deps.settings.getSettings()
       const model = request.agent === 'claude' ? ai.claudeModel : ai.codexModel
       const target = this.targets.get(request.targetId) ?? null
@@ -345,7 +347,7 @@ export class CloneService {
         parsed = parsePlan(raw, scan, details)
       } catch {
         // Sekali lagi dengan pengingat format; jawaban pertama ikut sebagai konteks.
-        say('\n\nMerapikan format rencana...\n')
+        say(`\n\n${t('Merapikan format rencana...')}\n`)
         raw = await askAgent({
           agent: request.agent,
           model,
@@ -383,21 +385,21 @@ export class CloneService {
   }
 
   async start(input: CloneRequest): Promise<CloneJob> {
-    if (this.job?.status === 'running') throw new Error('Masih ada clone yang berjalan.')
+    if (this.job?.status === 'running') throw new Error(t('Masih ada clone yang berjalan.'))
     const request: CloneRequest = {
       ...input,
       excludes: (input.excludes ?? []).map(cleanExclude).filter((e): e is string => Boolean(e))
     }
     if (request.sourceId === request.targetId)
-      throw new Error('Server lama dan server baru harus berbeda.')
+      throw new Error(t('Server lama dan server baru harus berbeda.'))
     const scanned = this.details.get(request.sourceId)
     const scan = this.scans.get(request.sourceId)
-    if (!scanned || !scan) throw new Error('Pindai server lama dulu.')
+    if (!scanned || !scan) throw new Error(t('Pindai server lama dulu.'))
 
     const hosts = await this.deps.inventory.listHosts()
     const sourceHost = hosts.find((h) => h.id === request.sourceId)
     const targetHost = hosts.find((h) => h.id === request.targetId)
-    if (!sourceHost || !targetHost) throw new Error('Host tidak ditemukan di Inventory.')
+    if (!sourceHost || !targetHost) throw new Error(t('Host tidak ditemukan di Inventory.'))
 
     // Database di container: tetap di Docker, atau dipindah ke database bawaan server baru.
     const modes = resolveDbModes(scan.dbContainers, request.dbModes)
@@ -437,7 +439,7 @@ export class CloneService {
         runtime.plan.sourceId !== request.sourceId ||
         runtime.plan.targetId !== request.targetId
       )
-        throw new Error('Rencana AI sudah kedaluwarsa. Susun ulang rencananya.')
+        throw new Error(t('Rencana AI sudah kedaluwarsa. Susun ulang rencananya.'))
       const { ai } = await this.deps.settings.getSettings()
       supervisor = {
         agent: runtime.plan.agent,
@@ -455,14 +457,15 @@ export class CloneService {
       const before = supervisor.runtime.plan.before.filter((c) => enabled.has(c.id))
       const after = supervisor.runtime.plan.after.filter((c) => enabled.has(c.id))
       const extra: StepDef[] = []
-      if (before.length) extra.push(commandsStep('ai-before', 'AI: persiapan server baru', before))
+      if (before.length)
+        extra.push(commandsStep('ai-before', tk('AI: persiapan server baru'), before))
       defs = [defs[0], ...extra, ...defs.slice(1)]
       if (after.length) {
         const at = defs.findIndex((d) => d.id === 'verify')
         defs.splice(
           at,
           0,
-          commandsStep('ai-after', 'AI: penyesuaian setelah semua tersalin', after)
+          commandsStep('ai-after', tk('AI: penyesuaian setelah semua tersalin'), after)
         )
       }
       defs.push(this.summaryStep(supervisor))
@@ -495,11 +498,11 @@ export class CloneService {
     const job = this.job
     const last = this.last
     if (!job || !last || last.jobId !== job.id)
-      throw new Error('Data clone ini sudah tidak tersedia. Jalankan clone lagi.')
-    if (job.status === 'running') throw new Error('Clone masih berjalan.')
+      throw new Error(t('Data clone ini sudah tidak tersedia. Jalankan clone lagi.'))
+    if (job.status === 'running') throw new Error(t('Clone masih berjalan.'))
     const at = last.defs.findIndex((d) => d.id === stepId)
     if (at < 0 || stepId === 'prepare' || stepId === 'ai-summary')
-      throw new Error('Langkah ini tidak bisa diulang sendiri.')
+      throw new Error(t('Langkah ini tidak bisa diulang sendiri.'))
     const defs = last.defs
       .slice(at)
       .filter(
@@ -566,7 +569,7 @@ export class CloneService {
           step.status = status ?? 'done'
         } catch (error) {
           step.status = 'failed'
-          step.detail = signal.aborted ? 'Dibatalkan.' : toMessage(error)
+          step.detail = signal.aborted ? t('Dibatalkan.') : toMessage(error)
           log(`\n${step.detail}\n`)
           stop = signal.aborted || error instanceof NoRootError
         } finally {
@@ -610,9 +613,9 @@ export class CloneService {
     sourceId: string,
     targetId: string
   ): Promise<{ message: string; log: string }> {
-    if (this.job?.status === 'running') throw new Error('Clone masih berjalan.')
+    if (this.job?.status === 'running') throw new Error(t('Clone masih berjalan.'))
     if (!sourceId || !targetId || sourceId === targetId)
-      throw new Error('Pilih server lama dan server baru dulu.')
+      throw new Error(t('Pilih server lama dan server baru dulu.'))
     const [source, target] = await Promise.all([
       this.deps.connector.findHost(sourceId),
       this.deps.connector.findHost(targetId)
@@ -621,7 +624,10 @@ export class CloneService {
     const old = source.user || 'root'
     if (login === 'root' || old === 'root' || login === old)
       throw new Error(
-        `Tidak bisa dipulihkan otomatis karena ${target.name} login sebagai ${login}. Simpan password sudo di Edit host.`
+        t(
+          'Tidak bisa dipulihkan otomatis karena {host} login sebagai {user}. Simpan password sudo di Edit host.',
+          { host: target.name, user: login }
+        )
       )
 
     let log = ''
@@ -650,7 +656,10 @@ export class CloneService {
         })
         .catch((error: unknown) => {
           throw new Error(
-            `Tidak bisa masuk ke ${target.name} sebagai ${old}: ${toMessage(error)} Pulihkan manual lewat panel VPS, atau simpan password sudo ${login} di Edit host.`
+            t(
+              'Tidak bisa masuk ke {host} sebagai {old}: {error} Pulihkan manual lewat panel VPS, atau simpan password sudo {user} di Edit host.',
+              { host: target.name, old, error: toMessage(error), user: login }
+            )
           )
         })
       try {
@@ -663,7 +672,7 @@ export class CloneService {
         log += result.stdout
         if (!result.stdout.includes('@@ok'))
           throw new Error(
-            `Sudo ${login} belum pulih.\n${tailLines(result.stdout + result.stderr, 6)}`
+            `${t('Sudo {user} belum pulih.', { user: login })}\n${tailLines(result.stdout + result.stderr, 6)}`
           )
       } finally {
         client.end()
@@ -680,7 +689,16 @@ export class CloneService {
       again.client.end()
     }
     return {
-      message: `${login} bisa sudo lagi di ${target.name}${/dihapus/.test(log) ? ` dan user ${old} sudah dihapus` : ''}. Jalankan clone lagi.`,
+      message: /dihapus/.test(log)
+        ? t('{user} bisa sudo lagi di {host} dan user {old} sudah dihapus. Jalankan clone lagi.', {
+            user: login,
+            host: target.name,
+            old
+          })
+        : t('{user} bisa sudo lagi di {host}. Jalankan clone lagi.', {
+            user: login,
+            host: target.name
+          }),
       log: hidden(log)
         .replace(/^@@ok$/m, '')
         .trim()
@@ -739,10 +757,18 @@ export class CloneService {
           const needKb = scan.items
             .filter((i) => selected.has(i.id))
             .reduce((sum, i) => sum + (i.sizeKb ?? 0), 0)
-          step.detail = `${scan.os.pretty} → ${targetInfo.os.pretty}, ruang kosong ${formatBytes(targetInfo.freeKb * 1024)}, perlu sekitar ${formatBytes(needKb * 1024)}`
+          step.detail = t('{from} → {to}, ruang kosong {free}, perlu sekitar {need}', {
+            from: scan.os.pretty,
+            to: targetInfo.os.pretty,
+            free: formatBytes(targetInfo.freeKb * 1024),
+            need: formatBytes(needKb * 1024)
+          })
           if (needKb > targetInfo.freeKb)
             throw new Error(
-              `Disk server baru tidak cukup: perlu sekitar ${formatBytes(needKb * 1024)}, tersedia ${formatBytes(targetInfo.freeKb * 1024)}.`
+              t('Disk server baru tidak cukup: perlu sekitar {need}, tersedia {free}.', {
+                need: formatBytes(needKb * 1024),
+                free: formatBytes(targetInfo.freeKb * 1024)
+              })
             )
           step.status = 'done'
         } else {
@@ -765,7 +791,7 @@ export class CloneService {
       } catch (error) {
         step.status = 'failed'
         if (signal.aborted) {
-          step.detail = 'Dibatalkan.'
+          step.detail = t('Dibatalkan.')
           return 'stop'
         }
         step.detail = toMessage(error)
@@ -844,7 +870,7 @@ export class CloneService {
     const { job, def, step, supervisor, signal, target } = input
     const fixId = `ai-fix-${def.id}`
     const before = step.status
-    step.ai = `${CLI_LABEL[supervisor.agent]} sedang memeriksa masalah ini...`
+    step.ai = t('{agent} sedang memeriksa masalah ini...', { agent: CLI_LABEL[supervisor.agent] })
     this.emit(true)
 
     let fix
@@ -863,14 +889,18 @@ export class CloneService {
       })
       fix = parseFix(raw, `${def.id}-`)
     } catch (error) {
-      step.ai = signal.aborted ? undefined : `AI tidak bisa memeriksa: ${toMessage(error)}`
+      step.ai = signal.aborted
+        ? undefined
+        : t('AI tidak bisa memeriksa: {error}', { error: toMessage(error) })
       this.emit(true)
       return
     }
-    const rejected = fix.rejected.map((r) => `${r.title} (ditolak: ${r.reason})`)
+    const rejected = fix.rejected.map((r) =>
+      t('{title} (ditolak: {reason})', { title: r.title, reason: r.reason })
+    )
     step.ai = [
       fix.diagnosis,
-      rejected.length ? `Usulan ditolak Seasible: ${rejected.join('; ')}` : ''
+      rejected.length ? t('Usulan ditolak Seasible: {list}', { list: rejected.join('; ') }) : ''
     ]
       .filter(Boolean)
       .join(' ')
@@ -881,7 +911,7 @@ export class CloneService {
 
     const fixStep: CloneStep = {
       id: fixId,
-      label: `AI memperbaiki: ${def.label}`,
+      label: t('AI memperbaiki: {step}', { step: t(def.label) }),
       status: 'running',
       startedAt: new Date().toISOString()
     }
@@ -889,13 +919,13 @@ export class CloneService {
 
     const review = !supervisor.autoFix || fix.commands.some((c) => needsReview(c.command))
     if (review) {
-      fixStep.detail = 'Menunggu persetujuan Anda.'
+      fixStep.detail = t('Menunggu persetujuan Anda.')
       const allowed = await this.waitApproval(
         job,
         {
           id: randomUUID(),
           stepId: fixId,
-          title: `Perbaiki "${def.label}"?`,
+          title: t('Perbaiki "{step}"?', { step: t(def.label) }),
           reason: fix.diagnosis,
           commands: fix.commands.map((c) => ({ title: c.title, command: c.command }))
         },
@@ -903,7 +933,7 @@ export class CloneService {
       )
       if (!allowed) {
         fixStep.status = 'skipped'
-        fixStep.detail = signal.aborted ? 'Dibatalkan.' : 'Tidak disetujui.'
+        fixStep.detail = signal.aborted ? t('Dibatalkan.') : t('Tidak disetujui.')
         fixStep.finishedAt = new Date().toISOString()
         this.emit(true)
         return
@@ -925,14 +955,14 @@ export class CloneService {
     this.emit(true)
 
     if (fix.retry && fixStep.status === 'done' && !signal.aborted) {
-      step.log = `${step.log ?? ''}\n--- Diulang setelah perbaikan AI ---\n`.slice(-LOG_MAX)
+      step.log = `${step.log ?? ''}\n--- ${t('Diulang setelah perbaikan AI')} ---\n`.slice(-LOG_MAX)
       await input.rerun()
       step.ai = `${step.ai} ${
         step.status === 'done'
-          ? 'Setelah diperbaiki, langkah ini berhasil.'
+          ? t('Setelah diperbaiki, langkah ini berhasil.')
           : step.status === before
-            ? 'Setelah diperbaiki dan diulang, masalahnya masih ada.'
-            : `Setelah diulang statusnya: ${step.status}.`
+            ? t('Setelah diperbaiki dan diulang, masalahnya masih ada.')
+            : t('Setelah diulang statusnya: {status}.', { status: step.status })
       }`
       this.emit(true)
     }
@@ -964,7 +994,7 @@ export class CloneService {
   private summaryStep(supervisor: Supervisor): StepDef {
     return {
       id: 'ai-summary',
-      label: `${CLI_LABEL[supervisor.agent]}: ringkasan hasil clone`,
+      label: t('{agent}: ringkasan hasil clone', { agent: CLI_LABEL[supervisor.agent] }),
       when: () => true,
       run: async (ctx) => {
         const text = await askAgent({
@@ -991,14 +1021,24 @@ export class CloneService {
     const notes: string[] = []
     if (job.status === 'done' || job.status === 'failed') {
       notes.push(
-        `Cek aplikasi di server baru lewat IP-nya dulu (atau edit file hosts di komputer Anda) sebelum memindahkan DNS.`
+        t(
+          'Cek aplikasi di server baru lewat IP-nya dulu (atau edit file hosts di komputer Anda) sebelum memindahkan DNS.'
+        )
       )
       if (scan.domains.length)
         notes.push(
-          `Arahkan DNS ${scan.domains.slice(0, 8).join(', ')}${scan.domains.length > 8 ? ', dan lainnya' : ''} ke IP ${address ?? 'server baru'}. Sertifikat SSL diperpanjang otomatis setelah DNS mengarah ke server baru.`
+          t(
+            'Arahkan DNS {domains} ke IP {address}. Sertifikat SSL diperpanjang otomatis setelah DNS mengarah ke server baru.',
+            {
+              domains: `${scan.domains.slice(0, 8).join(', ')}${scan.domains.length > 8 ? t(', dan lainnya') : ''}`,
+              address: address ?? t('server baru')
+            }
+          )
         )
       notes.push(
-        'Server lama tidak diubah. Matikan atau hapus setelah server baru berjalan beberapa hari tanpa masalah.'
+        t(
+          'Server lama tidak diubah. Matikan atau hapus setelah server baru berjalan beberapa hari tanpa masalah.'
+        )
       )
       notes.push(...scan.manual.filter((m) => !m.startsWith('Alamat IP')))
     }
@@ -1008,7 +1048,9 @@ export class CloneService {
   private async open(hostId: string): Promise<Side> {
     const host = await this.deps.connector.findHost(hostId)
     if (host.becomeMethod === 'su')
-      throw new Error(`${host.name} memakai su. Clone server butuh login root atau sudo.`)
+      throw new Error(
+        t('{host} memakai su. Clone server butuh login root atau sudo.', { host: host.name })
+      )
     const [client, password] = await Promise.all([
       this.deps.connector.connect(host),
       this.deps.inventory.sudoPasswordFor(host.id)
@@ -1076,12 +1118,12 @@ async function runCommands(
 ): Promise<CloneStepStatus> {
   let failed = 0
   for (const cmd of commands) {
-    if (signal.aborted) throw new Error('Dibatalkan.')
+    if (signal.aborted) throw new Error(t('Dibatalkan.'))
     log(`\n# ${cmd.title}\n$ ${cmd.command}\n`)
     const danger = dangerReason(cmd.command)
     if (danger) {
       failed++
-      log(`Ditolak: ${danger}.\n`)
+      log(`${t('Ditolak: {reason}.', { reason: danger })}\n`)
       continue
     }
     const result = await runRoot(target.client, cmd.command, target.password, {
@@ -1091,12 +1133,15 @@ async function runCommands(
     })
     if (result.code !== 0) {
       failed++
-      log(`(gagal, kode ${result.code})\n`)
+      log(`${t('(gagal, kode {code})', { code: result.code })}\n`)
     }
   }
   step.detail = failed
-    ? `${commands.length - failed} dari ${commands.length} perintah berhasil`
-    : `${commands.length} perintah berhasil`
+    ? t('{ok} dari {total} perintah berhasil', {
+        ok: commands.length - failed,
+        total: commands.length
+      })
+    : t('{total} perintah berhasil', { total: commands.length })
   return failed ? 'warning' : 'done'
 }
 
@@ -1131,13 +1176,16 @@ async function copy(
       signal: ctx.signal,
       onBytes: (bytes) => {
         ctx.step.bytes = bytes
-        ctx.step.detail = `${formatBytes(bytes)} terkirim (terkompresi)`
+        ctx.step.detail = t('{size} terkirim (terkompresi)', { size: formatBytes(bytes) })
         ctx.log('')
       }
     }
   )
   const status = tarStatus(result)
-  ctx.step.detail = `${formatBytes(result.bytes)} disalin${status === 'warning' ? ', beberapa file berubah saat dibaca' : ''}`
+  ctx.step.detail =
+    status === 'warning'
+      ? t('{size} disalin, beberapa file berubah saat dibaca', { size: formatBytes(result.bytes) })
+      : t('{size} disalin', { size: formatBytes(result.bytes) })
   const noise = tailLines(result.target.stderr, 6)
   if (noise) ctx.log(noise + '\n')
   return status
@@ -1155,33 +1203,33 @@ async function copyLocalImages(ctx: StepContext, projects: string[]): Promise<nu
   if (!local.length) return 0
   const images = pick(await sh(ctx, 'target', missingImagesTarget(local), 1_800_000))
   if (!images.length) return 0
-  ctx.log(`Menyalin image buatan sendiri: ${images.join(', ')}\n`)
+  ctx.log(`${t('Menyalin image buatan sendiri: {images}', { images: images.join(', ') })}\n`)
   const result = await pipeRoot(
     { client: ctx.source.client, command: imagesSaveSource(images), password: ctx.source.password },
     { client: ctx.target.client, command: IMAGES_LOAD_TARGET, password: ctx.target.password },
     {
       signal: ctx.signal,
       onBytes: (bytes) => {
-        ctx.step.detail = `image: ${formatBytes(bytes)} terkirim (terkompresi)`
+        ctx.step.detail = `image: ${t('{size} terkirim (terkompresi)', { size: formatBytes(bytes) })}`
         ctx.log('')
       }
     }
   )
   ctx.log(tailLines(result.target.stdout + result.target.stderr, images.length + 4) + '\n')
-  if (result.target.code !== 0) ctx.log('Sebagian image gagal dimuat di server baru.\n')
+  if (result.target.code !== 0) ctx.log(`${t('Sebagian image gagal dimuat di server baru.')}\n`)
   return images.length
 }
 
 const STEPS: StepDef[] = [
   {
     id: 'prepare',
-    label: 'Persiapan: koneksi, akses root, dan ruang disk',
+    label: tk('Persiapan: koneksi, akses root, dan ruang disk'),
     when: () => true,
     run: async () => {}
   },
   {
     id: 'system',
-    label: 'Zona waktu dan swap',
+    label: tk('Zona waktu dan swap'),
     when: has('system'),
     run: async (ctx) => {
       const out = await sh(
@@ -1195,8 +1243,9 @@ const STEPS: StepDef[] = [
       if (/^@@ipv6on/m.test(source)) {
         const ipv6 = await sh(ctx, 'target', IPV6_ENABLE_TARGET, 600_000)
         if (/^@@reboot/m.test(ipv6)) {
-          ctx.step.detail =
+          ctx.step.detail = t(
             'IPv6 dimatikan dari boot di server baru, padahal aktif di server lama. Sudah diaktifkan dan berlaku setelah server baru di-reboot: reboot setelah clone selesai, lalu Ulangi langkah Firewall (supaya aturan IPv6 ikut dibuat) dan langkah Docker bila ada project yang gagal.'
+          )
           return 'warning'
         }
       }
@@ -1205,36 +1254,40 @@ const STEPS: StepDef[] = [
   },
   {
     id: 'repos',
-    label: 'Repository APT tambahan',
+    label: tk('Repository APT tambahan'),
     when: has('repos'),
     run: (ctx) => copy(ctx, REPO_PATHS, [], { skipExisting: true })
   },
   {
     id: 'packages',
-    label: 'Pasang paket',
+    label: tk('Pasang paket'),
     when: has('packages'),
     run: async (ctx) => {
       const out = await sh(ctx, 'target', packagesScript(ctx.details.packages))
       const skipped = [...out.matchAll(/^@@skip (\S+)/gm)].map((m) => m[1])
       const code = /@@code (\d+)/.exec(out)?.[1]
       ctx.step.detail =
-        `${ctx.details.packages.length - skipped.length} paket dipasang` +
+        t('{n} paket dipasang', { n: ctx.details.packages.length - skipped.length }) +
         (skipped.length
-          ? `, ${skipped.length} tidak tersedia di server baru: ${skipped.slice(0, 10).join(', ')}`
+          ? t(', {n} tidak tersedia di server baru: {list}', {
+              n: skipped.length,
+              list: skipped.slice(0, 10).join(', ')
+            })
           : '')
-      if (code && code !== '0') throw new Error(`apt-get gagal (kode ${code}). Lihat log.`)
+      if (code && code !== '0')
+        throw new Error(t('apt-get gagal (kode {code}). Lihat log.', { code }))
       return skipped.length ? 'warning' : 'done'
     }
   },
   {
     id: 'snaps',
-    label: 'Paket Snap',
+    label: tk('Paket Snap'),
     when: has('snaps'),
     run: async (ctx) => outcome(await sh(ctx, 'target', snapsScript(ctx.details.snaps)))
   },
   {
     id: 'users',
-    label: 'User Linux, password, SSH key, dan sudoers',
+    label: tk('User Linux, password, SSH key, dan sudoers'),
     when: has('users'),
     run: async (ctx) => {
       const result = await pipeRoot(
@@ -1249,25 +1302,28 @@ const STEPS: StepDef[] = [
       ctx.log(hidden(result.target.stdout + result.target.stderr))
       const created = (result.target.stdout.match(/ dibuat$/gm) ?? []).length
       const keys = (result.target.stdout.match(/^SSH key ditambahkan/gm) ?? []).length
-      ctx.step.detail = `${created} user dibuat, ${keys} SSH key ditambahkan`
+      ctx.step.detail = t('{users} user dibuat, {keys} SSH key ditambahkan', {
+        users: created,
+        keys
+      })
       return outcome(result.target.stdout)
     }
   },
   {
     id: 'configs',
-    label: 'Konfigurasi layanan (/etc)',
+    label: tk('Konfigurasi layanan (/etc)'),
     when: has('configs'),
     run: (ctx) => copy(ctx, configPaths(ctx.details), CONFIG_EXCLUDES)
   },
   {
     id: 'ssl',
-    label: "Sertifikat SSL (Let's Encrypt)",
+    label: tk("Sertifikat SSL (Let's Encrypt)"),
     when: has('ssl'),
     run: (ctx) => copy(ctx, ['/etc/letsencrypt'], [])
   },
   {
     id: 'paths',
-    label: 'Folder aplikasi dan data',
+    label: tk('Folder aplikasi dan data'),
     when: (ctx) => [...ctx.selected].some((id) => id.startsWith('path:')),
     run: async (ctx) => {
       const paths = [...ctx.selected]
@@ -1278,13 +1334,13 @@ const STEPS: StepDef[] = [
   },
   {
     id: 'service-files',
-    label: 'File service, timer, dan cron job',
+    label: tk('File service, timer, dan cron job'),
     when: has('services'),
     run: (ctx) => copy(ctx, SERVICE_PATHS, SERVICE_EXCLUDES)
   },
   {
     id: 'login-map',
-    label: 'Alihkan milik user login server lama ke user login server baru',
+    label: tk('Alihkan milik user login server lama ke user login server baru'),
     when: (ctx) =>
       mapsLogin(ctx.logins) &&
       ([...ctx.selected].some((id) => id.startsWith('path:')) || ctx.selected.has('services')),
@@ -1293,7 +1349,9 @@ const STEPS: StepDef[] = [
       const target = ctx.target.host.user
       const from = ctx.details.users.find((u) => u.name === source)
       if (!from) {
-        ctx.step.detail = `${source} bukan user biasa di server lama, tidak ada yang dialihkan`
+        ctx.step.detail = t('{user} bukan user biasa di server lama, tidak ada yang dialihkan', {
+          user: source
+        })
         return 'done'
       }
       const paths = [...ctx.selected]
@@ -1306,13 +1364,16 @@ const STEPS: StepDef[] = [
         loginMapScript(from, target, [...new Set([...paths, from.home])], groups),
         1_800_000
       )
-      ctx.step.detail = `Milik ${source} (file, cron, service, PM2) sekarang milik ${target}`
+      ctx.step.detail = t('Milik {from} (file, cron, service, PM2) sekarang milik {to}', {
+        from: source,
+        to: target
+      })
       return outcome(out)
     }
   },
   {
     id: 'postgresql',
-    label: 'Database PostgreSQL (semua database, user, dan password)',
+    label: tk('Database PostgreSQL (semua database, user, dan password)'),
     when: has('postgresql'),
     run: async (ctx) => {
       await sh(ctx, 'target', PG_PREPARE, 1_800_000)
@@ -1321,21 +1382,31 @@ const STEPS: StepDef[] = [
         { client: ctx.target.client, command: PG_TARGET, password: ctx.target.password },
         {
           signal: ctx.signal,
-          onBytes: (b) => ((ctx.step.detail = `${formatBytes(b)} dump terkirim`), ctx.log(''))
+          onBytes: (b) => (
+            (ctx.step.detail = t('{size} dump terkirim', { size: formatBytes(b) })),
+            ctx.log('')
+          )
         }
       )
       noDatabase(result.target.stdout)
       const errors = hidden(result.target.stdout).trim()
       if (errors) ctx.log(errors + '\n')
       if (result.source.code !== 0 && !result.bytes)
-        throw new Error(`pg_dumpall gagal di server lama.\n${tailLines(result.source.stderr, 6)}`)
-      ctx.step.detail = `${formatBytes(result.bytes)} dump dipulihkan${errors ? `, ${errors.split('\n').length} galat (lihat log)` : ''}`
+        throw new Error(
+          `${t('pg_dumpall gagal di server lama.')}\n${tailLines(result.source.stderr, 6)}`
+        )
+      ctx.step.detail = errors
+        ? t('{size} dump dipulihkan, {n} galat (lihat log)', {
+            size: formatBytes(result.bytes),
+            n: errors.split('\n').length
+          })
+        : t('{size} dump dipulihkan', { size: formatBytes(result.bytes) })
       return errors ? 'warning' : 'done'
     }
   },
   {
     id: 'mysql',
-    label: 'Database MySQL / MariaDB (database, user, dan hak akses)',
+    label: tk('Database MySQL / MariaDB (database, user, dan hak akses)'),
     when: has('mysql'),
     run: async (ctx) => {
       await sh(ctx, 'target', MYSQL_PREPARE, 1_800_000)
@@ -1344,19 +1415,24 @@ const STEPS: StepDef[] = [
         { client: ctx.target.client, command: MYSQL_TARGET, password: ctx.target.password },
         {
           signal: ctx.signal,
-          onBytes: (b) => ((ctx.step.detail = `${formatBytes(b)} dump terkirim`), ctx.log(''))
+          onBytes: (b) => (
+            (ctx.step.detail = t('{size} dump terkirim', { size: formatBytes(b) })),
+            ctx.log('')
+          )
         }
       )
       noDatabase(result.target.stdout)
       const errors = hidden(result.target.stdout).trim()
       if (errors) ctx.log(errors + '\n')
-      ctx.step.detail = `${formatBytes(result.bytes)} dump dipulihkan${errors ? ', ada galat (lihat log)' : ''}`
+      ctx.step.detail = errors
+        ? t('{size} dump dipulihkan, ada galat (lihat log)', { size: formatBytes(result.bytes) })
+        : t('{size} dump dipulihkan', { size: formatBytes(result.bytes) })
       return errors ? 'warning' : 'done'
     }
   },
   {
     id: 'db-containers',
-    label: 'Database dari container ke database bawaan server baru',
+    label: tk('Database dari container ke database bawaan server baru'),
     when: (ctx) => ctx.selected.has('docker') && ctx.details.dbNative.length > 0,
     run: async (ctx) => {
       let warn = false
@@ -1368,7 +1444,7 @@ const STEPS: StepDef[] = [
           prepared.add(c.engine)
           await sh(ctx, 'target', c.engine === 'postgresql' ? PG_PREPARE : MYSQL_PREPARE, 1_800_000)
         }
-        ctx.log(`\n${c.name} → ${label} bawaan\n`)
+        ctx.log(`\n${t('{container} → {engine} bawaan', { container: c.name, engine: label })}\n`)
         const result = await pipeRoot(
           {
             client: ctx.source.client,
@@ -1383,7 +1459,7 @@ const STEPS: StepDef[] = [
           {
             signal: ctx.signal,
             onBytes: (b) => (
-              (ctx.step.detail = `${c.name}: ${formatBytes(b)} dump terkirim`),
+              (ctx.step.detail = `${c.name}: ${t('{size} dump terkirim', { size: formatBytes(b) })}`),
               ctx.log('')
             )
           }
@@ -1391,7 +1467,7 @@ const STEPS: StepDef[] = [
         noDatabase(result.target.stdout)
         if (!result.bytes || result.bytes < 100)
           throw new Error(
-            `Dump dari container ${c.name} kosong atau gagal.\n${tailLines(result.source.stderr, 6)}`
+            `${t('Dump dari container {name} kosong atau gagal.', { name: c.name })}\n${tailLines(result.source.stderr, 6)}`
           )
         const errors = hidden(result.target.stdout).trim()
         if (errors) {
@@ -1400,13 +1476,17 @@ const STEPS: StepDef[] = [
         }
         done.push(`${c.name} (${formatBytes(result.bytes)})`)
       }
-      ctx.step.detail = `${done.join(', ')} dipulihkan ke database bawaan${warn ? ', ada galat (lihat log)' : ''}`
+      ctx.step.detail = warn
+        ? t('{list} dipulihkan ke database bawaan, ada galat (lihat log)', {
+            list: done.join(', ')
+          })
+        : t('{list} dipulihkan ke database bawaan', { list: done.join(', ') })
       return warn ? 'warning' : 'done'
     }
   },
   {
     id: 'docker',
-    label: 'Docker: volume dan project compose',
+    label: tk('Docker: volume dan project compose'),
     when: has('docker'),
     run: async (ctx) => {
       // Project yang semua containernya database yang dipindah ke bawaan tidak perlu dijalankan.
@@ -1419,12 +1499,13 @@ const STEPS: StepDef[] = [
       const projects = ctx.details.composeProjects.filter((p) => !movedProjects.has(p.name))
       const volumes = ctx.details.volumes
       if (!volumes.length && !projects.length) {
-        ctx.step.detail =
+        ctx.step.detail = t(
           'Tidak ada container yang perlu dijalankan di server baru, jadi Docker tidak dipasang.'
+        )
         ctx.log(
           movedProjects.size
-            ? `Project ${[...movedProjects].join(', ')} hanya berisi database yang sudah dipindah ke database bawaan.\n`
-            : 'Tidak ada volume atau project compose yang dipilih.\n'
+            ? `${t('Project {list} hanya berisi database yang sudah dipindah ke database bawaan.', { list: [...movedProjects].join(', ') })}\n`
+            : `${t('Tidak ada volume atau project compose yang dipilih.')}\n`
         )
         return 'done'
       }
@@ -1451,8 +1532,8 @@ const STEPS: StepDef[] = [
         await sh(ctx, 'target', volumesCreateTarget(parsed), 300_000)
         ctx.log(
           ctx.request.stopContainers
-            ? 'Container di server lama dihentikan sebentar selama volume disalin, lalu dinyalakan lagi.\n'
-            : 'Volume disalin sambil container tetap berjalan.\n'
+            ? `${t('Container di server lama dihentikan sebentar selama volume disalin, lalu dinyalakan lagi.')}\n`
+            : `${t('Volume disalin sambil container tetap berjalan.')}\n`
         )
         status = await copy(ctx, [], [], {
           source: volumesSource(volumes, ctx.request.stopContainers),
@@ -1537,14 +1618,14 @@ const STEPS: StepDef[] = [
       )
       if (stopped.length)
         ctx.log(
-          `Tidak dinyalakan karena berhenti di server lama: ${stopped.map((p) => p.name).join(', ')}\n`
+          `${t('Tidak dinyalakan karena berhenti di server lama: {list}', { list: stopped.map((p) => p.name).join(', ') })}\n`
         )
       const out = await sh(ctx, 'target', composeUpScript(up, skip))
       let failed = [...out.matchAll(/^@@project (\S+) ([1-9]\d*)/gm)].map((m) => m[1])
       let ipv6 = /Cannot read IPv6 setup/.test(out)
       // Project yang memakai network project lain bisa gagal hanya karena urutan; coba sekali lagi.
       if (failed.length) {
-        ctx.log(`Mencoba lagi: ${failed.join(', ')}\n`)
+        ctx.log(`${t('Mencoba lagi: {list}', { list: failed.join(', ') })}\n`)
         const again = await sh(
           ctx,
           'target',
@@ -1559,16 +1640,21 @@ const STEPS: StepDef[] = [
       const missing = [...out.matchAll(/^@@missing (\S+)/gm)].map((m) => m[1])
       const noCompose = /^@@nocompose/m.test(out)
       ctx.step.detail = [
-        `${volumes.length} volume, ${up.length - failed.length - missing.length} project berjalan${failed.length ? `, gagal: ${failed.join(', ')}` : ''}${missing.length ? `, foldernya tidak ada: ${missing.join(', ')}` : ''}`,
+        `${t('{volumes} volume, {projects} project berjalan', { volumes: volumes.length, projects: up.length - failed.length - missing.length })}${failed.length ? t(', gagal: {list}', { list: failed.join(', ') }) : ''}${missing.length ? t(', foldernya tidak ada: {list}', { list: missing.join(', ') }) : ''}`,
         stopped.length
-          ? `${stopped.length} project tidak dinyalakan karena berhenti di server lama (${stopped.map((p) => p.name).join(', ')})`
+          ? t('{n} project tidak dinyalakan karena berhenti di server lama ({list})', {
+              n: stopped.length,
+              list: stopped.map((p) => p.name).join(', ')
+            })
           : '',
-        images ? `${images} image buatan sendiri disalin` : '',
+        images ? t('{n} image buatan sendiri disalin', { n: images }) : '',
         netFail.length ? `Network: ${netFail.join('; ')}` : '',
         ipv6
-          ? 'IPv6 dimatikan di kernel server baru (ipv6.disable=1), padahal ada project yang membuat network IPv6. Hapus ipv6.disable=1 dari GRUB lalu reboot, atau matikan enable_ipv6 di file compose project itu'
+          ? t(
+              'IPv6 dimatikan di kernel server baru (ipv6.disable=1), padahal ada project yang membuat network IPv6. Hapus ipv6.disable=1 dari GRUB lalu reboot, atau matikan enable_ipv6 di file compose project itu'
+            )
           : '',
-        noCompose ? 'docker compose tidak terpasang di server baru' : ''
+        noCompose ? t('docker compose tidak terpasang di server baru') : ''
       ]
         .filter(Boolean)
         .join('. ')
@@ -1577,16 +1663,19 @@ const STEPS: StepDef[] = [
   },
   {
     id: 'services',
-    label: 'Aktifkan dan nyalakan service',
+    label: tk('Aktifkan dan nyalakan service'),
     when: (ctx) => ctx.selected.has('services') || ctx.selected.has('configs'),
     run: async (ctx) => {
       const out = await sh(ctx, 'target', servicesScript(ctx.details.enabled), 1_800_000)
       const failed = [...out.matchAll(/^@@fail (\S+)/gm)].map((m) => m[1])
       const active = (out.match(/ (aktif( \(init\.d\))?|selesai \(sekali jalan\))$/gm) ?? []).length
       const init = /^@@nosystemd (.+)$/m.exec(out)?.[1]?.trim()
-      const result = `${active} service aktif${failed.length ? `, gagal: ${failed.join(', ')}` : ''}`
+      const result = `${t('{n} service aktif', { n: active })}${failed.length ? t(', gagal: {list}', { list: failed.join(', ') }) : ''}`
       ctx.step.detail = init
-        ? `systemctl tidak bisa dipakai di server baru (PID 1: ${init}). ${result}, lewat /etc/init.d.`
+        ? t(
+            'systemctl tidak bisa dipakai di server baru (PID 1: {init}). {result}, lewat /etc/init.d.',
+            { init, result }
+          )
         : result
       if (init) return 'warning'
       return outcome(out)
@@ -1594,7 +1683,7 @@ const STEPS: StepDef[] = [
   },
   {
     id: 'pm2',
-    label: 'Pulihkan proses PM2',
+    label: tk('Pulihkan proses PM2'),
     when: (ctx) =>
       ctx.details.pm2Homes.some((h) =>
         [...ctx.selected].some(
@@ -1605,7 +1694,7 @@ const STEPS: StepDef[] = [
   },
   {
     id: 'firewall',
-    label: 'Aturan firewall (UFW)',
+    label: tk('Aturan firewall (UFW)'),
     when: has('firewall'),
     run: async (ctx) =>
       outcome(
@@ -1619,7 +1708,7 @@ const STEPS: StepDef[] = [
   },
   {
     id: 'verify',
-    label: 'Pemeriksaan akhir',
+    label: tk('Pemeriksaan akhir'),
     when: () => true,
     run: async (ctx) => {
       const [src, dst] = await Promise.all([
@@ -1642,13 +1731,17 @@ const STEPS: StepDef[] = [
       const missing = (a.get('ports') ?? []).filter((p) => !targetPorts.has(p) && !sshPorts.has(p))
       const lines = [
         noSystemd
-          ? 'Status service tidak bisa diperiksa karena systemd tidak berjalan di server baru; lihat langkah "Aktifkan dan nyalakan service".'
+          ? t(
+              'Status service tidak bisa diperiksa karena systemd tidak berjalan di server baru; lihat langkah "Aktifkan dan nyalakan service".'
+            )
           : failed.length
-            ? `Service gagal di server baru: ${failed.join(', ')}`
-            : 'Tidak ada service yang gagal.',
+            ? t('Service gagal di server baru: {list}', { list: failed.join(', ') })
+            : t('Tidak ada service yang gagal.'),
         missing.length
-          ? `Port yang terbuka di server lama tapi belum di server baru: ${missing.join(', ')}`
-          : 'Semua port yang didengarkan server lama juga didengarkan server baru.'
+          ? t('Port yang terbuka di server lama tapi belum di server baru: {list}', {
+              list: missing.join(', ')
+            })
+          : t('Semua port yang didengarkan server lama juga didengarkan server baru.')
       ]
       ctx.log(lines.join('\n') + '\n')
       ctx.step.detail = lines.join(' ')

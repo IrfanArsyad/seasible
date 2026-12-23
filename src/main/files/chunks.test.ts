@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHUNK_SIZE, parseDone, planChunks, stageName } from './upload'
+import { CHUNK_SIZE, parseDone, planChunks, stageName } from './chunks'
 
 describe('planChunks', () => {
   it('potongan 8 MB, potongan terakhir sisa', () => {

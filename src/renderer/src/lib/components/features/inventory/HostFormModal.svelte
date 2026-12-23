@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
+  import { tk } from '@shared/i18n'
   import { pickDefaultKeys } from '@shared/ssh-keys'
   import { slide } from 'svelte/transition'
   import type { Host, HostAuthMethod, HostInput, HostTestResult } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { inventory } from '../../../stores/inventory.svelte'
   import { monitoring } from '../../../stores/monitoring.svelte'
   import { ssh } from '../../../stores/ssh.svelte'
@@ -65,15 +67,19 @@
     form.privateKeyPath = (plain ?? locked)?.path ?? ''
   })
 
-  const authTabs: { id: HostAuthMethod; label: string }[] = [
-    { id: 'key', label: 'SSH key' },
-    { id: 'password', label: 'Password' },
-    { id: 'both', label: 'Keduanya' }
-  ]
+  const authTabs: { id: HostAuthMethod; label: string }[] = $derived([
+    { id: 'key', label: t('SSH key') },
+    { id: 'password', label: t('Password') },
+    { id: 'both', label: t('Keduanya') }
+  ])
   const authHints: Record<HostAuthMethod, string> = {
-    key: 'Login dengan private key. Kosongkan pilihan key untuk memakai ssh-agent atau key default di folder .ssh.',
-    password: 'Login cukup dengan user dan password, tanpa SSH key.',
-    both: 'Key dicoba lebih dulu. Bila key ditolak, terkunci, atau tidak ada, Seasible masuk dengan password.'
+    key: tk(
+      'Login dengan private key. Kosongkan pilihan key untuk memakai ssh-agent atau key default di folder .ssh.'
+    ),
+    password: tk('Login cukup dengan user dan password, tanpa SSH key.'),
+    both: tk(
+      'Key dicoba lebih dulu. Bila key ditolak, terkunci, atau tidak ada, Seasible masuk dengan password.'
+    )
   }
   const authMethod = $derived(form.authMethod ?? 'key')
   const usesKey = $derived(authMethod !== 'password')
@@ -101,18 +107,18 @@
   const sudoAccess = $derived(host ? monitoring.metrics.get(host.id)?.sudo : undefined)
   const sudoAsks = $derived(sudoAccess === 'password')
   const useSu = $derived(form.becomeMethod === 'su')
-  const becomeOptions = [
+  const becomeOptions = $derived([
     {
       value: 'sudo' as const,
       label: 'sudo',
-      description: 'User ini punya hak sudo. Isi password user ini bila sudo memintanya.'
+      description: t('User ini punya hak sudo. Isi password user ini bila sudo memintanya.')
     },
     {
       value: 'su' as const,
-      label: 'su ke root',
-      description: 'User biasa tanpa hak sudo. Butuh password akun root.'
+      label: t('su ke root'),
+      description: t('User biasa tanpa hak sudo. Butuh password akun root.')
     }
-  ]
+  ])
   const isRoot = $derived(form.user.trim() === 'root')
 
   const groupOptions = $derived(
@@ -136,10 +142,10 @@
 
   const passphraseHint = $derived(
     stored
-      ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.'
+      ? t('Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.')
       : encrypted
-        ? 'Isi sekali. Disimpan terenkripsi di komputer ini dan tidak bisa ditampilkan lagi.'
-        : 'Kosongkan bila key tidak memakai passphrase.'
+        ? t('Isi sekali. Disimpan terenkripsi di komputer ini dan tidak bisa ditampilkan lagi.')
+        : t('Kosongkan bila key tidak memakai passphrase.')
   )
   /** Key terkunci dan passphrase belum diisi: host belum bisa dipakai monitoring maupun run. */
   const locked = $derived(
@@ -215,7 +221,7 @@
     if (!form.address.trim()) {
       test = {
         signature,
-        result: { ok: false, issue: 'network', message: 'Isi alamat host dulu.' }
+        result: { ok: false, issue: 'network', message: t('Isi alamat host dulu.') }
       }
     } else {
       testing = true
@@ -239,7 +245,7 @@
     const input = buildInput()
     const saved = await attempt(
       () => inventory.saveHost(input),
-      host ? 'Host diperbarui.' : 'Host ditambahkan.'
+      host ? t('Host diperbarui.') : t('Host ditambahkan.')
     )
     saving = false
     if (saved) {
@@ -258,8 +264,8 @@
 
 <Modal
   open
-  title={host ? `Edit ${host.name}` : 'Tambah host'}
-  description="Server target yang dikelola lewat Ansible."
+  title={host ? t('Edit {name}', { name: host.name }) : t('Tambah host')}
+  description={t('Server target yang dikelola lewat Ansible.')}
   size="lg"
   {onclose}
 >
@@ -268,38 +274,38 @@
     class="flex flex-col divide-y divide-border *:py-5 *:first:pt-1 *:last:pb-1"
     onsubmit={submit}
   >
-    <FormSection title="Server" icon="server">
+    <FormSection title={t('Server')} icon="server">
       <div class="grid gap-4 sm:grid-cols-2">
         <Input
-          label="Nama"
+          label={t('Nama')}
           placeholder="web-01"
           bind:value={form.name}
           required
-          hint="Alias host di inventory."
+          hint={t('Alias host di inventory.')}
         />
         <Input
-          label="Alamat"
+          label={t('Alamat')}
           placeholder="192.168.1.10"
           bind:value={form.address}
           required
           mono
-          hint="IP atau hostname."
+          hint={t('IP atau hostname.')}
         />
       </div>
     </FormSection>
 
-    <FormSection title="Akses SSH" icon="key">
+    <FormSection title={t('Akses SSH')} icon="key">
       <div class="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-4">
         <Input
-          label="User SSH"
+          label={t('User SSH')}
           placeholder="root"
           bind:value={form.user}
-          hint="Kosongkan untuk user default."
+          hint={t('Kosongkan untuk user default.')}
         />
-        <Input label="Port" type="number" min="1" max="65535" bind:value={form.port} />
+        <Input label={t('Port')} type="number" min="1" max="65535" bind:value={form.port} />
       </div>
 
-      <Field label="Cara login" hint={authHints[authMethod]}>
+      <Field label={t('Cara login')} hint={t(authHints[authMethod])}>
         <Tabs
           tabs={authTabs}
           bind:active={() => authMethod, (value) => (form.authMethod = value)}
@@ -310,13 +316,13 @@
       {#if authMethod === 'key' && noKeys && !keyPath}
         <div transition:slide={{ duration: 160 }}>
           <Alert tone="info" icon="key">
-            Belum ada SSH key di komputer ini. Bila server memakai login password, pilih
+            {t('Belum ada SSH key di komputer ini. Bila server memakai login password, pilih')}
             <button
               type="button"
               class="font-medium text-primary-400 underline-offset-2 hover:underline"
               onclick={() => (form.authMethod = 'password')}
             >
-              Password
+              {t('Password')}
             </button>.
           </Alert>
         </div>
@@ -325,10 +331,12 @@
       {#if usesKey}
         <div transition:slide={{ duration: 160 }}>
           <SshKeyPicker
-            label="Private key (opsional)"
+            label={t('Private key (opsional)')}
             bind:value={form.privateKeyPath}
-            placeholder="Kosongkan untuk key di control node"
-            hint="Key di komputer ini, format OpenSSH atau PuTTY (.ppk). Saat run, key diunggah sementara ke control node lalu dihapus."
+            placeholder={t('Kosongkan untuk key di control node')}
+            hint={t(
+              'Key di komputer ini, format OpenSSH atau PuTTY (.ppk). Saat run, key diunggah sementara ke control node lalu dihapus.'
+            )}
           />
         </div>
       {/if}
@@ -337,14 +345,16 @@
         <div class="flex flex-col gap-3" transition:slide={{ duration: 160 }}>
           {#if locked}
             <Alert tone="warning" icon="lock">
-              Key <span class="font-mono">{keyFile}</span> dikunci passphrase. Tanpa passphrase, Seasible
-              tidak bisa login ke host ini untuk monitoring maupun run.
+              {t('Key')} <span class="font-mono">{keyFile}</span>
+              {t(
+                'dikunci passphrase. Tanpa passphrase, Seasible tidak bisa login ke host ini untuk monitoring maupun run.'
+              )}
             </Alert>
           {/if}
           <SecretInput
             autofocus={focus === 'passphrase'}
-            label="Passphrase key"
-            placeholder={encrypted ? 'Wajib untuk key ini' : 'Opsional'}
+            label={t('Passphrase key')}
+            placeholder={encrypted ? t('Wajib untuk key ini') : t('Opsional')}
             bind:value={passphrase}
             {stored}
             onclear={() => (clearPassphrase = true)}
@@ -357,21 +367,25 @@
         <div class="flex flex-col gap-3" transition:slide={{ duration: 160 }}>
           <SecretInput
             autofocus={focus === 'password'}
-            label={authMethod === 'both' ? 'Password SSH (cadangan)' : 'Password SSH'}
-            placeholder={authMethod === 'password' ? 'Wajib untuk login password' : 'Opsional'}
+            label={authMethod === 'both' ? t('Password SSH (cadangan)') : t('Password SSH')}
+            placeholder={authMethod === 'password'
+              ? t('Wajib untuk login password')
+              : t('Opsional')}
             bind:value={password}
             stored={passwordStored}
             onclear={() => (clearPassword = true)}
-            error={passwordMissing && saveTried ? 'Isi password login SSH.' : undefined}
+            error={passwordMissing && saveTried ? t('Isi password login SSH.') : undefined}
             hint={passwordStored
-              ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.'
-              : `Password user ${form.user.trim() || 'SSH'} di server ini. Disimpan terenkripsi di komputer ini.`}
+              ? t('Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.')
+              : t('Password user {user} di server ini. Disimpan terenkripsi di komputer ini.', {
+                  user: form.user.trim() || 'SSH'
+                })}
           />
           {#if !isRoot && !useSu}
             <Checkbox
               bind:checked={sudoFromLogin}
-              label="Pakai password ini juga untuk sudo"
-              description="Biasanya password sudo sama dengan password login user ini."
+              label={t('Pakai password ini juga untuk sudo')}
+              description={t('Biasanya password sudo sama dengan password login user ini.')}
             />
           {/if}
         </div>
@@ -380,40 +394,50 @@
       {#if !isRoot}
         <div class="flex flex-col gap-3">
           <Select
-            label="Cara menjadi root"
+            label={t('Cara menjadi root')}
             options={becomeOptions}
             bind:value={form.becomeMethod}
-            hint="Dipakai saat memasang paket, mengatur service, database, dan perintah sebagai root."
+            hint={t(
+              'Dipakai saat memasang paket, mengatur service, database, dan perintah sebagai root.'
+            )}
           />
           {#if sudoAccess === 'nopasswd' && !useSu}
             <Alert tone="success" icon="check">
-              User ini sudah bisa sudo tanpa password, jadi akses root langsung jalan. Password di
-              bawah tidak wajib dan hanya dipakai bila suatu saat sudo memintanya.
+              {t(
+                'User ini sudah bisa sudo tanpa password, jadi akses root langsung jalan. Password di bawah tidak wajib dan hanya dipakai bila suatu saat sudo memintanya.'
+              )}
             </Alert>
           {:else if sudoAccess === 'none' && !useSu}
             <Alert tone="warning" icon="shield">
-              User ini tidak punya sudo. Pilih <b>su ke root</b> lalu isi password root supaya Seasible
-              tetap bisa bekerja sebagai root.
+              {t('User ini tidak punya sudo. Pilih')} <b>{t('su ke root')}</b>
+              {t('lalu isi password root supaya Seasible tetap bisa bekerja sebagai root.')}
             </Alert>
           {:else if (sudoAsks || useSu) && !sudoStored && !sudoPassword && !sudoLinked}
             <Alert tone="warning" icon="shield">
-              {useSu ? 'su ke root' : 'Sudo di host ini'} meminta password. Tanpa password ini, pemasangan
-              paket, database, dan workflow akan gagal karena butuh akses root.
+              {useSu
+                ? t(
+                    'su ke root meminta password. Tanpa password ini, pemasangan paket, database, dan workflow akan gagal karena butuh akses root.'
+                  )
+                : t(
+                    'Sudo di host ini meminta password. Tanpa password ini, pemasangan paket, database, dan workflow akan gagal karena butuh akses root.'
+                  )}
             </Alert>
           {/if}
           {#if !sudoLinked}
             <SecretInput
               autofocus={focus === 'sudo'}
-              label={useSu ? 'Password root' : 'Password sudo'}
-              placeholder={sudoAsks || useSu ? 'Wajib untuk host ini' : 'Opsional'}
+              label={useSu ? t('Password root') : t('Password sudo')}
+              placeholder={sudoAsks || useSu ? t('Wajib untuk host ini') : t('Opsional')}
               bind:value={sudoPassword}
               stored={sudoStored}
               onclear={() => (clearSudo = true)}
               hint={sudoStored
-                ? 'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti, misalnya setelah mengganti cara menjadi root.'
+                ? t(
+                    'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti, misalnya setelah mengganti cara menjadi root.'
+                  )
                 : useSu
-                  ? 'Password akun root di server ini. Disimpan terenkripsi di komputer ini.'
-                  : 'Password user ini untuk sudo. Kosongkan bila sudo tanpa password.'}
+                  ? t('Password akun root di server ini. Disimpan terenkripsi di komputer ini.')
+                  : t('Password user ini untuk sudo. Kosongkan bila sudo tanpa password.')}
             />
           {/if}
         </div>
@@ -424,7 +448,7 @@
           <Alert
             tone={!testResult.ok ? 'danger' : testWarns ? 'warning' : 'success'}
             icon={testResult.ok ? 'plug' : undefined}
-            title={testResult.ok ? testResult.message : 'Gagal terhubung'}
+            title={testResult.ok ? testResult.message : t('Gagal terhubung')}
           >
             {#if testResult.ok}
               {#if testDetails}<span class="font-mono text-xs">{testDetails}</span>{/if}
@@ -436,19 +460,19 @@
       {/if}
     </FormSection>
 
-    <FormSection title="Lainnya" icon="layers">
+    <FormSection title={t('Lainnya')} icon="layers">
       <CheckboxGroup
-        label="Group"
+        label={t('Group')}
         options={groupOptions}
         bind:selected={form.groupIds}
-        emptyText="Belum ada group. Buat di tab Group."
+        emptyText={t('Belum ada group. Buat di tab Group.')}
       />
 
-      <KeyValueEditor label="Variabel host" bind:value={form.vars} />
+      <KeyValueEditor label={t('Variabel host')} bind:value={form.vars} />
 
       <Textarea
-        label="Catatan"
-        placeholder="Misalnya: server produksi, hubungi tim A sebelum restart."
+        label={t('Catatan')}
+        placeholder={t('Misalnya: server produksi, hubungi tim A sebelum restart.')}
         bind:value={form.notes}
         rows={2}
       />
@@ -462,13 +486,13 @@
       loading={testing}
       disabled={saving}
       onclick={testConnection}
-      tooltip="Coba login SSH dengan isian form ini tanpa menyimpan"
+      tooltip={t('Coba login SSH dengan isian form ini tanpa menyimpan')}
     >
-      Test koneksi
+      {t('Test koneksi')}
     </Button>
-    <Button variant="ghost" onclick={onclose}>Batal</Button>
+    <Button variant="ghost" onclick={onclose}>{t('Batal')}</Button>
     <Button variant="primary" type="submit" form="host-form" icon="save" loading={saving}>
-      Simpan
+      {t('Simpan')}
     </Button>
   {/snippet}
 </Modal>

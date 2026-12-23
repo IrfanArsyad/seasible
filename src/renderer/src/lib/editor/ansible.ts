@@ -15,6 +15,11 @@ import {
   type ViewUpdate
 } from '@codemirror/view'
 import { parseDocument } from 'yaml'
+import { translate, type TranslateParams } from '@shared/i18n'
+
+/** Penerjemah antarmuka, diberikan halaman supaya modul ini tidak bergantung pada browser. */
+type Translate = (text: string, params?: TranslateParams) => string
+const untranslated: Translate = (text, params) => translate('id', text, params)
 
 /* ---------- Potongan kode: dipakai saran otomatis dan panel panduan ---------- */
 
@@ -272,7 +277,7 @@ export function ansibleCompletions(context: CompletionContext): CompletionResult
 /* ---------- Cek error ---------- */
 
 /** Kesalahan YAML dan struktur playbook beserta posisinya di teks. */
-export function playbookDiagnostics(text: string): Diagnostic[] {
+export function playbookDiagnostics(text: string, t: Translate = untranslated): Diagnostic[] {
   if (!text.trim()) return []
   const diagnostics: Diagnostic[] = []
   const doc = parseDocument(text, { prettyErrors: false })
@@ -291,7 +296,7 @@ export function playbookDiagnostics(text: string): Diagnostic[] {
       from: tab,
       to: tab + 1,
       severity: 'error',
-      message: 'YAML tidak boleh memakai karakter Tab; pakai spasi.'
+      message: t('YAML tidak boleh memakai karakter Tab; pakai spasi.')
     })
   if (diagnostics.length) return diagnostics
 
@@ -303,7 +308,7 @@ export function playbookDiagnostics(text: string): Diagnostic[] {
       {
         ...atStart,
         severity: 'error',
-        message: 'Playbook harus berupa daftar play, diawali "- name: ..." lalu hosts dan tasks.'
+        message: t('Playbook harus berupa daftar play, diawali "- name: ..." lalu hosts dan tasks.')
       }
     ]
   }
@@ -315,7 +320,7 @@ export function playbookDiagnostics(text: string): Diagnostic[] {
       diagnostics.push({
         ...atStart,
         severity: 'error',
-        message: `Play ke-${index + 1} belum punya "hosts" (mis. hosts: all).`
+        message: t('Play ke-{n} belum punya "hosts" (mis. hosts: all).', { n: index + 1 })
       })
     }
     for (const section of ['tasks', 'pre_tasks', 'post_tasks', 'handlers']) {
@@ -323,7 +328,10 @@ export function playbookDiagnostics(text: string): Diagnostic[] {
         diagnostics.push({
           ...atStart,
           severity: 'error',
-          message: `"${section}" di play ke-${index + 1} harus berupa daftar task (diawali "- ").`
+          message: t('"{section}" di play ke-{n} harus berupa daftar task (diawali "- ").', {
+            section,
+            n: index + 1
+          })
         })
       }
     }
@@ -332,9 +340,8 @@ export function playbookDiagnostics(text: string): Diagnostic[] {
 }
 
 /** Error langsung digaris bawah merah di barisnya saat mengetik. */
-export const ansibleLinter = linter((view) => playbookDiagnostics(view.state.doc.toString()), {
-  delay: 400
-})
+const ansibleLinter = (t?: Translate): Extension =>
+  linter((view) => playbookDiagnostics(view.state.doc.toString(), t), { delay: 400 })
 
 /* ---------- Penanda warna khusus Ansible ---------- */
 
@@ -391,10 +398,10 @@ function build(view: EditorView): DecorationSet {
 }
 
 /** Semua fitur editor khusus playbook Ansible. */
-export function ansibleEditor(): Extension[] {
+export function ansibleEditor(t?: Translate): Extension[] {
   return [
     ansibleMarks,
-    ansibleLinter,
+    ansibleLinter(t),
     EditorState.languageData.of(() => [{ autocomplete: ansibleCompletions }])
   ]
 }

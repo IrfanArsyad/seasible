@@ -1,6 +1,7 @@
 <script lang="ts">
   import { slide } from 'svelte/transition'
   import type { RecipeMeta } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { CATEGORY_LABELS, recipeVisual } from '../../../utils/recipe-visuals'
   import { Icon } from '../../ui'
@@ -38,13 +39,15 @@
     </span>
     <span class="min-w-0 flex-1">
       <span class="flex items-center gap-2">
-        <span class="truncate text-sm font-medium text-zinc-100">{recipe.label}</span>
+        <span class="truncate text-sm font-medium text-zinc-100">{t(recipe.label)}</span>
         {#if showCategory}
-          <span class="shrink-0 text-[11px] text-zinc-500">{CATEGORY_LABELS[recipe.category]}</span>
+          <span class="shrink-0 text-[11px] text-zinc-500">
+            {t(CATEGORY_LABELS[recipe.category])}
+          </span>
         {/if}
       </span>
-      <span class="block truncate text-xs text-zinc-500" title={recipe.description}>
-        {recipe.description}
+      <span class="block truncate text-xs text-zinc-500" title={t(recipe.description)}>
+        {t(recipe.description)}
       </span>
     </span>
   </label>

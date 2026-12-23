@@ -47,6 +47,9 @@ export const formatBytes = (bytes: number): string => {
   return `${value.toFixed(value < 10 && unit ? 1 : 0)} ${units[unit]}`
 }
 
+/** Satu baris "label  isi" di kartu izin, isinya sejajar di semua bahasa. */
+export const field = (label: string, value: string): string => `${label.padEnd(8)} ${value}`
+
 export function cleanPath(raw: unknown): string {
   const value = String(raw ?? '').trim()
   if (!value.startsWith('/') || /[\0\n\r]/.test(value))

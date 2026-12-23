@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AiSkill, AiSkillSummary } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { skills } from '../../../stores/skills.svelte'
   import { toast } from '../../../stores/toast.svelte'
@@ -66,9 +67,9 @@
 
   async function discard(): Promise<boolean> {
     return confirmDialog.ask({
-      title: 'Buang perubahan?',
-      message: 'Perubahan skill yang belum disimpan akan hilang.',
-      confirmLabel: 'Buang',
+      title: t('Buang perubahan?'),
+      message: t('Perubahan skill yang belum disimpan akan hilang.'),
+      confirmLabel: t('Buang'),
       danger: true
     })
   }
@@ -98,7 +99,7 @@
       description: draft.description,
       tags: draft.tags
         .split(',')
-        .map((t) => t.trim())
+        .map((tag) => tag.trim())
         .filter(Boolean),
       content: draft.content
     }
@@ -107,16 +108,22 @@
     if (!saved) return
     draft = null
     selected = await skills.get(saved.name)
-    toast.success(`Skill "${saved.title}" tersimpan. Asisten memakainya mulai pesan berikutnya.`)
+    toast.success(
+      t('Skill "{title}" tersimpan. Asisten memakainya mulai pesan berikutnya.', {
+        title: saved.title
+      })
+    )
   }
 
   async function remove(skill: AiSkill): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: skill.overrides ? 'Kembalikan ke bawaan?' : 'Hapus skill?',
+      title: skill.overrides ? t('Kembalikan ke bawaan?') : t('Hapus skill?'),
       message: skill.overrides
-        ? `Perubahan pada "${skill.title}" dihapus dan skill bawaan dipakai lagi.`
-        : `"${skill.title}" dihapus dari komputer ini.`,
-      confirmLabel: skill.overrides ? 'Kembalikan' : 'Hapus',
+        ? t('Perubahan pada "{title}" dihapus dan skill bawaan dipakai lagi.', {
+            title: skill.title
+          })
+        : t('"{title}" dihapus dari komputer ini.', { title: skill.title }),
+      confirmLabel: skill.overrides ? t('Kembalikan') : t('Hapus'),
       danger: true
     })
     if (!ok) return
@@ -142,7 +149,7 @@
   >
     <span class="flex items-center gap-1.5 text-[13px] font-medium">
       <span class="min-w-0 truncate">{s.title}</span>
-      {#if s.overrides}<span class="text-[10px] text-amber-400">diubah</span>{/if}
+      {#if s.overrides}<span class="text-[10px] text-amber-400">{t('diubah')}</span>{/if}
     </span>
     <span class="line-clamp-2 text-[11.5px] leading-snug text-zinc-500">{s.description}</span>
   </button>
@@ -150,15 +157,23 @@
 
 <Modal
   bind:open
-  title="Skill asisten"
-  description="Runbook sysadmin dan DevOps yang dibaca asisten sebelum memasang, mengonfigurasi, atau mendiagnosa. Tambahkan skill sendiri untuk aplikasi atau kebiasaan server Anda."
+  title={t('Skill asisten')}
+  description={t(
+    'Runbook sysadmin dan DevOps yang dibaca asisten sebelum memasang, mengonfigurasi, atau mendiagnosa. Tambahkan skill sendiri untuk aplikasi atau kebiasaan server Anda.'
+  )}
   size="xl"
 >
   <div class="grid h-[min(64vh,640px)] min-h-0 grid-cols-[260px_1fr] gap-4">
     <div class="flex min-h-0 flex-col gap-2">
       <div class="flex gap-2">
-        <Input bind:value={query} icon="search" placeholder="Cari skill…" class="flex-1" />
-        <Button icon="plus" size="icon" variant="soft" onclick={create} aria-label="Skill baru" />
+        <Input bind:value={query} icon="search" placeholder={t('Cari skill…')} class="flex-1" />
+        <Button
+          icon="plus"
+          size="icon"
+          variant="soft"
+          onclick={create}
+          aria-label={t('Skill baru')}
+        />
       </div>
       <div class="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {#if !skills.loaded}
@@ -168,7 +183,7 @@
             <p
               class="px-2.5 pt-1 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase"
             >
-              Buatan sendiri · {custom.length}
+              {t('Buatan sendiri')} · {custom.length}
             </p>
             {#each custom as s (s.name)}{@render item(s)}{/each}
           {/if}
@@ -176,12 +191,12 @@
             <p
               class="px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase"
             >
-              Bawaan · {builtin.length}
+              {t('Bawaan')} · {builtin.length}
             </p>
             {#each builtin as s (s.name)}{@render item(s)}{/each}
           {/if}
           {#if !filtered.length}
-            <p class="px-2.5 py-4 text-xs text-zinc-500">Tidak ada skill yang cocok.</p>
+            <p class="px-2.5 py-4 text-xs text-zinc-500">{t('Tidak ada skill yang cocok.')}</p>
           {/if}
         {/if}
       </div>
@@ -192,28 +207,30 @@
         <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           <div class="grid grid-cols-2 gap-3">
             <Input
-              label="Nama"
+              label={t('Nama')}
               bind:value={draft.name}
               mono
               disabled={!draft.isNew}
-              placeholder="app-toko"
-              hint={draft.isNew ? 'Huruf kecil, angka, dan minus.' : undefined}
+              placeholder={t('app-toko')}
+              hint={draft.isNew ? t('Huruf kecil, angka, dan minus.') : undefined}
             />
-            <Input label="Judul" bind:value={draft.title} placeholder="Aplikasi Toko" />
+            <Input label={t('Judul')} bind:value={draft.title} placeholder={t('Aplikasi Toko')} />
           </div>
           <Input
-            label="Kapan dipakai"
+            label={t('Kapan dipakai')}
             bind:value={draft.description}
-            placeholder="Deploy, restart, dan error aplikasi Toko di server produksi."
-            hint="Satu kalimat berisi kata kunci gejala; asisten memilih skill dari kalimat ini."
+            placeholder={t('Deploy, restart, dan error aplikasi Toko di server produksi.')}
+            hint={t(
+              'Satu kalimat berisi kata kunci gejala; asisten memilih skill dari kalimat ini.'
+            )}
           />
-          <Input label="Tag" bind:value={draft.tags} placeholder="laravel, queue, 500" />
-          <Textarea label="Isi (Markdown)" bind:value={draft.content} rows={14} mono />
+          <Input label={t('Tag')} bind:value={draft.tags} placeholder="laravel, queue, 500" />
+          <Textarea label={t('Isi (Markdown)')} bind:value={draft.content} rows={14} mono />
         </div>
         <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
-          <Button variant="ghost" onclick={() => (draft = null)}>Batal</Button>
+          <Button variant="ghost" onclick={() => (draft = null)}>{t('Batal')}</Button>
           <Button variant="primary" icon="save" loading={saving} onclick={save}>
-            Simpan skill
+            {t('Simpan skill')}
           </Button>
         </div>
       {:else if loading}
@@ -226,10 +243,10 @@
               <h3 class="truncate text-sm font-semibold text-zinc-50">{skill.title}</h3>
               <Badge tone={skill.source === 'custom' ? 'primary' : 'neutral'}>
                 {skill.overrides
-                  ? 'Bawaan, diubah'
+                  ? t('Bawaan, diubah')
                   : skill.source === 'custom'
-                    ? 'Buatan sendiri'
-                    : 'Bawaan'}
+                    ? t('Buatan sendiri')
+                    : t('Bawaan')}
               </Badge>
             </div>
             <p class="mt-0.5 text-xs text-zinc-500">{skill.description}</p>
@@ -247,7 +264,7 @@
           </div>
           <div class="flex shrink-0 gap-1">
             <Button size="sm" icon="pencil" onclick={() => edit(skill)}>
-              {skill.source === 'builtin' ? 'Sesuaikan' : 'Ubah'}
+              {skill.source === 'builtin' ? t('Sesuaikan') : t('Ubah')}
             </Button>
             {#if skill.source === 'custom'}
               <Button
@@ -256,7 +273,7 @@
                 icon={skill.overrides ? 'undo' : 'trash'}
                 onclick={() => remove(skill)}
               >
-                {skill.overrides ? 'Kembalikan' : 'Hapus'}
+                {skill.overrides ? t('Kembalikan') : t('Hapus')}
               </Button>
             {/if}
           </div>
@@ -269,8 +286,10 @@
         <div class="flex flex-1 items-center justify-center p-6">
           <EmptyState
             icon="book"
-            title={`${skills.list.length} skill siap dipakai`}
-            description="Pilih skill untuk melihat isinya, atau buat skill baru berisi catatan aplikasi dan server Anda. Asisten juga bisa menyimpan skill sendiri setelah menyelesaikan masalah baru."
+            title={t('{n} skill siap dipakai', { n: skills.list.length })}
+            description={t(
+              'Pilih skill untuk melihat isinya, atau buat skill baru berisi catatan aplikasi dan server Anda. Asisten juga bisa menyimpan skill sendiri setelah menyelesaikan masalah baru.'
+            )}
           />
         </div>
       {/if}

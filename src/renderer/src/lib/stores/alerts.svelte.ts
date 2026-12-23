@@ -1,5 +1,6 @@
 import type { ServerAlert } from '@shared/types'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import { ai } from './ai.svelte'
 import { router } from './router.svelte'
 import { toast } from './toast.svelte'
@@ -51,7 +52,7 @@ class AlertsStore {
       toast.warning(
         alert.title,
         alert.detail,
-        { label: 'Diagnosa AI', onClick: () => this.diagnose(alert) },
+        { label: t('Diagnosa AI'), onClick: () => this.diagnose(alert) },
         TOAST_ID
       )
       return
@@ -59,9 +60,9 @@ class AlertsStore {
     const hosts = [...new Set(fresh.map((a) => a.host))]
     const names = hosts.slice(0, 3).join(', ') + (hosts.length > 3 ? `, +${hosts.length - 3}` : '')
     toast.warning(
-      `${fresh.length} masalah server baru`,
+      t('{n} masalah server baru', { n: fresh.length }),
       names,
-      { label: 'Lihat', onClick: () => this.show() },
+      { label: t('Lihat'), onClick: () => this.show() },
       TOAST_ID
     )
   }
@@ -75,7 +76,10 @@ class AlertsStore {
     try {
       this.active = await api.app.checkAlerts()
     } catch (error) {
-      toast.error('Gagal mengecek server', error instanceof Error ? error.message : String(error))
+      toast.error(
+        t('Gagal mengecek server'),
+        error instanceof Error ? error.message : String(error)
+      )
     } finally {
       this.checking = false
     }

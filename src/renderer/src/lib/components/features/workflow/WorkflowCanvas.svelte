@@ -11,6 +11,7 @@
     type Edge,
     type NodeTypes
   } from '@xyflow/svelte'
+  import { t } from '../../../i18n/index.svelte'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { theme } from '../../../stores/theme.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
@@ -162,7 +163,7 @@
         class="flex items-center gap-2 rounded-full border border-border bg-card/90 px-4 py-2 text-center text-xs text-zinc-400 shadow-lg backdrop-blur"
       >
         <Icon name="sparkle" size={14} class="text-primary-400" />
-        Pilih node Server, lalu klik langkah di panel kiri. Node baru otomatis tersambung.
+        {t('Pilih node Server, lalu klik langkah di panel kiri. Node baru otomatis tersambung.')}
       </div>
     </div>
   {/if}

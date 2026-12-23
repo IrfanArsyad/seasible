@@ -6,6 +6,7 @@ import { registerCloudflareIpc } from './cloudflare.ipc'
 import { registerCommandIpc } from './commands.ipc'
 import { registerDatabaseIpc } from './database.ipc'
 import { registerDocumentIpc } from './documents.ipc'
+import { registerFilesIpc } from './files.ipc'
 import { registerInventoryIpc } from './inventory.ipc'
 import { registerMonitoringIpc } from './monitoring.ipc'
 import { registerPlaybookIpc } from './playbooks.ipc'
@@ -28,6 +29,7 @@ export function registerIpc(container: Container): void {
   registerMonitoringIpc(container.monitoring, container.alerts)
   registerCommandIpc(container.commands)
   registerTerminalIpc(container.terminal)
+  registerFilesIpc(container.files)
   registerAiIpc(
     container.ai,
     container.chats,

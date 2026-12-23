@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DbEngine, DbUser } from '@shared/types'
   import { PROTECTED_DB_USERS } from '@shared/validation'
+  import { t } from '../../../i18n/index.svelte'
   import {
     Badge,
     Button,
@@ -24,20 +25,20 @@
 
   let { engine, users, busy = false, oncreate, onpassword, ongrant, ondrop }: Props = $props()
 
-  const columns: Column[] = [
+  const columns: Column[] = $derived([
     { key: 'name', label: 'User' },
-    { key: 'attrs', label: 'Atribut' },
+    { key: 'attrs', label: t('Atribut') },
     { key: 'actions', label: '', class: 'w-12 text-right' }
-  ]
+  ])
 
   const key = (u: DbUser): string => `${u.name}@${u.host ?? ''}`
   const isSystem = (u: DbUser): boolean => PROTECTED_DB_USERS.has(u.name)
 </script>
 
-<Card title="User" description={`${users.length} user di server ini`} padded={false}>
+<Card title="User" description={t('{n} user di server ini', { n: users.length })} padded={false}>
   {#snippet actions()}
     <Button variant="primary" size="sm" icon="userPlus" disabled={busy} onclick={oncreate}>
-      Buat user
+      {t('Buat user')}
     </Button>
   {/snippet}
 
@@ -61,7 +62,7 @@
               <p class="truncate font-mono text-[11px] text-zinc-500">@{user.host}</p>
             {/if}
           </div>
-          {#if isSystem(user)}<Badge>sistem</Badge>{/if}
+          {#if isSystem(user)}<Badge>{t('sistem')}</Badge>{/if}
         </div>
       {:else if column.key === 'attrs'}
         <div class="flex flex-wrap gap-1">
@@ -69,13 +70,16 @@
             {#if user.superuser}<Badge tone="warning">Superuser</Badge>{/if}
             {#if user.createDb}<Badge tone="info">Create DB</Badge>{/if}
             {#if user.canLogin}<Badge tone="success">Login</Badge>{:else}<Badge>
-                Tanpa login
+                {t('Tanpa login')}
               </Badge>{/if}
             {#if user.canLogin && user.hasPassword === false}
               <span
-                title="Belum punya password. Hanya bisa login dari server lewat user Linux yang sama (sudo -u {user.name} psql). Pakai Ganti password untuk login dari aplikasi."
+                title={t(
+                  'Belum punya password. Hanya bisa login dari server lewat user Linux yang sama (sudo -u {name} psql). Pakai Ganti password untuk login dari aplikasi.',
+                  { name: user.name }
+                )}
               >
-                <Badge>Tanpa password</Badge>
+                <Badge>{t('Tanpa password')}</Badge>
               </span>
             {:else if user.hasPassword}
               <Badge tone="info">Password</Badge>
@@ -83,21 +87,24 @@
           {:else}
             <Badge tone={user.host === '%' ? 'warning' : 'neutral'}>
               {user.host === '%'
-                ? 'Semua host'
+                ? t('Semua host')
                 : user.host === 'localhost'
-                  ? 'Lokal'
-                  : 'Host khusus'}
+                  ? t('Lokal')
+                  : t('Host khusus')}
             </Badge>
             {#if user.hasPassword}
               <Badge tone="info">Password</Badge>
             {:else if user.hasPassword === false && (user.host === 'localhost' || user.plugin === 'unix_socket' || user.plugin === 'auth_socket')}
               <span
-                title={`Tanpa password: hanya bisa login dari server lewat socket (sudo mariadb sebagai user Linux ${user.name}).`}
+                title={t(
+                  'Tanpa password: hanya bisa login dari server lewat socket (sudo mariadb sebagai user Linux {name}).',
+                  { name: user.name }
+                )}
               >
-                <Badge>Login via sudo</Badge>
+                <Badge>{t('Login via sudo')}</Badge>
               </span>
             {:else if user.hasPassword === false}
-              <Badge tone="warning">Tanpa password</Badge>
+              <Badge tone="warning">{t('Tanpa password')}</Badge>
             {/if}
           {/if}
         </div>
@@ -106,20 +113,20 @@
           items={[
             { heading: user.name },
             {
-              label: 'Ganti password',
+              label: t('Ganti password'),
               icon: 'key',
               onselect: () => onpassword(user),
               disabled: isSystem(user) || busy
             },
             {
-              label: 'Beri akses database',
+              label: t('Beri akses database'),
               icon: 'shieldCheck',
               onselect: () => ongrant(user),
               disabled: isSystem(user) || busy
             },
             { separator: true },
             {
-              label: 'Hapus user',
+              label: t('Hapus user'),
               icon: 'trash',
               danger: true,
               onselect: () => ondrop(user),
@@ -131,7 +138,7 @@
             <button
               {...props}
               type="button"
-              aria-label={`Aksi untuk ${user.name}`}
+              aria-label={t('Aksi untuk {name}', { name: user.name })}
               class="inline-flex size-8 items-center justify-center rounded-md text-zinc-500 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring state-open:bg-white/[0.06] state-open:text-zinc-100"
             >
               <Icon name="more" />
@@ -144,8 +151,8 @@
       <EmptyState
         compact
         icon="users"
-        title="Belum ada user"
-        description="Buat user pertama untuk aplikasi Anda."
+        title={t('Belum ada user')}
+        description={t('Buat user pertama untuk aplikasi Anda.')}
       />
     {/snippet}
   </DataTable>

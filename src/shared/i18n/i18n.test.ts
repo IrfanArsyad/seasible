@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EN } from './en'
+import { EN, EN_MODULES } from './en'
 import { translate } from './index'
 
 const ROOT = join(import.meta.dirname, '..', '..')
@@ -53,6 +53,21 @@ describe('terjemahan', () => {
       .filter(([source, english]) => params(source).join() !== params(english).join())
       .map(([source]) => source)
     expect(mismatched).toEqual([])
+  })
+
+  it('kunci yang sama di beberapa modul kamus punya terjemahan yang sama', () => {
+    const seen = new Map<string, { module: string; english: string }>()
+    const conflicts: string[] = []
+    for (const [module, dict] of Object.entries(EN_MODULES)) {
+      for (const [source, english] of Object.entries(dict)) {
+        const first = seen.get(source)
+        if (first && first.english !== english) {
+          conflicts.push(`${source}: ${first.module}="${first.english}" ${module}="${english}"`)
+        }
+        if (!first) seen.set(source, { module, english })
+      }
+    }
+    expect(conflicts).toEqual([])
   })
 
   it('tidak memakai template literal sebagai kunci terjemahan', () => {

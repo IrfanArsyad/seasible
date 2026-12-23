@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import type { PlaybookMeta } from '@shared/types'
   import { formatBytes, formatDateTime } from '../../../utils/format'
   import { EmptyState, ListItem } from '../../ui'
@@ -13,7 +14,7 @@
 </script>
 
 {#if items.length === 0}
-  <EmptyState icon="file" title="Belum ada playbook" />
+  <EmptyState icon="file" title={t('Belum ada playbook')} />
 {:else}
   <ul class="flex flex-col p-2">
     {#each items as item (item.name)}

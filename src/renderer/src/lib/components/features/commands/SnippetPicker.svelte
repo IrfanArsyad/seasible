@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { tk } from '@shared/i18n'
+
   export interface Snippet {
     label: string
     command: string
@@ -7,87 +9,124 @@
 
   /** Perintah siap pakai. Semuanya hanya membaca: aman dijalankan kapan saja. */
   export const SNIPPETS: Snippet[] = [
-    { group: 'Sistem', label: 'Info OS dan kernel', command: 'cat /etc/os-release && uname -a' },
-    { group: 'Sistem', label: 'Uptime & beban', command: 'uptime' },
-    { group: 'Sistem', label: 'Memori', command: 'free -h' },
-    { group: 'Sistem', label: 'Proses teratas (CPU)', command: 'ps aux --sort=-%cpu | head -n 15' },
-    { group: 'Sistem', label: 'Proses teratas (RAM)', command: 'ps aux --sort=-%mem | head -n 15' },
-    { group: 'Sistem', label: 'User yang sedang login', command: 'who && last -n 10' },
-    { group: 'Sistem', label: 'Waktu dan zona waktu', command: 'timedatectl' },
-    { group: 'Disk', label: 'Disk', command: 'df -h -x tmpfs -x devtmpfs' },
     {
-      group: 'Disk',
-      label: 'Folder terbesar di /var',
+      group: tk('Sistem'),
+      label: tk('Info OS dan kernel'),
+      command: 'cat /etc/os-release && uname -a'
+    },
+    { group: tk('Sistem'), label: tk('Uptime & beban'), command: 'uptime' },
+    { group: tk('Sistem'), label: tk('Memori'), command: 'free -h' },
+    {
+      group: tk('Sistem'),
+      label: tk('Proses teratas (CPU)'),
+      command: 'ps aux --sort=-%cpu | head -n 15'
+    },
+    {
+      group: tk('Sistem'),
+      label: tk('Proses teratas (RAM)'),
+      command: 'ps aux --sort=-%mem | head -n 15'
+    },
+    { group: tk('Sistem'), label: tk('User yang sedang login'), command: 'who && last -n 10' },
+    { group: tk('Sistem'), label: tk('Waktu dan zona waktu'), command: 'timedatectl' },
+    { group: tk('Disk'), label: tk('Disk'), command: 'df -h -x tmpfs -x devtmpfs' },
+    {
+      group: tk('Disk'),
+      label: tk('Folder terbesar di /var'),
       command: 'du -xh --max-depth=2 /var 2>/dev/null | sort -rh | head -n 15'
     },
     {
-      group: 'Disk',
-      label: 'File di atas 500 MB',
+      group: tk('Disk'),
+      label: tk('File di atas 500 MB'),
       command:
         'find / -xdev -type f -size +500M -exec ls -lh {} + 2>/dev/null | sort -k5 -rh | head -n 15'
     },
-    { group: 'Disk', label: 'Inode', command: 'df -i -x tmpfs -x devtmpfs' },
-    { group: 'Jaringan', label: 'Port terbuka', command: 'ss -ltnp' },
+    { group: tk('Disk'), label: tk('Inode'), command: 'df -i -x tmpfs -x devtmpfs' },
+    { group: tk('Jaringan'), label: tk('Port terbuka'), command: 'ss -ltnp' },
     {
-      group: 'Jaringan',
-      label: 'Koneksi aktif per IP',
+      group: tk('Jaringan'),
+      label: tk('Koneksi aktif per IP'),
       command:
         'ss -tn state established | awk \'NR>1 {split($4,a,":"); print a[1]}\' | sort | uniq -c | sort -rn | head -n 15'
     },
-    { group: 'Jaringan', label: 'IP dan interface', command: 'ip -br address' },
+    { group: tk('Jaringan'), label: tk('IP dan interface'), command: 'ip -br address' },
     {
-      group: 'Jaringan',
-      label: 'DNS resolver',
+      group: tk('Jaringan'),
+      label: tk('DNS resolver'),
       command: 'resolvectl status 2>/dev/null || cat /etc/resolv.conf'
     },
     {
-      group: 'Jaringan',
-      label: 'Tes koneksi internet',
+      group: tk('Jaringan'),
+      label: tk('Tes koneksi internet'),
       command:
         'curl -sS -o /dev/null -w "HTTP %{http_code} dalam %{time_total} detik\\n" https://www.google.com'
     },
-    { group: 'Service', label: 'Service gagal', command: 'systemctl --failed --no-pager' },
+    { group: tk('Service'), label: tk('Service gagal'), command: 'systemctl --failed --no-pager' },
     {
-      group: 'Service',
-      label: 'Service yang berjalan',
+      group: tk('Service'),
+      label: tk('Service yang berjalan'),
       command: 'systemctl list-units --type=service --state=running --no-pager'
     },
-    { group: 'Service', label: 'Timer terjadwal', command: 'systemctl list-timers --no-pager' },
-    { group: 'Log', label: 'Error log terbaru', command: 'journalctl -p err -n 50 --no-pager' },
     {
-      group: 'Log',
-      label: 'Login SSH gagal',
+      group: tk('Service'),
+      label: tk('Timer terjadwal'),
+      command: 'systemctl list-timers --no-pager'
+    },
+    {
+      group: tk('Log'),
+      label: tk('Error log terbaru'),
+      command: 'journalctl -p err -n 50 --no-pager'
+    },
+    {
+      group: tk('Log'),
+      label: tk('Login SSH gagal'),
       command:
         "journalctl -u ssh -u sshd --since '24 hours ago' --no-pager | grep -i 'failed\\|invalid' | tail -n 30"
     },
-    { group: 'Log', label: 'Error Nginx terbaru', command: 'tail -n 50 /var/log/nginx/error.log' },
-    { group: 'Log', label: 'Pesan kernel', command: 'dmesg -T 2>/dev/null | tail -n 40' },
-    { group: 'Paket', label: 'Update tersedia', command: 'apt list --upgradable 2>/dev/null' },
     {
-      group: 'Paket',
-      label: 'Paket terakhir dipasang',
+      group: tk('Log'),
+      label: tk('Error Nginx terbaru'),
+      command: 'tail -n 50 /var/log/nginx/error.log'
+    },
+    { group: tk('Log'), label: tk('Pesan kernel'), command: 'dmesg -T 2>/dev/null | tail -n 40' },
+    {
+      group: tk('Paket'),
+      label: tk('Update tersedia'),
+      command: 'apt list --upgradable 2>/dev/null'
+    },
+    {
+      group: tk('Paket'),
+      label: tk('Paket terakhir dipasang'),
       command: "grep ' install ' /var/log/dpkg.log | tail -n 20"
     },
     {
-      group: 'Docker',
-      label: 'Container berjalan',
+      group: tk('Docker'),
+      label: tk('Container berjalan'),
       command: 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"'
     },
-    { group: 'Docker', label: 'Pemakaian resource container', command: 'docker stats --no-stream' },
-    { group: 'Docker', label: 'Disk Docker', command: 'docker system df' },
-    { group: 'Keamanan', label: 'Status firewall', command: 'ufw status verbose' },
-    { group: 'Keamanan', label: 'Status Fail2ban', command: 'fail2ban-client status' },
-    { group: 'Keamanan', label: 'Sertifikat SSL (certbot)', command: 'certbot certificates' },
-    { group: 'Web', label: 'Tes config Nginx', command: 'nginx -t' },
     {
-      group: 'Web',
-      label: 'Domain di Nginx',
+      group: tk('Docker'),
+      label: tk('Pemakaian resource container'),
+      command: 'docker stats --no-stream'
+    },
+    { group: tk('Docker'), label: tk('Disk Docker'), command: 'docker system df' },
+    { group: tk('Keamanan'), label: tk('Status firewall'), command: 'ufw status verbose' },
+    { group: tk('Keamanan'), label: tk('Status Fail2ban'), command: 'fail2ban-client status' },
+    {
+      group: tk('Keamanan'),
+      label: tk('Sertifikat SSL (certbot)'),
+      command: 'certbot certificates'
+    },
+    { group: tk('Web'), label: tk('Tes config Nginx'), command: 'nginx -t' },
+    {
+      group: tk('Web'),
+      label: tk('Domain di Nginx'),
       command: "grep -R 'server_name' /etc/nginx/sites-enabled/ 2>/dev/null"
     }
   ]
 </script>
 
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { Icon } from '../../ui'
 
   /**
@@ -104,7 +143,7 @@
   const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean))
   const shown = $derived(
     SNIPPETS.filter((s) => {
-      const text = `${s.label} ${s.group} ${s.command}`.toLowerCase()
+      const text = `${t(s.label)} ${t(s.group)} ${s.command}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })
   )
@@ -173,11 +212,13 @@
       role="combobox"
       aria-expanded={open}
       aria-controls="snippet-list"
-      aria-label="Cari perintah siap pakai"
-      placeholder="Cari perintah siap pakai: disk, log, port, docker, ssl…"
+      aria-label={t('Cari perintah siap pakai')}
+      placeholder={t('Cari perintah siap pakai: disk, log, port, docker, ssl…')}
       class="h-full min-w-0 flex-1 bg-transparent text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500"
     />
-    <span class="shrink-0 text-[11px] text-zinc-500 tabular-nums">{shown.length} perintah</span>
+    <span class="shrink-0 text-[11px] text-zinc-500 tabular-nums">
+      {t('{n} perintah', { n: shown.length })}
+    </span>
   </div>
 
   {#if open}
@@ -186,12 +227,12 @@
       id="snippet-list"
       role="listbox"
       tabindex="-1"
-      aria-label="Saran perintah"
+      aria-label={t('Saran perintah')}
       class="absolute inset-x-0 top-full z-30 mt-1.5 max-h-80 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-popover"
     >
       {#each groups as { group, items } (group)}
         <p class="px-2 pt-2 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase">
-          {group}
+          {t(group)}
         </p>
         {#each items as snippet (snippet.label)}
           {@const active = shown[index] === snippet}
@@ -209,7 +250,7 @@
             ]}
           >
             <span class="w-44 shrink-0 truncate text-[13px] text-zinc-100">
-              {#each highlight(snippet.label) as part, i (i)}{#if part.hit}<mark
+              {#each highlight(t(snippet.label)) as part, i (i)}{#if part.hit}<mark
                     class="rounded-[3px] bg-primary-400/25 text-zinc-50"
                   >
                     {part.text}
@@ -222,7 +263,10 @@
         {/each}
       {:else}
         <p class="px-2 py-4 text-center text-xs text-zinc-500">
-          Tidak ada perintah yang cocok dengan “{query}”. Tulis perintah sendiri di kotak di atas.
+          {t(
+            'Tidak ada perintah yang cocok dengan “{query}”. Tulis perintah sendiri di kotak di atas.',
+            { query }
+          )}
         </p>
       {/each}
     </div>

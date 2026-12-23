@@ -4,6 +4,7 @@
    * **tebal**, *miring*, judul, daftar, tabel, kutipan, dan garis pemisah.
    * Dirender sebagai elemen biasa (tanpa HTML mentah), jadi isi dari model tidak bisa menyisipkan HTML.
    */
+  import { t } from '../../../i18n/index.svelte'
   import { toast } from '../../../stores/toast.svelte'
   import { Icon } from '../../ui'
 
@@ -100,7 +101,7 @@
 
   async function copy(value: string): Promise<void> {
     await navigator.clipboard.writeText(value)
-    toast.success('Kode disalin.')
+    toast.success(t('Kode disalin.'))
   }
 </script>
 
@@ -118,14 +119,15 @@
         <div
           class="flex h-7 items-center justify-between border-b border-border/60 bg-white/[0.03] pr-1 pl-3 text-[11px] text-zinc-500"
         >
-          <span class="font-mono">{block.lang || 'kode'}</span>
+          <span class="font-mono">{block.lang || t('kode')}</span>
           <button
             type="button"
             class="flex h-5 items-center gap-1 rounded px-1.5 hover:bg-white/[0.08] hover:text-zinc-200"
-            aria-label="Salin kode"
+            aria-label={t('Salin kode')}
             onclick={() => copy(block.value)}
           >
-            <Icon name="copy" size={11} /> Salin
+            <Icon name="copy" size={11} />
+            {t('Salin')}
           </button>
         </div>
         <pre class="overflow-x-auto px-3 py-2 font-mono text-xs text-zinc-200">{block.value}</pre>

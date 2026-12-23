@@ -12,7 +12,6 @@
   import { attempt } from '../lib/utils/action'
   import { CATEGORY_LABELS, CATEGORY_ORDER } from '../lib/utils/recipe-visuals'
 
-  /** Resep kategori "actions" hanya untuk canvas Workflow. */
   /** Kategori di halaman ini; "actions" hanya untuk canvas Workflow. */
   const CATEGORIES: RecipeCategory[] = CATEGORY_ORDER.filter((c) => c !== 'actions')
 
@@ -33,24 +32,32 @@
       if (category === 'selected' && !provisioning.isSelected(r.id)) return false
       if (category !== 'all' && category !== 'selected' && r.category !== category) return false
       if (!q) return true
-      return `${r.label} ${r.description} ${r.id}`.toLowerCase().includes(q)
+      // Cocok dengan teks yang tampil maupun teks aslinya.
+      const text = `${t(r.label)} ${t(r.description)} ${r.label} ${r.description} ${r.id}`
+      return text.toLowerCase().includes(q)
     })
   })
 
   type Filter = RecipeCategory | 'all' | 'selected'
   const categoryOptions = $derived([
-    { value: 'all' as Filter, label: 'Semua kategori', description: `${recipes.length} paket` },
-    ...CATEGORIES.map((id) => ({
-      value: id as Filter,
-      label: CATEGORY_LABELS[id],
-      description: `${recipes.filter((r) => r.category === id).length} paket`
-    })).filter((c) => !c.description.startsWith('0 ')),
+    {
+      value: 'all' as Filter,
+      label: t('Semua kategori'),
+      description: t('{n} paket', { n: recipes.length })
+    },
+    ...CATEGORIES.map((id) => ({ id, n: recipes.filter((r) => r.category === id).length }))
+      .filter((c) => c.n > 0)
+      .map((c) => ({
+        value: c.id as Filter,
+        label: t(CATEGORY_LABELS[c.id]),
+        description: t('{n} paket', { n: c.n })
+      })),
     ...(provisioning.selectedCount
       ? [
           {
             value: 'selected' as Filter,
-            label: 'Yang dipilih',
-            description: `${provisioning.selectedCount} paket`
+            label: t('Yang dipilih'),
+            description: t('{n} paket', { n: provisioning.selectedCount })
           }
         ]
       : [])
@@ -77,13 +84,13 @@
       <div class="flex gap-2">
         <Input
           icon="search"
-          placeholder="Cari paket, misalnya nginx, docker, vpn…"
-          aria-label="Cari paket"
+          placeholder={t('Cari paket, misalnya nginx, docker, vpn…')}
+          aria-label={t('Cari paket')}
           class="flex-1"
           bind:value={query}
         />
         <Select
-          aria-label="Kategori"
+          aria-label={t('Kategori')}
           options={categoryOptions}
           bind:value={category}
           triggerClass="w-52"
@@ -97,8 +104,8 @@
           <EmptyState
             compact
             icon="search"
-            title="Tidak ada paket yang cocok"
-            description="Coba kata lain atau pilih kategori Semua."
+            title={t('Tidak ada paket yang cocok')}
+            description={t('Coba kata lain atau pilih kategori Semua.')}
           />
         {/each}
       </Card>

@@ -10,7 +10,9 @@ import type {
   AiUsage
 } from '@shared/types'
 import { toMessage } from '@shared/errors'
+import { tk } from '@shared/i18n'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import { screenContext } from './page-context.svelte'
 import { cloudflare } from './cloudflare.svelte'
 import { memory } from './memory.svelte'
@@ -148,7 +150,7 @@ class AiStore {
     if ((!typed && !images.length) || this.busy) return
     // Rujukan "@server" dan lainnya: data dari aplikasi ditempel untuk AI, tidak tampil di chat.
     const refs = typed ? mentionContext(typed, mentions.options) : ''
-    const content = (typed || 'Lihat gambar terlampir.') + (refs ? `\n\n${refs}` : '')
+    const content = (typed || t('Lihat gambar terlampir.')) + (refs ? `\n\n${refs}` : '')
     // Salinan biasa (bukan proxy $state) supaya bisa dikirim lewat IPC.
     images = images.map(({ mediaType, data }) => ({ mediaType, data }))
     this.entries.push({
@@ -188,7 +190,8 @@ class AiStore {
               ? `${partial}\n\n(dihentikan pengguna)`
               : '(dihentikan pengguna sebelum menjawab)'
           })
-          this.entries.push({ id: newId(), kind: 'notice', text: 'Dihentikan' })
+          // Disimpan dalam bahasa Indonesia, diterjemahkan saat ditampilkan.
+          this.entries.push({ id: newId(), kind: 'notice', text: tk('Dihentikan') })
         } else {
           this.entries.push({ id: newId(), kind: 'error', text: toMessage(error) })
           // Buang pesan terakhir supaya bisa dikirim ulang tanpa duplikat.
@@ -270,7 +273,7 @@ class AiStore {
     const record = await api.ai.historyGet(id)
     if (!record) {
       this.history = this.history.filter((h) => h.id !== id)
-      throw new Error('Percakapan ini tidak ditemukan lagi.')
+      throw new Error(t('Percakapan ini tidak ditemukan lagi.'))
     }
     this.currentId = record.id
     this.createdAt = record.createdAt
@@ -294,7 +297,7 @@ class AiStore {
     if (!first) return
     const turns = this.entries.filter((e) => e.kind === 'user').length
     const title =
-      (first.kind === 'user' && first.text.split('\n')[0].trim().slice(0, 80)) || 'Gambar'
+      (first.kind === 'user' && first.text.split('\n')[0].trim().slice(0, 80)) || t('Gambar')
     const record = {
       id: this.currentId,
       title,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui'
+  import { t } from '../../../i18n/index.svelte'
   import { TERMINAL_SHORTCUTS, terminals } from '../../../stores/terminal.svelte'
   import Icon from '../../ui/Icon.svelte'
   import { popoverClass } from '../../ui/styles'
@@ -9,7 +10,7 @@
 <Popover.Root>
   <Popover.Trigger
     class="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-zinc-400 transition-colors outline-none hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-[3px] focus-visible:ring-ring"
-    aria-label="Pintasan keyboard terminal"
+    aria-label={t('Pintasan keyboard terminal')}
   >
     <Icon name="keyboard" size={15} class="text-sky-400" />
     {terminals.fontSize}px
@@ -27,19 +28,19 @@
       }}
       class={[popoverClass, 'w-[34rem] p-3 origin-(--bits-floating-transform-origin)']}
     >
-      <p class="mb-2 text-xs font-semibold text-zinc-100">Keyboard di terminal</p>
+      <p class="mb-2 text-xs font-semibold text-zinc-100">{t('Keyboard di terminal')}</p>
       <dl class="grid grid-cols-[minmax(0,15rem)_1fr] gap-x-4 gap-y-1.5 text-xs">
         {#each TERMINAL_SHORTCUTS as [keys, action] (keys)}
-          <dt class="font-mono text-[11px] text-zinc-300">{keys}</dt>
-          <dd class="text-zinc-400">{action}</dd>
+          <dt class="font-mono text-[11px] text-zinc-300">{t(keys)}</dt>
+          <dd class="text-zinc-400">{t(action)}</dd>
         {/each}
       </dl>
       <div class="mt-3 flex items-center gap-1 border-t border-border pt-2.5 text-xs text-zinc-400">
-        <span class="mr-auto">Ukuran huruf {terminals.fontSize}px</span>
+        <span class="mr-auto">{t('Ukuran huruf {size}px', { size: terminals.fontSize })}</span>
         <button
           type="button"
           class="rounded px-2 py-0.5 hover:bg-white/[0.06] hover:text-zinc-100"
-          aria-label="Perkecil huruf"
+          aria-label={t('Perkecil huruf')}
           onclick={() => terminals.zoom(-1)}
         >
           A−
@@ -49,12 +50,12 @@
           class="rounded px-2 py-0.5 hover:bg-white/[0.06] hover:text-zinc-100"
           onclick={() => terminals.zoom(0)}
         >
-          Reset
+          {t('Reset')}
         </button>
         <button
           type="button"
           class="rounded px-2 py-0.5 hover:bg-white/[0.06] hover:text-zinc-100"
-          aria-label="Perbesar huruf"
+          aria-label={t('Perbesar huruf')}
           onclick={() => terminals.zoom(1)}
         >
           A+

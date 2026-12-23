@@ -5,6 +5,7 @@ import { IpcChannels } from '@shared/ipc'
 import type { AiDocumentFormat, ShareTarget } from '@shared/types'
 import type { DocumentService } from '../services/document.service'
 import icon from '../../../resources/icon.png?asset'
+import { t } from '../app/locale'
 import { handle } from './handle'
 
 export function registerDocumentIpc(documents: DocumentService): void {
@@ -20,13 +21,13 @@ export function registerDocumentIpc(documents: DocumentService): void {
   handle(channels.exists, (id: string) => documents.exists(id))
   handle(channels.open, async (id: string) => {
     const error = await shell.openPath(await documents.pathOf(id))
-    if (error) throw new Error(`Gagal membuka file: ${error}`)
+    if (error) throw new Error(t('Gagal membuka file: {error}', { error }))
   })
   handle(channels.reveal, async (id: string) => shell.showItemInFolder(await documents.pathOf(id)))
   handle(channels.saveAs, async (id: string) => {
     const path = await documents.pathOf(id)
     const window = BrowserWindow.getFocusedWindow()
-    const options = { defaultPath: basename(path), title: 'Simpan dokumen' }
+    const options = { defaultPath: basename(path), title: t('Simpan dokumen') }
     const result = window
       ? await dialog.showSaveDialog(window, options)
       : await dialog.showSaveDialog(options)

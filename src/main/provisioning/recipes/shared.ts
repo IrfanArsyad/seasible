@@ -1,6 +1,7 @@
+import { tk } from '@shared/i18n'
 import { createHash } from 'node:crypto'
 import type { RecipeOption } from '@shared/types'
-import { accessInfo, HOST_ADDRESS, type AnsibleTask } from '../recipe'
+import { accessInfo, HOST_ADDRESS, type AnsibleTask, type OptionHint } from '../recipe'
 
 /**
  * Potongan task yang dipakai banyak resep: container Docker, info panel, password tersimpan di
@@ -134,24 +135,24 @@ export function ufwAllow(name: string, rules: string[], register: string): Ansib
 export function timezoneOption(): RecipeOption {
   return {
     key: 'timezone',
-    label: 'Zona waktu',
+    label: tk('Zona waktu'),
     type: 'text',
     default: 'Asia/Jakarta',
     pattern: '^[A-Za-z0-9_+/-]+$',
-    patternMessage: 'Contoh: Asia/Jakarta'
+    patternMessage: tk('Contoh: Asia/Jakarta')
   }
 }
 
 /** Opsi domain opsional untuk aplikasi yang nanti dibuka lewat Situs Nginx + Certbot. */
-export function domainOption(hint: string): RecipeOption {
+export function domainOption(hint: OptionHint): RecipeOption {
   return {
     key: 'domain',
-    label: 'Domain (opsional)',
+    label: tk('Domain (opsional)'),
     type: 'text',
     default: '',
-    placeholder: 'app.contoh.com',
-    hint,
+    placeholder: tk('app.contoh.com'),
+    ...hint,
     pattern: '^(([A-Za-z0-9-]+\\.)+[A-Za-z]{2,})?$',
-    patternMessage: 'Isi domain saja, misalnya app.contoh.com.'
+    patternMessage: tk('Isi domain saja, misalnya app.contoh.com.')
   }
 }

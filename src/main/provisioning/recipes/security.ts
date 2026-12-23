@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import { aptInstall, serviceRunning, type AnsibleTask, type Recipe } from '../recipe'
 
 interface FirewallRule {
@@ -27,23 +28,26 @@ export const firewallRecipe: Recipe = {
   meta: {
     id: 'firewall',
     label: 'Firewall (UFW)',
-    description:
-      'Tolak semua koneksi masuk kecuali port yang diizinkan. Port SSH selalu dibuka otomatis.',
+    description: tk(
+      'Tolak semua koneksi masuk kecuali port yang diizinkan. Port SSH selalu dibuka otomatis.'
+    ),
     category: 'security',
     options: [
       {
         key: 'rules',
-        label: 'Port yang diizinkan',
+        label: tk('Port yang diizinkan'),
         type: 'text',
         default: '80/tcp, 443/tcp',
-        hint: 'Pisahkan dengan koma. Contoh: 80/tcp, 443/tcp, 5432/tcp from 10.0.0.0/8'
+        hint: tk('Pisahkan dengan koma. Contoh: 80/tcp, 443/tcp, 5432/tcp from 10.0.0.0/8')
       },
       {
         key: 'limitSsh',
-        label: 'Batasi percobaan login SSH',
+        label: tk('Batasi percobaan login SSH'),
         type: 'boolean',
         default: false,
-        hint: 'Memblokir sementara IP yang membuka lebih dari 6 koneksi SSH dalam 30 detik, termasuk Seasible sendiri saat monitoring dan menjalankan perintah, sehingga bisa muncul "waktu habis". Untuk menangkal brute force, lebih baik pakai Fail2ban.'
+        hint: tk(
+          'Memblokir sementara IP yang membuka lebih dari 6 koneksi SSH dalam 30 detik, termasuk Seasible sendiri saat monitoring dan menjalankan perintah, sehingga bisa muncul "waktu habis". Untuk menangkal brute force, lebih baik pakai Fail2ban.'
+        )
       }
     ]
   },
@@ -88,25 +92,29 @@ export const fail2banRecipe: Recipe = {
   meta: {
     id: 'fail2ban',
     label: 'Fail2ban',
-    description: 'Blokir otomatis IP yang gagal login SSH berulang kali.',
+    description: tk('Blokir otomatis IP yang gagal login SSH berulang kali.'),
     category: 'security',
     options: [
       {
         key: 'maxretry',
-        label: 'Maksimal percobaan gagal',
+        label: tk('Maksimal percobaan gagal'),
         type: 'select',
         default: '5',
-        choices: ['3', '5', '10'].map((value) => ({ value, label: `${value} kali` }))
+        choices: [
+          { value: '3', label: tk('3 kali') },
+          { value: '5', label: tk('5 kali') },
+          { value: '10', label: tk('10 kali') }
+        ]
       },
       {
         key: 'bantime',
-        label: 'Lama blokir',
+        label: tk('Lama blokir'),
         type: 'select',
         default: '1h',
         choices: [
-          { value: '10m', label: '10 menit' },
-          { value: '1h', label: '1 jam' },
-          { value: '1d', label: '1 hari' }
+          { value: '10m', label: tk('10 menit') },
+          { value: '1h', label: tk('1 jam') },
+          { value: '1d', label: tk('1 hari') }
         ]
       }
     ]

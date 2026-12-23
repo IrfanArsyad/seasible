@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { DbDatabase, DbOperation, DbPrivilege, DbUser } from '@shared/types'
   import { PROTECTED_DATABASES, PROTECTED_DB_USERS } from '@shared/validation'
+  import { tk } from '@shared/i18n'
+  import { t } from '../../../i18n/index.svelte'
   import { Button, Icon, Modal, Select, type IconName } from '../../ui'
 
   interface Props {
@@ -53,14 +55,14 @@
   const choices: { id: DbPrivilege; label: string; description: string; icon: IconName }[] = [
     {
       id: 'all',
-      label: 'Akses penuh',
-      description: 'Baca, tulis, dan ubah struktur tabel.',
+      label: tk('Akses penuh'),
+      description: tk('Baca, tulis, dan ubah struktur tabel.'),
       icon: 'shieldCheck'
     },
     {
       id: 'readonly',
-      label: 'Hanya baca',
-      description: 'Cocok untuk laporan atau backup.',
+      label: tk('Hanya baca'),
+      description: tk('Cocok untuk laporan atau backup.'),
       icon: 'eye'
     }
   ]
@@ -74,18 +76,22 @@
   }
 </script>
 
-<Modal bind:open title="Beri akses database" description="Atur hak user pada satu database.">
+<Modal
+  bind:open
+  title={t('Beri akses database')}
+  description={t('Atur hak user pada satu database.')}
+>
   <form id="grant-db" class="flex flex-col gap-4" onsubmit={submit}>
     <div class="grid gap-4 sm:grid-cols-2">
-      <Select label="User" placeholder="Pilih user" bind:value={user} options={userOptions} />
+      <Select label="User" placeholder={t('Pilih user')} bind:value={user} options={userOptions} />
       <Select
         label="Database"
-        placeholder="Pilih database"
+        placeholder={t('Pilih database')}
         bind:value={database}
         options={databaseOptions}
       />
     </div>
-    <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Jenis akses">
+    <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t('Jenis akses')}>
       {#each choices as choice (choice.id)}
         {@const active = privilege === choice.id}
         <button
@@ -106,15 +112,15 @@
             class={active ? 'mt-0.5 text-primary-400' : 'mt-0.5 text-zinc-500'}
           />
           <span>
-            <span class="block text-sm font-medium text-zinc-100">{choice.label}</span>
-            <span class="block text-xs text-zinc-500">{choice.description}</span>
+            <span class="block text-sm font-medium text-zinc-100">{t(choice.label)}</span>
+            <span class="block text-xs text-zinc-500">{t(choice.description)}</span>
           </span>
         </button>
       {/each}
     </div>
   </form>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (open = false)}>Batal</Button>
+    <Button variant="ghost" onclick={() => (open = false)}>{t('Batal')}</Button>
     <Button
       variant="primary"
       type="submit"
@@ -122,7 +128,7 @@
       icon="shieldCheck"
       disabled={!user || !database}
     >
-      Beri akses
+      {t('Beri akses')}
     </Button>
   {/snippet}
 </Modal>

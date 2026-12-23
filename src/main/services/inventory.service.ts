@@ -16,6 +16,7 @@ import { pickDefaultKeys } from '@shared/ssh-keys'
 import { defaultAgent } from '../ssh/connect'
 import { keyIsEncrypted, listPrivateKeys, verifyPassphrase } from '../ssh/key-files'
 import type { JsonStore } from '../storage/json-store'
+import { t } from '../app/locale'
 
 export type InventoryData = InventorySnapshot
 
@@ -59,7 +60,9 @@ function cleanVars(vars: Vars): Vars {
     const key = rawKey.trim()
     if (!key) continue
     if (!ANSIBLE_IDENTIFIER.test(key)) {
-      throw new Error(`Nama variabel "${key}" tidak valid. Gunakan huruf, angka, dan garis bawah.`)
+      throw new Error(
+        t('Nama variabel "{key}" tidak valid. Gunakan huruf, angka, dan garis bawah.', { key })
+      )
     }
     result[key] = String(value ?? '')
   }
@@ -73,12 +76,14 @@ function normalizeHost(input: HostInput): HostFields {
 
   if (!HOST_ALIAS.test(name)) {
     throw new Error(
-      'Nama host wajib diisi dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.'
+      t(
+        'Nama host wajib diisi dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung.'
+      )
     )
   }
-  if (!address) throw new Error('Alamat host wajib diisi.')
-  if (/\s/.test(address)) throw new Error('Alamat host tidak boleh mengandung spasi.')
-  if (port < 1 || port > 65535) throw new Error('Port harus di antara 1 dan 65535.')
+  if (!address) throw new Error(t('Alamat host wajib diisi.'))
+  if (/\s/.test(address)) throw new Error(t('Alamat host tidak boleh mengandung spasi.'))
+  if (port < 1 || port > 65535) throw new Error(t('Port harus di antara 1 dan 65535.'))
 
   return {
     name,
@@ -99,9 +104,12 @@ function normalizeHost(input: HostInput): HostFields {
 function normalizeGroup(input: GroupInput): Omit<GroupInput, 'id'> {
   const name = input.name?.trim() ?? ''
   if (!ANSIBLE_IDENTIFIER.test(name)) {
-    throw new Error('Nama group wajib diisi dan hanya boleh berisi huruf, angka, dan garis bawah.')
+    throw new Error(
+      t('Nama group wajib diisi dan hanya boleh berisi huruf, angka, dan garis bawah.')
+    )
   }
-  if (RESERVED_GROUPS.includes(name)) throw new Error(`Nama group "${name}" sudah dipakai Ansible.`)
+  if (RESERVED_GROUPS.includes(name))
+    throw new Error(t('Nama group "{name}" sudah dipakai Ansible.', { name }))
 
   return { name, description: input.description?.trim() ?? '', vars: cleanVars(input.vars) }
 }
@@ -173,7 +181,7 @@ export class InventoryService {
     let saved: Host | undefined
     await this.store.update((data) => {
       const host = data.hosts.find((h) => h.id === id)
-      if (!host) throw new Error('Host tidak ditemukan.')
+      if (!host) throw new Error(t('Host tidak ditemukan.'))
       host.disabled = Boolean(disabled)
       host.updatedAt = new Date().toISOString()
       saved = withHostDefaults(host)
@@ -220,7 +228,7 @@ export class InventoryService {
           data.hosts.some((h) => h.name === clean.name) ||
           data.groups.some((g) => g.name === clean.name)
         ) {
-          result.skipped.push({ name: clean.name, reason: 'Nama sudah dipakai.' })
+          result.skipped.push({ name: clean.name, reason: t('Nama sudah dipakai.') })
           continue
         }
         const groupIds = clean.groupIds.filter((id) => data.groups.some((g) => g.id === id))
@@ -266,22 +274,22 @@ export class InventoryService {
     let saved: Host | undefined
 
     if (clean.authMethod === 'password' && !newPassword && !input.id) {
-      throw new Error('Isi password login SSH, atau pilih login dengan SSH key.')
+      throw new Error(t('Isi password login SSH, atau pilih login dengan SSH key.'))
     }
 
     // Cek passphrase sebelum disimpan supaya salah ketik langsung ketahuan, bukan saat run.
     if (newPassphrase) {
       if (!clean.privateKeyPath)
-        throw new Error('Pilih private key dulu sebelum mengisi passphrase.')
+        throw new Error(t('Pilih private key dulu sebelum mengisi passphrase.'))
       await verifyPassphrase(clean.privateKeyPath, newPassphrase)
     }
 
     await this.store.update((data) => {
       if (data.hosts.some((h) => h.name === clean.name && h.id !== input.id)) {
-        throw new Error(`Host "${clean.name}" sudah ada.`)
+        throw new Error(t('Host "{name}" sudah ada.', { name: clean.name }))
       }
       if (data.groups.some((g) => g.name === clean.name)) {
-        throw new Error(`Nama "${clean.name}" sudah dipakai sebagai nama group.`)
+        throw new Error(t('Nama "{name}" sudah dipakai sebagai nama group.', { name: clean.name }))
       }
 
       const now = new Date().toISOString()
@@ -289,13 +297,13 @@ export class InventoryService {
 
       if (input.id) {
         const existing = data.hosts.find((h) => h.id === input.id)
-        if (!existing) throw new Error('Host tidak ditemukan.')
+        if (!existing) throw new Error(t('Host tidak ditemukan.'))
         if (
           clean.authMethod === 'password' &&
           !newPassword &&
           (input.password === null || !existing.hasPassword)
         ) {
-          throw new Error('Isi password login SSH, atau pilih login dengan SSH key.')
+          throw new Error(t('Isi password login SSH, atau pilih login dengan SSH key.'))
         }
         // Passphrase lama hanya berlaku untuk key yang sama.
         const keep =
@@ -431,16 +439,16 @@ export class InventoryService {
 
     await this.store.update((data) => {
       if (data.groups.some((g) => g.name === clean.name && g.id !== input.id)) {
-        throw new Error(`Group "${clean.name}" sudah ada.`)
+        throw new Error(t('Group "{name}" sudah ada.', { name: clean.name }))
       }
       if (data.hosts.some((h) => h.name === clean.name)) {
-        throw new Error(`Nama "${clean.name}" sudah dipakai sebagai nama host.`)
+        throw new Error(t('Nama "{name}" sudah dipakai sebagai nama host.', { name: clean.name }))
       }
 
       const now = new Date().toISOString()
       if (input.id) {
         const existing = data.groups.find((g) => g.id === input.id)
-        if (!existing) throw new Error('Group tidak ditemukan.')
+        if (!existing) throw new Error(t('Group tidak ditemukan.'))
         saved = { ...existing, ...clean, updatedAt: now }
         data.groups = data.groups.map((g) => (g.id === input.id ? saved! : g))
       } else {

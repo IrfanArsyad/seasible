@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { InspectProcess } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { api } from '../../../../api/client'
   import { confirmDialog } from '../../../../stores/confirm.svelte'
   import { formatKb } from '../../../../utils/format'
@@ -15,15 +16,15 @@
   let sort = $state<'cpu' | 'memory' | 'pid' | 'user'>('cpu')
   let busy = $state<number | null>(null)
 
-  const columns: Column[] = [
+  const columns: Column[] = $derived([
     { key: 'pid', label: 'PID', class: 'w-16 text-zinc-500 tabular-nums' },
     { key: 'user', label: 'User', class: 'w-24' },
     { key: 'cpu', label: 'CPU', class: 'w-16 text-right tabular-nums' },
     { key: 'memory', label: 'RAM', class: 'w-28 text-right tabular-nums' },
-    { key: 'elapsed', label: 'Berjalan', class: 'w-24 text-zinc-400 tabular-nums' },
-    { key: 'command', label: 'Perintah', class: 'w-full max-w-0' },
+    { key: 'elapsed', label: t('Berjalan'), class: 'w-24 text-zinc-400 tabular-nums' },
+    { key: 'command', label: t('Perintah'), class: 'w-full max-w-0' },
     { key: 'actions', label: '', class: 'w-10 text-right' }
-  ]
+  ])
 
   function rows(all: InspectProcess[]): InspectProcess[] {
     const list = all.filter((p) => matches(query, p.command, p.user, p.pid))
@@ -32,11 +33,19 @@
 
   async function stop(p: InspectProcess, force: boolean): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: force ? `Paksa hentikan PID ${p.pid}?` : `Hentikan PID ${p.pid}?`,
+      title: force
+        ? t('Paksa hentikan PID {pid}?', { pid: p.pid })
+        : t('Hentikan PID {pid}?', { pid: p.pid }),
       message: force
-        ? `Proses "${p.command.slice(0, 120)}" langsung dimatikan (SIGKILL) tanpa sempat menyimpan data. Pakai bila "Hentikan" tidak berhasil.`
-        : `Proses "${p.command.slice(0, 120)}" diminta berhenti (SIGTERM). Bila proses ini dijalankan oleh systemd, lebih baik hentikan service-nya.`,
-      confirmLabel: force ? 'Paksa hentikan' : 'Hentikan',
+        ? t(
+            'Proses "{command}" langsung dimatikan (SIGKILL) tanpa sempat menyimpan data. Pakai bila "Hentikan" tidak berhasil.',
+            { command: p.command.slice(0, 120) }
+          )
+        : t(
+            'Proses "{command}" diminta berhenti (SIGTERM). Bila proses ini dijalankan oleh systemd, lebih baik hentikan service-nya.',
+            { command: p.command.slice(0, 120) }
+          ),
+      confirmLabel: force ? t('Paksa hentikan') : t('Hentikan'),
       danger: true
     })
     if (!ok) return
@@ -52,23 +61,25 @@
   {#snippet toolbar(data)}
     <Input
       icon="search"
-      placeholder="Cari perintah, user, atau PID"
+      placeholder={t('Cari perintah, user, atau PID')}
       bind:value={query}
       class="w-64"
-      aria-label="Cari proses"
+      aria-label={t('Cari proses')}
     />
     <Select
-      aria-label="Urutkan"
+      aria-label={t('Urutkan')}
       bind:value={sort}
       triggerClass="w-36"
       options={[
-        { value: 'cpu', label: 'CPU tertinggi' },
-        { value: 'memory', label: 'RAM tertinggi' },
+        { value: 'cpu', label: t('CPU tertinggi') },
+        { value: 'memory', label: t('RAM tertinggi') },
         { value: 'pid', label: 'PID' },
         { value: 'user', label: 'User' }
       ]}
     />
-    <span class="text-[11px] text-zinc-500">{data.processes?.length ?? 0} proses</span>
+    <span class="text-[11px] text-zinc-500">
+      {t('{n} proses', { n: data.processes?.length ?? 0 })}
+    </span>
   {/snippet}
   {#snippet children(data)}
     {@const list = rows(data.processes ?? [])}
@@ -94,19 +105,19 @@
             </span>
           {:else}
             <RowMenu
-              label={`Aksi untuk PID ${p.pid}`}
+              label={t('Aksi untuk PID {pid}', { pid: p.pid })}
               busy={busy === p.pid}
               items={[
                 { heading: `PID ${p.pid}` },
                 {
-                  label: 'Salin perintah',
+                  label: t('Salin perintah'),
                   icon: 'copy',
                   onselect: () => navigator.clipboard.writeText(p.command)
                 },
                 { separator: true },
-                { label: 'Hentikan (TERM)', icon: 'stop', onselect: () => stop(p, false) },
+                { label: t('Hentikan (TERM)'), icon: 'stop', onselect: () => stop(p, false) },
                 {
-                  label: 'Paksa hentikan (KILL)',
+                  label: t('Paksa hentikan (KILL)'),
                   icon: 'x',
                   danger: true,
                   onselect: () => stop(p, true)
@@ -116,12 +127,14 @@
           {/if}
         {/snippet}
         {#snippet empty()}
-          <EmptyState compact icon="search" title="Tidak ada proses yang cocok" />
+          <EmptyState compact icon="search" title={t('Tidak ada proses yang cocok')} />
         {/snippet}
       </DataTable>
     </div>
     <p class="text-[11px] text-zinc-600">
-      CPU diukur sesaat (top, 0,5 detik). Nilai di atas 100% berarti memakai lebih dari satu core.
+      {t(
+        'CPU diukur sesaat (top, 0,5 detik). Nilai di atas 100% berarti memakai lebih dari satu core.'
+      )}
     </p>
   {/snippet}
 </SectionFrame>

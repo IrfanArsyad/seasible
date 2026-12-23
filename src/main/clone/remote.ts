@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
-import type { Readable } from 'node:stream'
+import type { Readable, Writable } from 'node:stream'
 import type { Client, ClientChannel } from 'ssh2'
+import { t } from '../app/locale'
 import { describeExecError } from '../ssh/connect'
 
 /** Kutip satu argumen untuk shell POSIX. */
@@ -19,9 +20,12 @@ const TAIL = 4000
  * `sudo -n`; bila cache sudo dimatikan, password diberikan ulang lewat stdin (sudo membaca
  * password per byte, jadi data setelahnya utuh).
  */
-export function rootShell(command: string): string {
+export function rootShell(command: string, asRoot = true): string {
   const body = `export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 ${command}`
+  // Tanpa root: protokol stdin sama (baris pertama password, dibuang), perintah jalan sebagai
+  // user login. Dipakai bila host tidak punya akses root, misalnya untuk menjelajah file.
+  if (!asRoot) return `sh -c ${sq(`IFS= read -r PW; unset PW; sh -c ${sq(body)}`)}`
   const script = [
     'IFS= read -r PW',
     'if [ "$(id -u)" = 0 ]; then MODE=root',
@@ -53,6 +57,8 @@ export interface RootOptions {
   onOutput?: (text: string) => void
   /** Simpan stdout utuh (untuk hasil pemindaian). Bawaan: hanya bagian akhir. */
   fullStdout?: boolean
+  /** false: jalankan sebagai user login, bukan root. Bawaan: root. */
+  asRoot?: boolean
 }
 
 function openExec(client: Client, command: string): Promise<ClientChannel> {
@@ -67,9 +73,13 @@ function openExec(client: Client, command: string): Promise<ClientChannel> {
 const tail = (text: string): string => (text.length > TAIL ? text.slice(-TAIL) : text)
 
 function check(result: RootResult): RootResult {
-  if (result.code === NO_ROOT_CODE && result.stderr.includes('@@noroot'))
+  // Penanda hanya ditulis pembungkus root. Kode keluar tidak selalu sampai (beberapa server SSH
+  // menutup channel tanpa exit-status), jadi penanda saja sudah cukup selama kodenya bukan 0.
+  if (result.stderr.includes('@@noroot') && result.code !== 0)
     throw new NoRootError(
-      'Butuh akses root. Login sebagai root, atur sudo tanpa password, atau simpan password sudo di Edit host.'
+      t(
+        'Butuh akses root. Login sebagai root, atur sudo tanpa password, atau simpan password sudo di Edit host.'
+      )
     )
   return result
 }
@@ -81,7 +91,7 @@ export async function runRoot(
   password: string | null,
   options: RootOptions = {}
 ): Promise<RootResult> {
-  const stream = await openExec(client, rootShell(command))
+  const stream = await openExec(client, rootShell(command, options.asRoot ?? true))
   return check(
     await new Promise<RootResult>((resolve, reject) => {
       const out = new StringDecoder('utf8')
@@ -93,14 +103,14 @@ export async function runRoot(
 
       const abort = (): void => {
         stream.close()
-        reject(new Error('Dibatalkan.'))
+        reject(new Error(t('Dibatalkan.')))
       }
       if (options.signal?.aborted) return abort()
       options.signal?.addEventListener('abort', abort, { once: true })
       if (options.timeoutMs) {
         timer = setTimeout(() => {
           stream.close()
-          reject(new Error('Waktu habis menunggu server.'))
+          reject(new Error(t('Waktu habis menunggu server.')))
         }, options.timeoutMs)
       }
 
@@ -170,7 +180,7 @@ export async function pipeRoot(
     const abort = (): void => {
       source.close()
       target.close()
-      reject(new Error('Dibatalkan.'))
+      reject(new Error(t('Dibatalkan.')))
     }
     if (options.signal?.aborted) return abort()
     options.signal?.addEventListener('abort', abort, { once: true })
@@ -226,7 +236,7 @@ export class StalledError extends Error {}
  * Tekanan balik dihormati, jadi file puluhan GB tidak memenuhi memori.
  */
 export async function pushRoot(
-  to: { client: Client; command: string; password: string | null },
+  to: { client: Client; command: string; password: string | null; asRoot?: boolean },
   input: Readable,
   options: {
     signal?: AbortSignal
@@ -235,7 +245,7 @@ export async function pushRoot(
     idleMs?: number
   } = {}
 ): Promise<{ bytes: number; target: RootResult }> {
-  const target = await openExec(to.client, rootShell(to.command))
+  const target = await openExec(to.client, rootShell(to.command, to.asRoot ?? true))
   const result = await new Promise<{ bytes: number; target: RootResult }>((resolve, reject) => {
     let bytes = 0
     let lastReport = 0
@@ -250,7 +260,7 @@ export async function pushRoot(
       target.close()
       reject(error)
     }
-    const abort = (): void => fail(new Error('Dibatalkan.'))
+    const abort = (): void => fail(new Error(t('Dibatalkan.')))
     if (options.signal?.aborted) return abort()
     options.signal?.addEventListener('abort', abort, { once: true })
 
@@ -258,7 +268,7 @@ export async function pushRoot(
       if (!options.idleMs) return
       if (idle) clearTimeout(idle)
       idle = setTimeout(
-        () => fail(new StalledError('Koneksi macet: tidak ada data bergerak.')),
+        () => fail(new StalledError(t('Koneksi macet: tidak ada data bergerak.'))),
         options.idleMs
       )
     }
@@ -303,4 +313,86 @@ export async function pushRoot(
     input.on('error', (error) => fail(error))
   })
   return { bytes: result.bytes, target: check(result.target) }
+}
+
+/**
+ * Kebalikan `pushRoot`: alirkan stdout perintah di server ke `output` (misalnya file lokal),
+ * dengan tekanan balik dan deteksi koneksi macet. stderr disimpan (bagian akhir) untuk
+ * pesan galat dan penanda seperti checksum.
+ */
+export async function pullRoot(
+  from: { client: Client; command: string; password: string | null; asRoot?: boolean },
+  output: Writable,
+  options: {
+    signal?: AbortSignal
+    onBytes?: (bytes: number) => void
+    /** Anggap koneksi macet bila tidak ada data bergerak selama ini (ms). */
+    idleMs?: number
+  } = {}
+): Promise<{ bytes: number; source: RootResult }> {
+  const source = await openExec(from.client, rootShell(from.command, from.asRoot ?? true))
+  const result = await new Promise<{ bytes: number; source: RootResult }>((resolve, reject) => {
+    let bytes = 0
+    let lastReport = 0
+    let settled = false
+    let idle: NodeJS.Timeout | undefined
+    const res: RootResult = { code: -1, stdout: '', stderr: '' }
+    const fail = (error: Error): void => {
+      if (settled) return
+      settled = true
+      if (idle) clearTimeout(idle)
+      source.close()
+      output.destroy()
+      reject(error)
+    }
+    const abort = (): void => fail(new Error(t('Dibatalkan.')))
+    if (options.signal?.aborted) return abort()
+    options.signal?.addEventListener('abort', abort, { once: true })
+
+    const alive = (): void => {
+      if (!options.idleMs) return
+      if (idle) clearTimeout(idle)
+      idle = setTimeout(
+        () => fail(new StalledError(t('Koneksi macet: tidak ada data bergerak.'))),
+        options.idleMs
+      )
+    }
+    alive()
+
+    source.stderr.on('data', (chunk: Buffer) => {
+      alive()
+      res.stderr = tail(res.stderr + chunk.toString('utf8'))
+    })
+    source.on('data', (chunk: Buffer) => {
+      alive()
+      bytes += chunk.length
+      if (!output.write(chunk)) source.pause()
+      const now = Date.now()
+      if (now - lastReport > 500) {
+        lastReport = now
+        options.onBytes?.(bytes)
+      }
+    })
+    output.on('drain', () => {
+      alive()
+      source.resume()
+    })
+    output.on('error', (error) => fail(error))
+    source.on('exit', (code: number | null) => (res.code = code ?? -1))
+    source.on('close', () => {
+      if (idle) clearTimeout(idle)
+      options.signal?.removeEventListener('abort', abort)
+      if (settled) return
+      // Selesai setelah semua data benar-benar tertulis ke disk.
+      output.end(() => {
+        if (settled) return
+        settled = true
+        options.onBytes?.(bytes)
+        resolve({ bytes, source: res })
+      })
+    })
+    source.write(`${from.password ?? ''}\n`)
+    source.end()
+  })
+  return { bytes: result.bytes, source: check(result.source) }
 }

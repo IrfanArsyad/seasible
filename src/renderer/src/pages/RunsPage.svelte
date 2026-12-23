@@ -17,12 +17,15 @@
 
   async function clearHistory(): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: 'Hapus semua riwayat run?',
-      message: `${finished} run yang sudah selesai beserta log-nya akan dihapus. Run yang masih berjalan tidak ikut dihapus, dan server tidak diubah.`,
-      confirmLabel: 'Hapus semua',
+      title: t('Hapus semua riwayat run?'),
+      message: t(
+        '{n} run yang sudah selesai beserta log-nya akan dihapus. Run yang masih berjalan tidak ikut dihapus, dan server tidak diubah.',
+        { n: finished }
+      ),
+      confirmLabel: t('Hapus semua'),
       danger: true
     })
-    if (ok) await attempt(() => runs.clear(), 'Riwayat run dihapus.')
+    if (ok) await attempt(() => runs.clear(), t('Riwayat run dihapus.'))
   }
 
   onMount(() => {
@@ -40,10 +43,12 @@
   <RunLauncher />
 
   <div class="grid min-h-0 flex-1 grid-cols-[320px_1fr] gap-6">
-    <Card title="Riwayat" padded={false} class="min-h-0">
+    <Card title={t('Riwayat')} padded={false} class="min-h-0">
       {#snippet actions()}
         {#if finished > 0}
-          <Button size="sm" variant="ghost" icon="trash" onclick={clearHistory}>Hapus semua</Button>
+          <Button size="sm" variant="ghost" icon="trash" onclick={clearHistory}>
+            {t('Hapus semua')}
+          </Button>
         {/if}
       {/snippet}
       <div class="h-full overflow-y-auto">

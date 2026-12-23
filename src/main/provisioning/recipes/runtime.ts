@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import {
   aptInstall,
   DEFAULT_REMOTE_USER,
@@ -11,12 +12,12 @@ export const nodejsRecipe: Recipe = {
   meta: {
     id: 'nodejs',
     label: 'Node.js',
-    description: 'Node.js sistem dari repository resmi NodeSource.',
+    description: tk('Node.js sistem dari repository resmi NodeSource.'),
     category: 'runtime',
     options: [
       {
         key: 'version',
-        label: 'Versi',
+        label: tk('Versi'),
         type: 'select',
         default: '24',
         choices: [
@@ -27,12 +28,12 @@ export const nodejsRecipe: Recipe = {
       },
       {
         key: 'globals',
-        label: 'Paket npm global',
+        label: tk('Paket npm global'),
         type: 'text',
         default: '',
         placeholder: 'pm2, yarn',
         pattern: '^[A-Za-z0-9@/._,\\s-]*$',
-        patternMessage: 'Pisahkan nama paket dengan koma.'
+        patternMessage: tk('Pisahkan nama paket dengan koma.')
       }
     ]
   },
@@ -80,7 +81,7 @@ export const nvmRecipe: Recipe = {
   meta: {
     id: 'nvm',
     label: 'NVM',
-    description: 'Node Version Manager per user, untuk memakai beberapa versi Node.js.',
+    description: tk('Node Version Manager per user, untuk memakai beberapa versi Node.js.'),
     category: 'runtime',
     options: [
       {
@@ -88,24 +89,24 @@ export const nvmRecipe: Recipe = {
         label: 'User',
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk user SSH',
+        placeholder: tk('Kosongkan untuk user SSH'),
         ...PATTERNS.unixUser
       },
       {
         key: 'nvmVersion',
-        label: 'Versi NVM',
+        label: tk('Versi NVM'),
         type: 'text',
         default: 'v0.40.3',
         ...PATTERNS.version
       },
       {
         key: 'node',
-        label: 'Versi Node.js',
+        label: tk('Versi Node.js'),
         type: 'text',
         default: 'lts/*',
-        hint: 'Contoh: lts/*, 24, 22.11.0. Kosongkan bila hanya memasang NVM.',
+        hint: tk('Contoh: lts/*, 24, 22.11.0. Kosongkan bila hanya memasang NVM.'),
         pattern: '^[A-Za-z0-9._*/-]*$',
-        patternMessage: 'Contoh: lts/* atau 24'
+        patternMessage: tk('Contoh: lts/* atau 24')
       }
     ]
   },
@@ -149,34 +150,34 @@ export const phpRecipe: Recipe = {
   meta: {
     id: 'php',
     label: 'PHP',
-    description: 'PHP beserta ekstensi umum, dengan opsi Composer.',
+    description: tk('PHP beserta ekstensi umum, dengan opsi Composer.'),
     category: 'runtime',
     options: [
       {
         key: 'version',
-        label: 'Versi',
+        label: tk('Versi'),
         type: 'select',
         default: '8.3',
         choices: ['8.4', '8.3', '8.2'].map((value) => ({ value, label: `PHP ${value}` }))
       },
       {
         key: 'source',
-        label: 'Sumber paket',
+        label: tk('Sumber paket'),
         type: 'select',
         default: 'ondrej',
         choices: [
-          { value: 'ondrej', label: 'PPA ondrej/php (Ubuntu, bisa pilih versi)' },
-          { value: 'distro', label: 'Bawaan distro (versi mengikuti OS)' }
+          { value: 'ondrej', label: tk('PPA ondrej/php (Ubuntu, bisa pilih versi)') },
+          { value: 'distro', label: tk('Bawaan distro (versi mengikuti OS)') }
         ]
       },
       {
         key: 'extensions',
-        label: 'Ekstensi',
+        label: tk('Ekstensi'),
         type: 'text',
         default: 'cli, fpm, mysql, pgsql, mbstring, xml, curl, zip, gd, intl, bcmath',
         ...PATTERNS.packageList
       },
-      { key: 'composer', label: 'Pasang Composer', type: 'boolean', default: true }
+      { key: 'composer', label: tk('Pasang Composer'), type: 'boolean', default: true }
     ]
   },
   tasks(v) {
@@ -223,7 +224,7 @@ export const pythonRecipe: Recipe = {
   meta: {
     id: 'python',
     label: 'Python 3',
-    description: 'Python 3 dengan pip dan venv.',
+    description: tk('Python 3 dengan pip dan venv.'),
     category: 'runtime',
     options: []
   },

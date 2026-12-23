@@ -1,4 +1,5 @@
 import type { ServerAlert, TelegramChat, TelegramSettings } from '@shared/types'
+import { t } from '../app/locale'
 
 /**
  * Notifikasi server ke Telegram lewat Bot API milik pengguna. Pesan berupa teks biasa
@@ -15,21 +16,23 @@ export function alertMessage(fresh: ServerAlert[], recovered: ServerAlert[]): st
   if (fresh.length) {
     lines.push(
       fresh.length > 1
-        ? `⚠️ Seasible: ${fresh.length} masalah server baru`
-        : '⚠️ Seasible: masalah server'
+        ? `⚠️ ${t('Seasible: {n} masalah server baru', { n: fresh.length })}`
+        : `⚠️ ${t('Seasible: masalah server')}`
     )
     for (const a of fresh) lines.push('', `• ${a.title}`, `  ${a.detail}`)
   }
   if (recovered.length) {
     if (lines.length) lines.push('')
     lines.push(
-      recovered.length > 1 ? `✅ ${recovered.length} masalah sudah pulih` : '✅ Sudah pulih'
+      recovered.length > 1
+        ? `✅ ${t('{n} masalah sudah pulih', { n: recovered.length })}`
+        : `✅ ${t('Sudah pulih')}`
     )
     for (const a of recovered) lines.push(`• ${a.title}`)
   }
   const text = lines.join('\n')
   return text.length > MAX_MESSAGE
-    ? `${text.slice(0, MAX_MESSAGE)}\n…\nBuka Seasible untuk daftar lengkap.`
+    ? `${text.slice(0, MAX_MESSAGE)}\n…\n${t('Buka Seasible untuk daftar lengkap.')}`
     : text
 }
 
@@ -41,7 +44,7 @@ function scrub(message: string, token: string): string {
 async function call<T>(token: string, method: string, body?: object): Promise<T> {
   if (!/^\d{5,}:[\w-]{20,}$/.test(token))
     throw new Error(
-      'Format token bot tidak valid. Salin token dari @BotFather, misalnya 123456789:AA...'
+      t('Format token bot tidak valid. Salin token dari @BotFather, misalnya 123456789:AA...')
     )
   let response: Response
   try {
@@ -55,7 +58,7 @@ async function call<T>(token: string, method: string, body?: object): Promise<T>
     // Error asli bisa memuat URL berisi token: yang diteruskan hanya versi yang sudah disamarkan.
     const reason = scrub(error instanceof Error ? error.message : String(error), token)
     // eslint-disable-next-line preserve-caught-error -- cause asli sengaja dibuang karena memuat token.
-    throw new Error(`Tidak bisa menghubungi Telegram: ${reason}`)
+    throw new Error(t('Tidak bisa menghubungi Telegram: {reason}', { reason }))
   }
   const data = (await response.json().catch(() => null)) as {
     ok?: boolean
@@ -65,16 +68,16 @@ async function call<T>(token: string, method: string, body?: object): Promise<T>
   if (!data?.ok) {
     const description = scrub(data?.description ?? `HTTP ${response.status}`, token)
     if (response.status === 401)
-      throw new Error('Token bot ditolak Telegram. Periksa lagi token dari @BotFather.')
+      throw new Error(t('Token bot ditolak Telegram. Periksa lagi token dari @BotFather.'))
     if (/chat not found/i.test(description))
       throw new Error(
-        'Chat tidak ditemukan. Kirim pesan apa saja ke bot Anda dulu, lalu coba lagi.'
+        t('Chat tidak ditemukan. Kirim pesan apa saja ke bot Anda dulu, lalu coba lagi.')
       )
     if (/bot was blocked/i.test(description))
       throw new Error(
-        'Bot diblokir di chat itu. Buka chat bot di Telegram lalu tekan Start/Unblock.'
+        t('Bot diblokir di chat itu. Buka chat bot di Telegram lalu tekan Start/Unblock.')
       )
-    throw new Error(`Telegram menolak: ${description}`)
+    throw new Error(t('Telegram menolak: {description}', { description }))
   }
   return data.result as T
 }

@@ -279,10 +279,10 @@
             {/if}
           {/each}
           {#if all.length === 0}
-            <p class="px-2 py-3 text-center text-xs text-zinc-500">Tidak ada pilihan.</p>
+            <p class="px-2 py-3 text-center text-xs text-zinc-500">{t('Tidak ada pilihan.')}</p>
           {:else if shownCount === 0}
             <p class="px-2 py-3 text-center text-xs text-zinc-500">
-              Tidak ada yang cocok dengan “{query}”.
+              {t('Tidak ada yang cocok dengan “{query}”.', { query })}
             </p>
           {/if}
         </Select.Viewport>

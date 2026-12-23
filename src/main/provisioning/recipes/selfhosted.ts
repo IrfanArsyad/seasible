@@ -1,4 +1,5 @@
-import { ensureDocker, panelOption, portOption, type Recipe } from '../recipe'
+import { tk, translate } from '@shared/i18n'
+import { ensureDocker, panelOption, paramHint, portOption, type Recipe } from '../recipe'
 import {
   bindPrefix,
   dockerContainer,
@@ -14,20 +15,23 @@ import {
  * menyimpan data di named volume, jadi aman dijalankan ulang atau diganti port-nya.
  */
 
-const DOMAIN_HINT = (port: number): string =>
-  `Untuk dibuka lewat domain + HTTPS: pasang juga "Situs Nginx (domain ke aplikasi)" ke port ${port}, lalu Certbot.`
+const DOMAIN_HINT_TEXT = tk(
+  'Untuk dibuka lewat domain + HTTPS: pasang juga "Situs Nginx (domain ke aplikasi)" ke port {port}, lalu Certbot.'
+)
+const DOMAIN_HINT = (port: number): string => translate('id', DOMAIN_HINT_TEXT, { port })
 
 export const n8nRecipe: Recipe = {
   meta: {
     id: 'n8n',
     label: 'n8n',
-    description:
-      'Otomasi alur kerja tanpa koding (seperti Zapier): webhook, API, Google Sheets, Telegram, AI.',
+    description: tk(
+      'Otomasi alur kerja tanpa koding (seperti Zapier): webhook, API, Google Sheets, Telegram, AI.'
+    ),
     category: 'apps',
     options: [
       panelOption(5678),
-      portOption(5678, 'Port panel'),
-      domainOption(DOMAIN_HINT(5678)),
+      portOption(5678, tk('Port panel')),
+      domainOption(paramHint(DOMAIN_HINT_TEXT, { port: 5678 })),
       timezoneOption()
     ]
   },
@@ -68,20 +72,22 @@ export const giteaRecipe: Recipe = {
   meta: {
     id: 'gitea',
     label: 'Gitea',
-    description: 'Git server sendiri seperti GitHub: repo, issue, pull request, dan CI ringan.',
+    description: tk('Git server sendiri seperti GitHub: repo, issue, pull request, dan CI ringan.'),
     category: 'apps',
     options: [
       panelOption(3300),
-      portOption(3300, 'Port web'),
+      portOption(3300, tk('Port web')),
       {
         key: 'sshPort',
-        label: 'Port SSH Git',
+        label: tk('Port SSH Git'),
         type: 'text',
         default: '2222',
         placeholder: '2222',
-        hint: 'Untuk git clone lewat SSH. Bukan port 22, supaya tidak bentrok dengan SSH server.',
+        hint: tk(
+          'Untuk git clone lewat SSH. Bukan port 22, supaya tidak bentrok dengan SSH server.'
+        ),
         pattern: '^[0-9]{0,5}$',
-        patternMessage: 'Isi angka port 1–65535.'
+        patternMessage: tk('Isi angka port 1–65535.')
       }
     ]
   },
@@ -108,21 +114,24 @@ export const vaultwardenRecipe: Recipe = {
   meta: {
     id: 'vaultwarden',
     label: 'Vaultwarden',
-    description:
-      'Password manager sendiri, kompatibel dengan aplikasi dan ekstensi Bitwarden di HP dan browser.',
+    description: tk(
+      'Password manager sendiri, kompatibel dengan aplikasi dan ekstensi Bitwarden di HP dan browser.'
+    ),
     category: 'apps',
     options: [
       panelOption(8222),
-      portOption(8222, 'Port panel'),
-      domainOption(
-        'Wajib untuk dipakai dari HP atau aplikasi Bitwarden: Bitwarden hanya mau lewat HTTPS.'
-      ),
+      portOption(8222, tk('Port panel')),
+      domainOption({
+        hint: tk(
+          'Wajib untuk dipakai dari HP atau aplikasi Bitwarden: Bitwarden hanya mau lewat HTTPS.'
+        )
+      }),
       {
         key: 'signups',
-        label: 'Izinkan daftar akun baru',
+        label: tk('Izinkan daftar akun baru'),
         type: 'boolean',
         default: true,
-        hint: 'Matikan setelah akun Anda dibuat, lalu jalankan resep ini lagi.'
+        hint: tk('Matikan setelah akun Anda dibuat, lalu jalankan resep ini lagi.')
       }
     ]
   },
@@ -156,10 +165,11 @@ export const adminerRecipe: Recipe = {
   meta: {
     id: 'adminer',
     label: 'Adminer',
-    description:
-      'Kelola database PostgreSQL dan MariaDB/MySQL lewat browser (seperti phpMyAdmin, satu file ringan).',
+    description: tk(
+      'Kelola database PostgreSQL dan MariaDB/MySQL lewat browser (seperti phpMyAdmin, satu file ringan).'
+    ),
     category: 'apps',
-    options: [panelOption(8086), portOption(8086, 'Port panel')]
+    options: [panelOption(8086), portOption(8086, tk('Port panel'))]
   },
   tasks(v) {
     const publicPanel = v.text('panel') === 'public'

@@ -4,6 +4,7 @@ import type {
   CloudflareZone,
   RunSummary
 } from '@shared/types'
+import { t } from '../app/locale'
 import { dnsPayload, type CloudflareService } from '../services/cloudflare.service'
 
 /**
@@ -221,7 +222,7 @@ export async function runCloudflareTool(
 
   switch (name) {
     case 'cloudflare_overview': {
-      ctx.progress('Membaca domain dan tunnel Cloudflare', 'running')
+      ctx.progress(t('Membaca domain dan tunnel Cloudflare'), 'running')
       const [status, zones, tunnels, insight] = await Promise.all([
         cf.status(),
         cf.zones(),
@@ -231,7 +232,7 @@ export async function runCloudflareTool(
       const routes = await Promise.all(tunnels.map((t) => cf.routes(t.id).catch(() => [])))
       const blocked = insight?.hidden.filter((h) => h.state === 'no-access') ?? []
       const missing = insight?.hidden.filter((h) => h.state === 'missing') ?? []
-      ctx.progress('Membaca domain dan tunnel Cloudflare', 'done')
+      ctx.progress(t('Membaca domain dan tunnel Cloudflare'), 'done')
       return JSON.stringify({
         account: status.account?.name,
         domains: zones.map((z) => ({
@@ -271,12 +272,12 @@ export async function runCloudflareTool(
     }
     case 'cloudflare_dns_list': {
       const zone = await zoneByName(cf, args.domain)
-      ctx.progress(`Membaca DNS ${zone.name}`, 'running')
+      ctx.progress(t('Membaca DNS {name}', { name: zone.name }), 'running')
       const q = String(args.search ?? '').toLowerCase()
       const records = (await cf.listDns(zone.id)).filter(
         (r) => !q || `${r.name} ${r.content}`.toLowerCase().includes(q)
       )
-      ctx.progress(`Membaca DNS ${zone.name}`, 'done')
+      ctx.progress(t('Membaca DNS {name}', { name: zone.name }), 'done')
       return JSON.stringify(records.slice(0, 200))
     }
     case 'cloudflare_dns_save': {
@@ -295,12 +296,12 @@ export async function runCloudflareTool(
       }
       // Validasi dulu: input yang salah tidak perlu sampai ke kartu izin.
       const payload = dnsPayload(input, zone.name)
-      const label = `${id ? 'Ubah' : 'Tambah'} ${input.type} ${String(payload.name)} → ${input.content}${payload.proxied ? ' (proxy)' : ''}`
+      const label = `${id ? t('Ubah') : t('Tambah')} ${input.type} ${String(payload.name)} → ${input.content}${payload.proxied ? ' (proxy)' : ''}`
       const ok = await ctx.approve({
-        title: 'AI ingin mengubah DNS Cloudflare untuk',
+        title: t('AI ingin mengubah DNS Cloudflare untuk'),
         command: label,
         target: zone.name,
-        reason: id ? 'mengubah record DNS yang sudah ada' : ''
+        reason: id ? t('mengubah record DNS yang sudah ada') : ''
       })
       if (!ok) {
         ctx.progress(label, 'denied')
@@ -317,12 +318,12 @@ export async function runCloudflareTool(
       const record = (await cf.listDns(zone.id)).find((r) => r.id === id)
       if (!record)
         return `Record ${id} tidak ada di ${zone.name}. Baca ulang dengan cloudflare_dns_list.`
-      const label = `Hapus ${record.type} ${record.name} → ${record.content}`
+      const label = `${t('Hapus')} ${record.type} ${record.name} → ${record.content}`
       const ok = await ctx.approve({
-        title: 'AI ingin menghapus DNS Cloudflare di',
+        title: t('AI ingin menghapus DNS Cloudflare di'),
         command: label,
         target: zone.name,
-        reason: 'menghapus record DNS'
+        reason: t('menghapus record DNS')
       })
       if (!ok) {
         ctx.progress(label, 'denied')
@@ -334,9 +335,9 @@ export async function runCloudflareTool(
     }
     case 'cloudflare_tunnel_create': {
       const tunnelName = String(args.name ?? '').trim()
-      const label = `Buat tunnel ${tunnelName}`
+      const label = t('Buat tunnel {name}', { name: tunnelName })
       const ok = await ctx.approve({
-        title: 'AI ingin membuat',
+        title: t('AI ingin membuat tunnel di'),
         command: label,
         target: 'Cloudflare',
         reason: ''
@@ -361,12 +362,16 @@ export async function runCloudflareTool(
         .replace(new RegExp(`\\.?${zone.name.replace(/\./g, '\\.')}$`), '')
       const hostname = sub && sub !== '@' ? `${sub}.${zone.name}` : zone.name
       const overwrite = Boolean(args.overwrite_dns)
-      const label = `Rute ${hostname} → ${String(args.service ?? '')} (tunnel ${tunnel.name})`
+      const label = t('Rute {hostname} → {service} (tunnel {tunnel})', {
+        hostname,
+        service: String(args.service ?? ''),
+        tunnel: tunnel.name
+      })
       const ok = await ctx.approve({
-        title: 'AI ingin menambah rute Cloudflare Tunnel',
+        title: t('AI ingin menambah rute Cloudflare Tunnel'),
         command: label,
         target: zone.name,
-        reason: overwrite ? 'menimpa record DNS yang sudah ada' : ''
+        reason: overwrite ? t('menimpa record DNS yang sudah ada') : ''
       })
       if (!ok) {
         ctx.progress(label, 'denied')
@@ -394,12 +399,15 @@ export async function runCloudflareTool(
         .trim()
         .toLowerCase()
       const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
-      const label = `Hapus rute ${hostname}${path ? ` (path ${path})` : ''} dari tunnel ${tunnel.name}`
+      const label = t('Hapus rute {route} dari tunnel {tunnel}', {
+        route: `${hostname}${path ? ` (path ${path})` : ''}`,
+        tunnel: tunnel.name
+      })
       const ok = await ctx.approve({
-        title: 'AI ingin menghapus rute Cloudflare Tunnel',
+        title: t('AI ingin menghapus rute Cloudflare Tunnel'),
         command: label,
         target: hostname,
-        reason: 'menghapus rute domain'
+        reason: t('menghapus rute domain')
       })
       if (!ok) {
         ctx.progress(label, 'denied')
@@ -412,9 +420,9 @@ export async function runCloudflareTool(
     case 'cloudflare_install': {
       const tunnel = await tunnelByName(cf, args.tunnel)
       const target = String(args.target ?? '').trim()
-      const label = `Pasang cloudflared untuk tunnel ${tunnel.name}`
+      const label = t('Pasang cloudflared untuk tunnel {name}', { name: tunnel.name })
       const ok = await ctx.approve({
-        title: 'AI ingin menjalankan di',
+        title: t('AI ingin memasang cloudflared di'),
         command: label,
         target,
         reason: ''
@@ -435,12 +443,12 @@ export async function runCloudflareTool(
         key === 'always_use_https'
           ? args.value === true || args.value === 'true' || args.value === 'on'
           : String(args.value ?? '')
-      const label = `${key === 'ssl' ? 'Mode SSL' : 'Selalu HTTPS'} → ${String(value)}`
+      const label = `${key === 'ssl' ? t('Mode SSL') : t('Selalu HTTPS')} → ${String(value)}`
       const ok = await ctx.approve({
-        title: 'AI ingin mengubah pengaturan Cloudflare untuk',
+        title: t('AI ingin mengubah pengaturan Cloudflare untuk'),
         command: label,
         target: zone.name,
-        reason: 'mengubah pengaturan SSL/HTTPS domain'
+        reason: t('mengubah pengaturan SSL/HTTPS domain')
       })
       if (!ok) {
         ctx.progress(label, 'denied')

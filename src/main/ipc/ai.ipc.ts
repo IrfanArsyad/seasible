@@ -11,6 +11,7 @@ import type { ChatHistoryService } from '../services/chat-history.service'
 import type { ActionLogService } from '../services/action-log.service'
 import type { MemoryService } from '../services/memory.service'
 import type { SkillService } from '../services/skill.service'
+import { t } from '../app/locale'
 import { handle } from './handle'
 
 export function registerAiIpc(
@@ -41,7 +42,7 @@ export function registerAiIpc(
   handle(ch.historyGet, (id: string) => chats.get(String(id)))
   handle(ch.historySave, (record: AiChatRecord) => {
     if (!record || typeof record !== 'object' || !Array.isArray(record.messages))
-      throw new Error('Percakapan tidak valid.')
+      throw new Error(t('Percakapan tidak valid.'))
     return chats.save({
       ...record,
       id: String(record.id),
@@ -55,13 +56,13 @@ export function registerAiIpc(
   handle(ch.skillsList, () => skills.list())
   handle(ch.skillsGet, (name: string) => skills.get(String(name)))
   handle(ch.skillsSave, (skill: AiSkillInput) => {
-    if (!skill || typeof skill !== 'object') throw new Error('Data skill tidak valid.')
+    if (!skill || typeof skill !== 'object') throw new Error(t('Data skill tidak valid.'))
     return skills.save(skill)
   })
   handle(ch.skillsRemove, (name: string) => skills.remove(String(name)))
   handle(ch.memoryList, () => memory.list())
   handle(ch.memorySave, (note: AiMemoryNoteInput) => {
-    if (!note || typeof note !== 'object') throw new Error('Catatan tidak valid.')
+    if (!note || typeof note !== 'object') throw new Error(t('Catatan tidak valid.'))
     return memory.save(
       {
         id: note.id ? String(note.id) : undefined,

@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import type { RecipeCategory } from '@shared/types'
 import type { IconName } from '../components/ui/Icon.svelte'
 import { HUE_TILE, type Hue } from './hues'
@@ -104,18 +105,19 @@ export const CATEGORY_ORDER = (Object.keys(CATEGORY_RANK) as RecipeCategory[]).s
   (a, b) => CATEGORY_RANK[a] - CATEGORY_RANK[b]
 )
 
+/** Nama kategori, ditandai `tk()`: tampilkan dengan `t(CATEGORY_LABELS[kategori])`. */
 export const CATEGORY_LABELS: Record<RecipeCategory, string> = {
-  system: 'Sistem',
-  security: 'Keamanan & firewall',
+  system: tk('Sistem'),
+  security: tk('Keamanan & firewall'),
   webserver: 'Web server',
-  runtime: 'Bahasa & runtime',
-  database: 'Database',
+  runtime: tk('Bahasa & runtime'),
+  database: tk('Database'),
   tools: 'Tools',
-  network: 'VPN & jaringan',
+  network: tk('VPN & jaringan'),
   email: 'Email',
-  monitoring: 'Pemantauan',
-  apps: 'Aplikasi',
-  actions: 'Aksi'
+  monitoring: tk('Pemantauan'),
+  apps: tk('Aplikasi'),
+  actions: tk('Aksi')
 }
 
 export function recipeVisual(id: string, category: RecipeCategory): Visual {

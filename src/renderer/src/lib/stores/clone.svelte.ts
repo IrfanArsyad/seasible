@@ -1,4 +1,5 @@
 import { dockerNote } from '@shared/clone-db'
+import { tk, translate, type TranslateParams } from '@shared/i18n'
 import type {
   CloneAgent,
   CloneAgentStatus,
@@ -29,6 +30,10 @@ export interface CloneDbRow {
 
 export interface CloneCheck {
   tone: 'danger' | 'warning'
+  /** Kunci terjemahan dan parameternya; tampilkan dengan `t(key, params)`. */
+  key: string
+  params: TranslateParams
+  /** Teks bahasa Indonesia, untuk konteks Asisten AI. */
   text: string
 }
 
@@ -88,36 +93,56 @@ class CloneStore {
     const target = this.target
     if (!scan || !target) return []
     const list: CloneCheck[] = []
+    const add = (tone: CloneCheck['tone'], key: string, params: TranslateParams): void => {
+      list.push({ tone, key, params, text: translate('id', key, params) })
+    }
+    const os = { from: scan.os.pretty, to: target.os.pretty }
     if (scan.os.arch && target.os.arch && scan.os.arch !== target.os.arch)
-      list.push({
-        tone: 'danger',
-        text: `Arsitektur berbeda (${scan.os.arch} → ${target.os.arch}). Program dan paket tidak bisa dipindah ke arsitektur lain.`
-      })
+      add(
+        'danger',
+        tk(
+          'Arsitektur berbeda ({from} → {to}). Program dan paket tidak bisa dipindah ke arsitektur lain.'
+        ),
+        { from: scan.os.arch, to: target.os.arch }
+      )
     if (scan.os.id !== target.os.id)
-      list.push({
-        tone: 'danger',
-        text: `Sistem operasi berbeda (${scan.os.pretty} → ${target.os.pretty}). Pasang ${scan.os.pretty} di server baru supaya paket dan konfigurasi cocok.`
-      })
+      add(
+        'danger',
+        tk(
+          'Sistem operasi berbeda ({from} → {to}). Pasang {from} di server baru supaya paket dan konfigurasi cocok.'
+        ),
+        os
+      )
     else if (scan.os.version !== target.os.version)
-      list.push({
-        tone: 'warning',
-        text: `Versi berbeda (${scan.os.pretty} → ${target.os.pretty}). Sebagian paket bisa berganti nama atau versi (misalnya PHP atau PostgreSQL); yang tidak tersedia dilewati dan dilaporkan. Paling aman memakai versi yang sama.`
-      })
+      add(
+        'warning',
+        tk(
+          'Versi berbeda ({from} → {to}). Sebagian paket bisa berganti nama atau versi (misalnya PHP atau PostgreSQL); yang tidak tersedia dilewati dan dilaporkan. Paling aman memakai versi yang sama.'
+        ),
+        os
+      )
     if (this.selectedKb > target.freeKb)
-      list.push({
-        tone: 'danger',
-        text: `Ruang disk server baru tidak cukup: perlu sekitar ${formatKb(this.selectedKb)}, tersedia ${formatKb(target.freeKb)}.`
-      })
+      add(
+        'danger',
+        tk('Ruang disk server baru tidak cukup: perlu sekitar {need}, tersedia {free}.'),
+        { need: formatKb(this.selectedKb), free: formatKb(target.freeKb) }
+      )
     if (target.existingData.length)
-      list.push({
-        tone: 'warning',
-        text: `Server baru sudah berisi data (${target.existingData.join(', ')}). File dengan nama sama akan ditimpa isi server lama.`
-      })
+      add(
+        'warning',
+        tk(
+          'Server baru sudah berisi data ({list}). File dengan nama sama akan ditimpa isi server lama.'
+        ),
+        { list: target.existingData.join(', ') }
+      )
     if (target.manualPackages > 60)
-      list.push({
-        tone: 'warning',
-        text: `Server baru tampaknya sudah dipakai (${target.manualPackages} paket dipasang manual). Clone paling aman ke server yang masih kosong.`
-      })
+      add(
+        'warning',
+        tk(
+          'Server baru tampaknya sudah dipakai ({n} paket dipasang manual). Clone paling aman ke server yang masih kosong.'
+        ),
+        { n: target.manualPackages }
+      )
     return list
   })
 
@@ -267,10 +292,12 @@ class CloneStore {
   /** Clone berhenti karena server baru kehilangan akses root (sudoers tertimpa clone versi lama). */
   noRoot = $derived(
     this.job?.status === 'failed' &&
-      this.job.steps.some((s) => s.status === 'failed' && /Butuh akses root/.test(s.detail ?? ''))
+      this.job.steps.some(
+        (s) => s.status === 'failed' && /Butuh akses root|Root access required/.test(s.detail ?? '')
+      )
   )
   /** Server baru yang dipilih tidak punya akses root saat diperiksa. */
-  targetNoRoot = $derived(/Butuh akses root/.test(this.targetError ?? ''))
+  targetNoRoot = $derived(/Butuh akses root|Root access required/.test(this.targetError ?? ''))
   repairing = $state(false)
 
   /** Ulangi satu langkah; progres datang lewat onProgress. */

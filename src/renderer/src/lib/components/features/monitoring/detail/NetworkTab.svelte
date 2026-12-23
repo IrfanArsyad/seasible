@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { InspectPort } from '@shared/types'
+  import { t } from '../../../../i18n/index.svelte'
   import { formatKb } from '../../../../utils/format'
   import { Badge, DataTable, EmptyState, SectionLabel, type Column } from '../../../ui'
   import FilterChips from './FilterChips.svelte'
@@ -10,20 +11,20 @@
 
   let scope = $state<'all' | 'public' | 'local'>('all')
 
-  const portColumns: Column[] = [
+  const portColumns: Column[] = $derived([
     { key: 'port', label: 'Port', class: 'w-20 tabular-nums' },
-    { key: 'proto', label: 'Protokol', class: 'w-20' },
-    { key: 'address', label: 'Alamat' },
-    { key: 'scope', label: 'Akses', class: 'w-24' },
-    { key: 'process', label: 'Proses' }
-  ]
-  const ifaceColumns: Column[] = [
+    { key: 'proto', label: t('Protokol'), class: 'w-20' },
+    { key: 'address', label: t('Alamat') },
+    { key: 'scope', label: t('Akses'), class: 'w-24' },
+    { key: 'process', label: t('Proses') }
+  ])
+  const ifaceColumns: Column[] = $derived([
     { key: 'name', label: 'Interface', class: 'w-32' },
-    { key: 'state', label: 'Status', class: 'w-20' },
-    { key: 'addresses', label: 'Alamat', class: 'w-full max-w-0' },
-    { key: 'rx', label: 'Diterima', class: 'w-24 text-right tabular-nums' },
-    { key: 'tx', label: 'Dikirim', class: 'w-24 text-right tabular-nums' }
-  ]
+    { key: 'state', label: t('Status'), class: 'w-20' },
+    { key: 'addresses', label: t('Alamat'), class: 'w-full max-w-0' },
+    { key: 'rx', label: t('Diterima'), class: 'w-24 text-right tabular-nums' },
+    { key: 'tx', label: t('Dikirim'), class: 'w-24 text-right tabular-nums' }
+  ])
 
   /** Nama layanan umum untuk port terkenal, supaya mudah dikenali. */
   const KNOWN: Record<number, string> = {
@@ -51,15 +52,15 @@
     <FilterChips
       bind:value={scope}
       options={[
-        { id: 'all', label: 'Semua port', count: ports.length },
-        { id: 'public', label: 'Terbuka keluar', count: ports.filter((p) => !p.local).length },
-        { id: 'local', label: 'Hanya lokal', count: ports.filter((p) => p.local).length }
+        { id: 'all', label: t('Semua port'), count: ports.length },
+        { id: 'public', label: t('Terbuka keluar'), count: ports.filter((p) => !p.local).length },
+        { id: 'local', label: t('Hanya lokal'), count: ports.filter((p) => p.local).length }
       ]}
     />
   {/snippet}
   {#snippet children(data)}
     <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {#each [['Gateway', data.gateway || '–'], ['DNS', data.dns?.join(', ') || '–'], ['Koneksi TCP aktif', String(data.connections ?? 0)], ['Interface aktif', String(data.interfaces?.filter((i) => i.state === 'UP').length ?? 0)]] as [label, value] (label)}
+      {#each [['Gateway', data.gateway || '–'], ['DNS', data.dns?.join(', ') || '–'], [t('Koneksi TCP aktif'), String(data.connections ?? 0)], [t('Interface aktif'), String(data.interfaces?.filter((i) => i.state === 'UP').length ?? 0)]] as [label, value] (label)}
         <div class="rounded-lg border border-border px-3 py-2.5">
           <dt class="text-[11px] text-zinc-500">{label}</dt>
           <dd class="mt-0.5 truncate font-mono text-[13px] text-zinc-100" title={value}>
@@ -70,7 +71,7 @@
     </dl>
 
     <section class="flex flex-col gap-2">
-      <SectionLabel>Port yang mendengarkan</SectionLabel>
+      <SectionLabel>{t('Port yang mendengarkan')}</SectionLabel>
       <div class="overflow-hidden rounded-lg border border-border">
         <DataTable
           dense
@@ -89,26 +90,29 @@
             {:else if column.key === 'address'}
               <span class="font-mono text-xs text-zinc-300">{p.address}</span>
             {:else if column.key === 'scope'}
-              <Badge tone={p.local ? 'neutral' : 'info'}>{p.local ? 'Lokal' : 'Publik'}</Badge>
+              <Badge tone={p.local ? 'neutral' : 'info'}>
+                {p.local ? t('Lokal') : t('Publik')}
+              </Badge>
             {:else}
               {#if p.process}
                 <span class="font-mono text-xs text-zinc-200">{p.process}</span>
                 <span class="ml-1 text-[11px] text-zinc-500">{p.pid}</span>
               {:else}
                 <span class="text-[11px] text-zinc-600">
-                  {data.root ? '–' : 'butuh root'}
+                  {data.root ? '–' : t('butuh root')}
                 </span>
               {/if}
             {/if}
           {/snippet}
           {#snippet empty()}
-            <EmptyState compact icon="network" title="Tidak ada port yang mendengarkan" />
+            <EmptyState compact icon="network" title={t('Tidak ada port yang mendengarkan')} />
           {/snippet}
         </DataTable>
       </div>
       <p class="text-[11px] text-zinc-600">
-        "Publik" berarti port mendengarkan di semua alamat atau alamat luar. Apakah benar bisa
-        diakses dari internet tergantung firewall (lihat tab Keamanan).
+        {t(
+          '"Publik" berarti port mendengarkan di semua alamat atau alamat luar. Apakah benar bisa diakses dari internet tergantung firewall (lihat tab Keamanan).'
+        )}
       </p>
     </section>
 

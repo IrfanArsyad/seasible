@@ -1,6 +1,7 @@
 import type { Unsubscribe } from '@shared/ipc'
 import type { UpdateStatus } from '@shared/types'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 import { toast } from './toast.svelte'
 
 /** Status update aplikasi dari GitHub Releases. */
@@ -27,7 +28,7 @@ class UpdateStore {
       this.dialogOpen = true
     if (status.state === 'ready' && before !== 'ready') this.dialogOpen = true
     if (status.state === 'error' && before === 'downloading')
-      toast.error('Gagal mengunduh update', status.error)
+      toast.error(t('Gagal mengunduh update'), status.error)
   }
 
   /** Buka dialog lagi, misalnya dari tombol di sidebar. */
@@ -52,14 +53,15 @@ class UpdateStore {
     try {
       const status = await api.app.checkUpdate()
       this.status = status
-      if (status.state === 'unsupported') toast.info('Update otomatis hanya untuk versi terpasang.')
+      if (status.state === 'unsupported')
+        toast.info(t('Update otomatis hanya untuk versi terpasang.'))
       else if (status.state === 'latest')
         toast.success(
-          `Seasible ${status.current} sudah terbaru.`,
-          'Belum ada versi baru yang diterbitkan.'
+          t('Seasible {version} sudah terbaru.', { version: status.current }),
+          t('Belum ada versi baru yang diterbitkan.')
         )
       else if (status.state === 'available' || status.state === 'ready') this.dialogOpen = true
-      else if (status.state === 'error') toast.error('Gagal mengecek update', status.error)
+      else if (status.state === 'error') toast.error(t('Gagal mengecek update'), status.error)
     } finally {
       this.checking = false
     }

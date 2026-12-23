@@ -13,6 +13,7 @@ import type {
 } from '@shared/types'
 import { toMessage } from '@shared/errors'
 import { api } from '../api/client'
+import { t } from '../i18n/index.svelte'
 
 /** State halaman Cloudflare: koneksi akun, domain, tunnel, dan rute tunnel terpilih. */
 class CloudflareStore {
@@ -159,7 +160,7 @@ class CloudflareStore {
 
   async saveDns(input: Omit<CloudflareDnsInput, 'zoneId'>): Promise<CloudflareDnsRecord> {
     const zoneId = this.selectedZoneId
-    if (!zoneId) throw new Error('Pilih domain dulu.')
+    if (!zoneId) throw new Error(t('Pilih domain dulu.'))
     const record = await api.cloudflare.saveDns({ ...input, zoneId })
     if (this.selectedZoneId === zoneId) {
       const rest = this.records.filter((r) => r.id !== record.id)

@@ -3,7 +3,7 @@
  * termasuk tanda baca dan parameter `{nama}`. Test `i18n.test.ts` memastikan setiap teks yang
  * dibungkus `t()` atau `tk()` punya terjemahan di sini dengan parameter yang sama.
  */
-export const EN: Record<string, string> = {
+export const CORE: Record<string, string> = {
   /* ---------- Menu utama ---------- */
   Kelola: 'Manage',
   Otomasi: 'Automation',
@@ -138,8 +138,8 @@ export const EN: Record<string, string> = {
   Tampilan: 'Appearance',
   'Tersimpan otomatis di komputer ini.': 'Saved automatically on this computer.',
   Tema: 'Theme',
-  'Menu, judul halaman, dan komponen umum sudah diterjemahkan. Bagian yang belum diterjemahkan tetap tampil dalam bahasa Indonesia.':
-    'Menus, page titles, and common components are translated. Parts not translated yet are shown in Indonesian.',
+  'Berlaku untuk seluruh aplikasi. Output perintah dan data dari server tampil apa adanya.':
+    'Applies to the whole app. Command output and server data are shown as is.',
   'Ikuti sistem': 'Follow system',
   Terang: 'Light',
   Gelap: 'Dark',

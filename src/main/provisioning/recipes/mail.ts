@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import { accessInfo, ensureDocker, HOST_ADDRESS, type AnsibleTask, type Recipe } from '../recipe'
 
 /**
@@ -15,11 +16,11 @@ const MAIL_PORTS = [25, 465, 587, 993]
 
 const DOMAIN = {
   pattern: '^([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$|^$',
-  patternMessage: 'Isi domain saja, misalnya contoh.com.'
+  patternMessage: tk('Isi domain saja, misalnya contoh.com.')
 }
 const PASSWORD = {
   pattern: '^[A-Za-z0-9._~!@#%^*+=-]*$',
-  patternMessage: 'Gunakan huruf, angka, dan . _ ~ ! @ # % ^ * + = -'
+  patternMessage: tk('Gunakan huruf, angka, dan . _ ~ ! @ # % ^ * + = -')
 }
 
 /** Skrip idempoten: siapkan password, bereskan bentrok port, lalu jalankan container. */
@@ -80,36 +81,41 @@ export const stalwartRecipe: Recipe = {
   meta: {
     id: 'stalwart',
     label: 'Mail server (Stalwart)',
-    description:
-      'Email open source untuk domain sendiri: SMTP, IMAP, DKIM, anti-spam, dan panel admin web. Docker dipasang otomatis.',
+    description: tk(
+      'Email open source untuk domain sendiri: SMTP, IMAP, DKIM, anti-spam, dan panel admin web. Docker dipasang otomatis.'
+    ),
     category: 'email',
     options: [
       {
         key: 'domain',
-        label: 'Domain email',
+        label: tk('Domain email'),
         type: 'text',
         default: '',
-        placeholder: 'contoh.com',
-        hint: 'Alamat email nanti berbentuk nama@domain ini. Server mail memakai mail.<domain>.',
+        placeholder: tk('contoh.com'),
+        hint: tk(
+          'Alamat email nanti berbentuk nama@domain ini. Server mail memakai mail.<domain>.'
+        ),
         ...DOMAIN
       },
       {
         key: 'adminPassword',
-        label: 'Password admin panel',
+        label: tk('Password admin panel'),
         type: 'text',
         default: '',
-        hint: 'Kosongkan untuk dibuatkan acak. Password ditampilkan di info akses setelah selesai.',
+        hint: tk(
+          'Kosongkan untuk dibuatkan acak. Password ditampilkan di info akses setelah selesai.'
+        ),
         ...PASSWORD
       },
       {
         key: 'webPort',
-        label: 'Port HTTPS web',
+        label: tk('Port HTTPS web'),
         type: 'text',
         default: '',
-        placeholder: 'otomatis',
-        hint: 'Kosongkan: 443, atau 8443 bila 443 sudah dipakai Nginx/Caddy.',
+        placeholder: tk('otomatis'),
+        hint: tk('Kosongkan: 443, atau 8443 bila 443 sudah dipakai Nginx/Caddy.'),
         pattern: '^[0-9]{0,5}$',
-        patternMessage: 'Isi angka port.'
+        patternMessage: tk('Isi angka port.')
       }
     ]
   },

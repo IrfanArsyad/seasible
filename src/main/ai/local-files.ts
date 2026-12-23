@@ -1,6 +1,7 @@
 import { access, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, resolve, sep } from 'node:path'
+import { t } from '../app/locale'
 
 /**
  * File di komputer ini (Windows), untuk asisten: melihat isi folder/drive dan memilih file
@@ -39,7 +40,7 @@ export function localPath(raw: unknown, home = homedir()): string {
   let value = String(raw ?? '')
     .trim()
     .replace(/^["']|["']$/g, '')
-  if (/[\0\n\r]/.test(value)) throw new Error('Path berisi karakter yang tidak valid.')
+  if (/[\0\n\r]/.test(value)) throw new Error(t('Path berisi karakter yang tidak valid.'))
   if (value === '~' || /^~[\\/]/.test(value)) value = join(home, value.slice(1))
   // "D:" saja berarti akar drive D.
   if (/^[a-z]:$/i.test(value)) value += sep

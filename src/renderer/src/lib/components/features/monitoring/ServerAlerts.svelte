@@ -1,15 +1,46 @@
 <script lang="ts">
+  import { tk } from '@shared/i18n'
   import type { ServerAlertKind } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { alerts } from '../../../stores/alerts.svelte'
   import { router } from '../../../stores/router.svelte'
   import { formatRelative } from '../../../utils/format'
   import { Button, Icon, type IconName } from '../../ui'
 
-  const KINDS: Record<ServerAlertKind, { icon: IconName; label: string; tone: string }> = {
-    offline: { icon: 'power', label: 'offline', tone: 'text-red-400' },
-    disk: { icon: 'drive', label: 'disk hampir penuh', tone: 'text-amber-400' },
-    memory: { icon: 'activity', label: 'RAM tinggi', tone: 'text-amber-400' },
-    service: { icon: 'alert', label: 'service gagal', tone: 'text-orange-400' }
+  /** Ringkasan per jenis: `one` untuk satu masalah, `summary` berisi `{n}` untuk jumlahnya. */
+  const KINDS: Record<
+    ServerAlertKind,
+    {
+      icon: IconName
+      one: string
+      summary: string
+      tone: string
+    }
+  > = {
+    offline: {
+      icon: 'power',
+      one: tk('1 offline'),
+      summary: tk('{n} offline'),
+      tone: 'text-red-400'
+    },
+    disk: {
+      icon: 'drive',
+      one: tk('1 disk hampir penuh'),
+      summary: tk('{n} disk hampir penuh'),
+      tone: 'text-amber-400'
+    },
+    memory: {
+      icon: 'activity',
+      one: tk('1 RAM tinggi'),
+      summary: tk('{n} RAM tinggi'),
+      tone: 'text-amber-400'
+    },
+    service: {
+      icon: 'alert',
+      one: tk('1 service gagal'),
+      summary: tk('{n} service gagal'),
+      tone: 'text-orange-400'
+    }
   }
   const ORDER: ServerAlertKind[] = ['offline', 'service', 'disk', 'memory']
 
@@ -54,7 +85,7 @@
 {#if alerts.active.length}
   <section
     class="overflow-hidden rounded-lg border border-amber-500/30 bg-amber-500/[0.06]"
-    aria-label="Masalah server aktif"
+    aria-label={t('Masalah server aktif')}
   >
     <div class="flex items-center gap-1 py-1 pr-1.5 pl-3">
       <button
@@ -65,25 +96,32 @@
       >
         <Icon name="alert" class="size-4 shrink-0 text-amber-400" />
         <span class="shrink-0 text-[13px] font-semibold text-zinc-100">
-          {alerts.active.length} masalah di {hostCount} server
+          {alerts.active.length === 1
+            ? t('1 masalah di 1 server')
+            : hostCount === 1
+              ? t('{n} masalah di 1 server', { n: alerts.active.length })
+              : t('{n} masalah di {hosts} server', { n: alerts.active.length, hosts: hostCount })}
         </span>
         <span class="flex min-w-0 items-center gap-3 overflow-hidden text-xs text-zinc-400">
           {#each summary as item (item.kind)}
             <span class="flex shrink-0 items-center gap-1">
               <Icon name={KINDS[item.kind].icon} class={['size-3', KINDS[item.kind].tone]} />
-              {item.count}
-              {KINDS[item.kind].label}
+              {item.count === 1
+                ? t(KINDS[item.kind].one)
+                : t(KINDS[item.kind].summary, { n: item.count })}
             </span>
           {/each}
         </span>
         <span
           class="ml-auto shrink-0 pl-2 text-xs whitespace-nowrap text-zinc-500"
-          title="Dicek ulang di latar secara berkala dan setiap kali halaman Monitoring refresh. Masalah hilang sendiri begitu beres."
+          title={t(
+            'Dicek ulang di latar secara berkala dan setiap kali halaman Monitoring refresh. Masalah hilang sendiri begitu beres.'
+          )}
         >
-          {checkedAt ? `dicek ${ago(checkedAt)}` : 'dipantau di latar'}
+          {checkedAt ? t('dicek {ago}', { ago: ago(checkedAt) }) : t('dipantau di latar')}
         </span>
         <span class="flex shrink-0 items-center gap-1 text-xs font-medium text-zinc-300">
-          {open ? 'Tutup' : 'Lihat'}
+          {open ? t('Tutup') : t('Lihat')}
           <Icon
             name="chevronDown"
             class={['size-3.5 transition-transform', open && 'rotate-180']}
@@ -94,7 +132,7 @@
         size="icon-sm"
         variant="ghost"
         icon="refresh"
-        tooltip="Cek ulang sekarang"
+        tooltip={t('Cek ulang sekarang')}
         loading={alerts.checking}
         onclick={() => void alerts.check()}
       />
@@ -102,7 +140,7 @@
         size="icon-sm"
         variant="ghost"
         icon="settings"
-        tooltip="Atur notifikasi"
+        tooltip={t('Atur notifikasi')}
         onclick={() => router.go('settings', 'alerts')}
       />
     </div>
@@ -121,13 +159,13 @@
               <span class="text-xs text-zinc-500">· {alert.detail}</span>
             </p>
             <span class="shrink-0 text-[11px] text-zinc-500 tabular-nums">
-              sejak {ago(alert.at)}
+              {t('sejak {ago}', { ago: ago(alert.at) })}
             </span>
             <Button
               size="icon-sm"
               variant="ghost"
               icon="sparkle"
-              tooltip="Diagnosa dengan asisten AI"
+              tooltip={t('Diagnosa dengan asisten AI')}
               class="text-primary-400"
               onclick={() => alerts.diagnose(alert)}
             />

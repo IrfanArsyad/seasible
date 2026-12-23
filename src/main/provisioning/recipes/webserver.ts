@@ -1,18 +1,19 @@
+import { tk } from '@shared/i18n'
 import { aptInstall, serviceRunning, type AnsibleTask, type Recipe } from '../recipe'
 
 export const nginxRecipe: Recipe = {
   meta: {
     id: 'nginx',
     label: 'Nginx',
-    description: 'Web server dan reverse proxy.',
+    description: tk('Web server dan reverse proxy.'),
     category: 'webserver',
     options: [
       {
         key: 'removeDefault',
-        label: 'Hapus situs default',
+        label: tk('Hapus situs default'),
         type: 'boolean',
         default: false,
-        hint: 'Menghapus halaman "Welcome to nginx".'
+        hint: tk('Menghapus halaman "Welcome to nginx".')
       }
     ]
   },
@@ -39,7 +40,7 @@ export const certbotRecipe: Recipe = {
   meta: {
     id: 'certbot',
     label: "Certbot (Let's Encrypt)",
-    description: 'Sertifikat SSL gratis untuk Nginx. Domain harus sudah mengarah ke server.',
+    description: tk('Sertifikat SSL gratis untuk Nginx. Domain harus sudah mengarah ke server.'),
     category: 'webserver',
     options: [
       {
@@ -47,19 +48,19 @@ export const certbotRecipe: Recipe = {
         label: 'Domain',
         type: 'text',
         default: '',
-        placeholder: 'contoh.com, www.contoh.com',
-        hint: 'Kosongkan untuk memasang Certbot saja tanpa membuat sertifikat.',
+        placeholder: tk('contoh.com, www.contoh.com'),
+        hint: tk('Kosongkan untuk memasang Certbot saja tanpa membuat sertifikat.'),
         pattern: '^[A-Za-z0-9.,\\s-]*$',
-        patternMessage: 'Pisahkan domain dengan koma.'
+        patternMessage: tk('Pisahkan domain dengan koma.')
       },
       {
         key: 'email',
-        label: 'Email notifikasi',
+        label: tk('Email notifikasi'),
         type: 'text',
         default: '',
-        placeholder: 'admin@contoh.com',
+        placeholder: tk('admin@contoh.com'),
         pattern: '^([^\\s@]+@[^\\s@]+\\.[^\\s@]+)?$',
-        patternMessage: 'Format email tidak valid.'
+        patternMessage: tk('Format email tidak valid.')
       }
     ]
   },

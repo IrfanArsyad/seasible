@@ -5,6 +5,7 @@ import type { Host, HostAuthMethod } from '@shared/types'
 import { pickDefaultKeys } from '@shared/ssh-keys'
 import { listPrivateKeys, PASSPHRASE_FIX_HOST, readPrivateKey } from './key-files'
 import { SshIssueError, SshNetworkError } from './issue'
+import { t } from '../app/locale'
 import type { HostKeyVerifier } from './known-hosts'
 
 const WINDOWS_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
@@ -41,22 +42,29 @@ export function describeSshError(
   if (NETWORK_CODES.has(code) || /timed out/i.test(message)) {
     const reason =
       code === 'ECONNREFUSED'
-        ? 'koneksi ditolak, port SSH tertutup atau salah'
+        ? t('koneksi ditolak, port SSH tertutup atau salah')
         : code === 'ENOTFOUND' || code === 'EAI_AGAIN'
-          ? 'alamat tidak ditemukan'
+          ? t('alamat tidak ditemukan')
           : code === 'EHOSTUNREACH' || code === 'ENETUNREACH'
-            ? 'host tidak terjangkau dari jaringan ini'
-            : 'waktu habis. Biasanya sementara, coba lagi sebentar. Bila sering terjadi, host mati, port SSH diblokir firewall, atau IP Anda dibatasi sementara (ufw limit / fail2ban) karena terlalu banyak koneksi'
+            ? t('host tidak terjangkau dari jaringan ini')
+            : t(
+                'waktu habis. Biasanya sementara, coba lagi sebentar. Bila sering terjadi, host mati, port SSH diblokir firewall, atau IP Anda dibatasi sementara (ufw limit / fail2ban) karena terlalu banyak koneksi'
+              )
     return new SshNetworkError(`${target}: ${reason}.`, { cause: error })
   }
   if (err?.level === 'client-authentication' || /authentication methods failed/i.test(message)) {
     const advice = {
-      key: 'Periksa user SSH dan private key.',
-      password:
-        'Periksa user dan password SSH. Bila keduanya benar, server mungkin menolak login password (PasswordAuthentication no di /etc/ssh/sshd_config); pakai SSH key.',
-      both: 'Key dan password sama-sama ditolak. Periksa user SSH, private key, dan password.'
-    }[auth]
-    return new SshIssueError('auth', `${target}: login ditolak. ${advice}`, { cause: error })
+      key: () => t('Periksa user SSH dan private key.'),
+      password: () =>
+        t(
+          'Periksa user dan password SSH. Bila keduanya benar, server mungkin menolak login password (PasswordAuthentication no di /etc/ssh/sshd_config); pakai SSH key.'
+        ),
+      both: () =>
+        t('Key dan password sama-sama ditolak. Periksa user SSH, private key, dan password.')
+    }[auth]()
+    return new SshIssueError('auth', `${target}: ${t('login ditolak.')} ${advice}`, {
+      cause: error
+    })
   }
   return new Error(`${target}: ${message}`, { cause: error })
 }
@@ -181,7 +189,9 @@ async function keyConfig(
   if (!agent && !fallback) {
     if (locked) throw lockedDefaultKey(locked.name)
     throw new Error(
-      'Host ini belum memakai private key, dan tidak ada key default (id_ed25519, id_rsa) atau ssh-agent di komputer ini. Pilih private key, atau login dengan password, lewat Edit host.'
+      t(
+        'Host ini belum memakai private key, dan tidak ada key default (id_ed25519, id_rsa) atau ssh-agent di komputer ini. Pilih private key, atau login dengan password, lewat Edit host.'
+      )
     )
   }
   return { agent, privateKey: fallback ? await readPrivateKey(fallback.path) : undefined }
@@ -191,7 +201,7 @@ async function keyConfig(
 export function missingPassword(options?: ErrorOptions): SshIssueError {
   return new SshIssueError(
     'auth',
-    'Host ini login dengan password, tetapi password SSH belum diisi. Isi lewat Edit host.',
+    t('Host ini login dengan password, tetapi password SSH belum diisi. Isi lewat Edit host.'),
     options
   )
 }
@@ -200,7 +210,7 @@ export function missingPassword(options?: ErrorOptions): SshIssueError {
 export function lockedDefaultKey(name: string, options?: ErrorOptions): SshIssueError {
   return new SshIssueError(
     'passphrase',
-    `Host ini belum memilih private key, jadi Seasible memakai key default ${name}, yang dikunci passphrase. ${PASSPHRASE_FIX_HOST}`,
+    `${t('Host ini belum memilih private key, jadi Seasible memakai key default {name}, yang dikunci passphrase.', { name })} ${t(PASSPHRASE_FIX_HOST)}`,
     options
   )
 }
@@ -212,7 +222,9 @@ export function lockedDefaultKey(name: string, options?: ErrorOptions): SshIssue
 export function describeExecError(error: Error): Error {
   if (!/unable to exec/i.test(error.message)) return error
   return new Error(
-    'Server menolak menjalankan perintah lewat SSH. Biasanya akun ini dibatasi (ForceCommand, git-shell/rbash, atau khusus SFTP). Pakai user lain yang punya shell biasa, atau cek /etc/ssh/sshd_config di server.',
+    t(
+      'Server menolak menjalankan perintah lewat SSH. Biasanya akun ini dibatasi (ForceCommand, git-shell/rbash, atau khusus SFTP). Pakai user lain yang punya shell biasa, atau cek /etc/ssh/sshd_config di server.'
+    ),
     { cause: error }
   )
 }
@@ -227,7 +239,7 @@ export function execScript(client: Client, script: string, timeoutMs: number): P
       let output = ''
       const timer = setTimeout(() => {
         stream.close()
-        reject(new SshNetworkError('Waktu habis menunggu jawaban host.'))
+        reject(new SshNetworkError(t('Waktu habis menunggu jawaban host.')))
       }, timeoutMs)
 
       stream.on('data', (data: Buffer) => (output += decoder.write(data)))

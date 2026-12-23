@@ -41,7 +41,7 @@
     <div class="flex items-center gap-2">
       <Select
         aria-label="Server"
-        placeholder="Pilih server"
+        placeholder={t('Pilih server')}
         options={hostOptions}
         bind:value={hostId}
         triggerClass="w-56"
@@ -49,10 +49,10 @@
       <Button
         variant={showTunnels ? 'soft' : 'secondary'}
         icon="link"
-        tooltip="Buka panel web yang berjalan di server (misalnya wg-easy) lewat SSH"
+        tooltip={t('Buka panel web yang berjalan di server (misalnya wg-easy) lewat SSH')}
         onclick={() => (showTunnels = !showTunnels)}
       >
-        Panel web{#if terminals.tunnels.length}<span
+        {t('Panel web')}{#if terminals.tunnels.length}<span
             class="ml-1 rounded-full bg-primary-500/20 px-1.5 text-[11px] text-primary-300 tabular-nums"
           >
             {terminals.tunnels.length}
@@ -65,7 +65,7 @@
         disabled={!hostId}
         onclick={connect}
       >
-        Buka terminal
+        {t('Buka terminal')}
       </Button>
     </div>
   {/snippet}
@@ -103,7 +103,7 @@
                   <button
                     type="button"
                     class="rounded p-0.5 text-zinc-500 hover:bg-white/10 hover:text-zinc-200"
-                    aria-label="Tutup terminal {tab.session.hostName}"
+                    aria-label={t('Tutup terminal {name}', { name: tab.session.hostName })}
                     onclick={() => attempt(() => terminals.close(tab.session.id))}
                   >
                     <Icon name="x" size={13} />
@@ -118,10 +118,12 @@
                 variant="soft"
                 icon="crown"
                 disabled={active.closed}
-                tooltip="Jalankan sudo -i atau su - sesuai pengaturan host. Password tersimpan diisi otomatis."
+                tooltip={t(
+                  'Jalankan sudo -i atau su - sesuai pengaturan host. Password tersimpan diisi otomatis.'
+                )}
                 onclick={() => attempt(() => terminals.becomeRoot(active.session.id))}
               >
-                Jadi root
+                {t('Jadi root')}
               </Button>
               {#if active.closed}
                 <Button
@@ -130,7 +132,7 @@
                   icon="refresh"
                   onclick={() => attempt(() => terminals.open(active.session.hostId))}
                 >
-                  Sambung lagi
+                  {t('Sambung lagi')}
                 </Button>
               {/if}
             {/if}
@@ -146,8 +148,10 @@
           <div class="flex flex-1 items-center justify-center">
             <EmptyState
               icon="terminal"
-              title="Belum ada terminal"
-              description="Pilih server di kanan atas lalu Buka terminal. Bisa membuka beberapa server sekaligus dalam tab."
+              title={t('Belum ada terminal')}
+              description={t(
+                'Pilih server di kanan atas lalu Buka terminal. Bisa membuka beberapa server sekaligus dalam tab.'
+              )}
             />
           </div>
         {/if}

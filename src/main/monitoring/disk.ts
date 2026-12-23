@@ -6,6 +6,8 @@ import type {
   DiskHog,
   DiskLargeFile
 } from '@shared/types'
+import { tk } from '@shared/i18n'
+import { t } from '../app/locale'
 import { quote, rootPrelude, sections } from './inspect'
 
 /**
@@ -113,93 +115,103 @@ interface HogInfo {
 const HOGS: Record<string, HogInfo> = {
   '/var/log/journal': {
     id: 'journal',
-    label: 'Journal systemd',
-    hint: 'Log sistem dari journald. Aman dipangkas ke 200 MB; log terbaru tetap ada.',
+    label: tk('Journal systemd'),
+    hint: tk('Log sistem dari journald. Aman dipangkas ke 200 MB; log terbaru tetap ada.'),
     cleanup: 'journal'
   },
   '/var/log': {
     id: 'logs',
-    label: 'Log lain di /var/log',
-    hint: 'Log aplikasi dan sistem selain journal. Log hasil rotasi lama (.gz, .1) aman dihapus; cek juga file besar di daftar file terbesar.',
+    label: tk('Log lain di /var/log'),
+    hint: tk(
+      'Log aplikasi dan sistem selain journal. Log hasil rotasi lama (.gz, .1) aman dihapus; cek juga file besar di daftar file terbesar.'
+    ),
     cleanup: 'rotated-logs'
   },
   '/var/cache/apt': {
     id: 'apt',
-    label: 'Cache paket apt',
-    hint: 'File .deb yang sudah terpasang. Aman dihapus, akan diunduh lagi bila perlu.',
+    label: tk('Cache paket apt'),
+    hint: tk('File .deb yang sudah terpasang. Aman dihapus, akan diunduh lagi bila perlu.'),
     cleanup: 'apt'
   },
   '/var/lib/docker': {
     id: 'docker',
     label: 'Docker',
-    hint: 'Image, container, volume, dan cache build. Image tanpa tag dan cache build aman dibersihkan; container dan volume tidak disentuh.',
+    hint: tk(
+      'Image, container, volume, dan cache build. Image tanpa tag dan cache build aman dibersihkan; container dan volume tidak disentuh.'
+    ),
     cleanup: 'docker'
   },
   '/var/lib/containerd': {
     id: 'containerd',
     label: 'containerd',
-    hint: 'Data runtime container (dipakai Docker atau Kubernetes).'
+    hint: tk('Data runtime container (dipakai Docker atau Kubernetes).')
   },
   '/var/lib/snapd': {
     id: 'snap',
     label: 'Snap',
-    hint: 'Snap menyimpan beberapa revisi lama tiap aplikasi. Revisi yang nonaktif aman dihapus.',
+    hint: tk(
+      'Snap menyimpan beberapa revisi lama tiap aplikasi. Revisi yang nonaktif aman dihapus.'
+    ),
     cleanup: 'snap'
   },
   '/var/crash': {
     id: 'crash',
-    label: 'Laporan crash',
-    hint: 'Dump aplikasi yang crash. Aman dihapus setelah tidak diperlukan untuk diagnosa.',
+    label: tk('Laporan crash'),
+    hint: tk('Dump aplikasi yang crash. Aman dihapus setelah tidak diperlukan untuk diagnosa.'),
     cleanup: 'crash'
   },
   '/var/lib/systemd/coredump': {
     id: 'coredump',
-    label: 'Core dump systemd',
-    hint: 'Dump memori proses yang crash. Aman dihapus.',
+    label: tk('Core dump systemd'),
+    hint: tk('Dump memori proses yang crash. Aman dihapus.'),
     cleanup: 'crash'
   },
-  '/tmp': { id: 'tmp', label: 'File sementara /tmp', hint: 'Dibersihkan otomatis saat reboot.' },
+  '/tmp': {
+    id: 'tmp',
+    label: tk('File sementara /tmp'),
+    hint: tk('Dibersihkan otomatis saat reboot.')
+  },
   '/var/tmp': {
     id: 'vartmp',
-    label: 'File sementara /var/tmp',
-    hint: 'Tidak hilang saat reboot. Periksa isinya sebelum menghapus.'
+    label: tk('File sementara /var/tmp'),
+    hint: tk('Tidak hilang saat reboot. Periksa isinya sebelum menghapus.')
   },
   '/var/lib/mysql': {
     id: 'mysql',
-    label: 'Data MySQL/MariaDB',
-    hint: 'Isi database. Jangan dihapus; cek binlog lama bila sangat besar.'
+    label: tk('Data MySQL/MariaDB'),
+    hint: tk('Isi database. Jangan dihapus; cek binlog lama bila sangat besar.')
   },
   '/var/lib/postgresql': {
     id: 'postgresql',
-    label: 'Data PostgreSQL',
-    hint: 'Isi database. Jangan dihapus; cek WAL atau database yang tidak dipakai.'
+    label: tk('Data PostgreSQL'),
+    hint: tk('Isi database. Jangan dihapus; cek WAL atau database yang tidak dipakai.')
   },
   '/var/backups': {
     id: 'backups',
-    label: 'Backup sistem',
-    hint: 'Cadangan bawaan Debian/Ubuntu, biasanya kecil.'
+    label: tk('Backup sistem'),
+    hint: tk('Cadangan bawaan Debian/Ubuntu, biasanya kecil.')
   },
   '/root/.cache': {
     id: 'rootcache',
-    label: 'Cache user root',
-    hint: 'Cache pip, npm, dan lainnya.'
+    label: tk('Cache user root'),
+    hint: tk('Cache pip, npm, dan lainnya.')
   },
   '/home/.cache': {
     id: 'homecache',
-    label: 'Cache user di /home',
-    hint: 'Jumlah folder ~/.cache semua user (pip, npm, browser, dan lainnya).'
+    label: tk('Cache user di /home'),
+    hint: tk('Jumlah folder ~/.cache semua user (pip, npm, browser, dan lainnya).')
   },
   '/trash': {
     id: 'trash',
-    label: 'Tempat sampah',
-    hint: 'File yang "dihapus" lewat desktop masih memakan disk sampai sampah dikosongkan.'
+    label: tk('Tempat sampah'),
+    hint: tk('File yang "dihapus" lewat desktop masih memakan disk sampai sampah dikosongkan.')
   }
 }
 
 const SWAP: HogInfo = {
   id: 'swap',
   label: 'Swapfile',
-  hint: 'Ruang swap yang dialokasikan. Normal, bukan sampah.'
+  hint: tk('Ruang swap yang dialokasikan. Normal, bukan sampah.')
 }
 
 /** Hanya tampilkan yang cukup berarti. */
@@ -252,7 +264,13 @@ export function parseAnalysis(output: string, mount: string): DiskAnalysis {
   for (const [path, sizeKb] of sizes) {
     const info = path.startsWith('/swap') ? SWAP : HOGS[path]
     if (!info || sizeKb < MIN_HOG_KB) continue
-    hogs.push({ ...info, path: path === '/home/.cache' ? '/home/*/.cache' : path, sizeKb })
+    hogs.push({
+      ...info,
+      label: t(info.label),
+      hint: t(info.hint),
+      path: path === '/home/.cache' ? '/home/*/.cache' : path,
+      sizeKb
+    })
   }
   hogs.sort((a, b) => b.sizeKb - a.sizeKb)
 
@@ -277,31 +295,31 @@ export function parseAnalysis(output: string, mount: string): DiskAnalysis {
 /** Perintah pembersihan. Semuanya hanya menghapus data yang bisa dibuat ulang. */
 export const CLEANUPS: Record<DiskCleanup, { label: string; command: string }> = {
   journal: {
-    label: 'Pangkas journal ke 200 MB',
+    label: tk('Pangkas journal ke 200 MB'),
     command: 'journalctl --vacuum-size=200M'
   },
   'rotated-logs': {
-    label: 'Hapus log hasil rotasi lama',
+    label: tk('Hapus log hasil rotasi lama'),
     command:
       "find /var/log -xdev -type f \\( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \\) -print -delete | wc -l | sed 's/$/ file dihapus/'"
   },
-  apt: { label: 'Kosongkan cache apt', command: 'apt-get clean && echo selesai' },
+  apt: { label: tk('Kosongkan cache apt'), command: 'apt-get clean && echo selesai' },
   docker: {
-    label: 'Hapus image tanpa tag dan cache build Docker',
+    label: tk('Hapus image tanpa tag dan cache build Docker'),
     command: 'docker image prune -f && docker builder prune -f'
   },
   snap: {
-    label: 'Hapus revisi snap yang nonaktif',
+    label: tk('Hapus revisi snap yang nonaktif'),
     command:
       'snap list --all | awk \'/disabled/{print $1, $3}\' | while read -r n r; do snap remove "$n" --revision="$r"; done; echo selesai'
   },
   crash: {
-    label: 'Hapus laporan crash dan core dump',
+    label: tk('Hapus laporan crash dan core dump'),
     command:
       "find /var/crash /var/lib/systemd/coredump -xdev -type f -print -delete 2>/dev/null | wc -l | sed 's/$/ file dihapus/'"
   },
   autoremove: {
-    label: 'Hapus kernel lama dan paket yang tidak dipakai',
+    label: tk('Hapus kernel lama dan paket yang tidak dipakai'),
     command: 'DEBIAN_FRONTEND=noninteractive apt-get -y autoremove --purge'
   }
 }

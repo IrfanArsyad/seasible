@@ -4,6 +4,7 @@ import { IpcChannels } from '@shared/ipc'
 import type { SshService } from '../services/ssh.service'
 import { inspectKeyFile } from '../ssh/key-files'
 import { localSshDir } from '../ssh/local-paths'
+import { t } from '../app/locale'
 import { handle } from './handle'
 
 export function registerSshIpc(ssh: SshService): void {
@@ -14,13 +15,13 @@ export function registerSshIpc(ssh: SshService): void {
     const window = BrowserWindow.getFocusedWindow()
     const sshDir = localSshDir()
     const options = {
-      title: 'Pilih private key',
+      title: t('Pilih private key'),
       defaultPath: existsSync(sshDir) ? sshDir : app.getPath('documents'),
       // Key OpenSSH biasanya tanpa ekstensi (id_ed25519), jadi "Semua file" jadi bawaan.
       filters: [
-        { name: 'Semua file', extensions: ['*'] },
-        { name: 'Key PuTTY (.ppk)', extensions: ['ppk'] },
-        { name: 'Key PEM (.pem, .key)', extensions: ['pem', 'key'] }
+        { name: t('Semua file'), extensions: ['*'] },
+        { name: t('Key PuTTY (.ppk)'), extensions: ['ppk'] },
+        { name: t('Key PEM (.pem, .key)'), extensions: ['pem', 'key'] }
       ],
       properties: ['openFile' as const, 'showHiddenFiles' as const]
     }

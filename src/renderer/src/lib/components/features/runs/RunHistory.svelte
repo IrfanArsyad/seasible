@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { RunSummary } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { formatDateTime, formatDuration } from '../../../utils/format'
   import { EmptyState, ListItem } from '../../ui'
   import RunStatusBadge from './RunStatusBadge.svelte'
@@ -16,8 +17,8 @@
 {#if items.length === 0}
   <EmptyState
     icon="terminal"
-    title="Belum ada run"
-    description="Riwayat run akan muncul di sini."
+    title={t('Belum ada run')}
+    description={t('Riwayat run akan muncul di sini.')}
   />
 {:else}
   <ul class="flex flex-col">
@@ -40,7 +41,7 @@
           <span class="flex items-center gap-2 text-[11px] text-zinc-500">
             <span>{formatDateTime(run.startedAt)}</span>
             <span>·</span>
-            <span class="truncate">{run.limit || 'semua host'}</span>
+            <span class="truncate">{run.limit || t('semua host')}</span>
             {#if run.finishedAt}
               <span>·</span>
               <span>{formatDuration(run.startedAt, run.finishedAt)}</span>

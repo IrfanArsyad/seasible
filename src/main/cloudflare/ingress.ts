@@ -1,4 +1,5 @@
 import type { CloudflareRoute } from '@shared/types'
+import { t } from '../app/locale'
 
 /** Satu aturan ingress cloudflared (lihat konfigurasi tunnel yang dikelola dashboard). */
 export interface IngressRule {
@@ -26,7 +27,9 @@ export function normalizeService(raw: string): string {
   if (/^(localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/.test(value)) return `http://${value}`
   if (!SERVICE.test(value)) {
     throw new Error(
-      'Layanan tidak valid. Isi port (3000) atau alamat lengkap seperti http://localhost:3000, https://localhost:8443, atau ssh://localhost:22.'
+      t(
+        'Layanan tidak valid. Isi port (3000) atau alamat lengkap seperti http://localhost:3000, https://localhost:8443, atau ssh://localhost:22.'
+      )
     )
   }
   return value
@@ -38,7 +41,9 @@ export function buildHostname(subdomain: string, zone: string): string {
   if (!sub || sub === '@') return zone
   if (sub.endsWith(`.${zone}`) || sub === zone) return sub
   if (!sub.split('.').every((label) => LABEL.test(label))) {
-    throw new Error('Subdomain hanya boleh berisi huruf, angka, dan tanda minus, misalnya "app".')
+    throw new Error(
+      t('Subdomain hanya boleh berisi huruf, angka, dan tanda minus, misalnya "app".')
+    )
   }
   return `${sub}.${zone}`
 }

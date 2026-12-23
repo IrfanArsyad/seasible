@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../../i18n/index.svelte'
   import { DB_ENGINE_LABEL, nativeDb } from '@shared/clone-db'
   import type { CloneDbContainer, CloneDbMode, CloneTarget } from '@shared/types'
   import type { CloneDbRow } from '../../../stores/clone.svelte'
@@ -25,8 +26,13 @@
     {@const native = nativeDb(target, c.engine)}
     {@const label = DB_ENGINE_LABEL[c.engine]}
     {@const options = [
-      { mode: 'docker' as const, text: 'Tetap Docker' },
-      { mode: 'native' as const, text: `${native ? 'Pakai' : 'Pasang'} ${label} server` }
+      { mode: 'docker' as const, text: t('Tetap Docker') },
+      {
+        mode: 'native' as const,
+        text: native
+          ? t('Pakai {engine} server', { engine: label })
+          : t('Pasang {engine} server', { engine: label })
+      }
     ]}
     <li class="rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -34,18 +40,18 @@
         <div class="min-w-0 flex-1">
           <p class="truncate text-[13px] text-zinc-100">
             {c.name}
-            <span class="text-zinc-500">· {label} di Docker</span>
+            <span class="text-zinc-500">· {t('{engine} di Docker', { engine: label })}</span>
           </p>
           <p class="truncate font-mono text-[11px] text-zinc-500">
             {c.image}{c.ports.length ? ` · port ${c.ports.join(', ')}` : ''}{c.running
               ? ''
-              : ' · tidak berjalan'}
+              : ` · ${t('tidak berjalan')}`}
           </p>
         </div>
         <div
           class="inline-flex shrink-0 gap-0.5 rounded-md bg-white/[0.04] p-0.5 text-xs font-medium"
           role="radiogroup"
-          aria-label={`Tempat database ${c.name}`}
+          aria-label={t('Tempat database {name}', { name: c.name })}
         >
           {#each options as option (option.mode)}
             {@const on = row?.mode === option.mode}
@@ -69,8 +75,10 @@
       </div>
       {#if native && c.running}
         <p class="mt-1.5 text-xs text-zinc-300">
-          Server baru sudah punya {label}
-          {native.version}. Tetap pakai Docker seperti server lama, atau pakai {label} server?
+          {t(
+            'Server baru sudah punya {engine} {version}. Tetap pakai Docker seperti server lama, atau pakai {engine} server?',
+            { engine: label, version: native.version }
+          )}
         </p>
       {/if}
       {#if row?.note}
@@ -81,7 +89,9 @@
         <p class="mt-1 flex flex-wrap items-start gap-x-1.5 text-xs text-violet-300/90">
           <Icon name="sparkle" size={11} class="mt-0.5 shrink-0" />
           <span class="min-w-0 flex-1">
-            Saran {agent}: {advice.mode === 'native' ? `pakai ${label} server` : 'tetap Docker'}.
+            {advice.mode === 'native'
+              ? t('Saran {agent}: pakai {engine} server.', { agent, engine: label })
+              : t('Saran {agent}: tetap Docker.', { agent })}
             {advice.reason}
           </span>
           {#if advice.mode !== row.mode}
@@ -90,7 +100,7 @@
               class="cursor-pointer font-medium text-violet-300 underline-offset-2 hover:underline"
               onclick={() => onchange(c.name, advice.mode)}
             >
-              Ikuti saran
+              {t('Ikuti saran')}
             </button>
           {/if}
         </p>

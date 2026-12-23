@@ -4,6 +4,7 @@ import { confirmDialog } from '../stores/confirm.svelte'
 import { dialogs } from '../stores/dialogs.svelte'
 import { monitoring } from '../stores/monitoring.svelte'
 import { router } from '../stores/router.svelte'
+import { t } from '../i18n/index.svelte'
 import { attempt } from './action'
 
 /** Satu tombol perbaikan yang ditampilkan di samping pesan error. */
@@ -18,26 +19,30 @@ export interface Fix {
 /**
  * Fingerprint yang berubah dan tersimpan di Seasible boleh dilupakan dari aplikasi.
  * Yang berasal dari ~/.ssh/known_hosts harus dihapus lewat ssh-keygen, sesuai pesannya.
+ * Pesan dari main process bisa berbahasa Indonesia atau Inggris, jadi keduanya dicocokkan.
  */
 export function canForgetHostKey(metrics: HostMetrics | undefined): boolean {
-  return metrics?.issue === 'hostKey' && /berubah/.test(metrics.error ?? '')
+  return metrics?.issue === 'hostKey' && /berubah|\bchanged\b/i.test(metrics.error ?? '')
 }
 
 export async function forgetHostKey(host: Host): Promise<void> {
   const ok = await confirmDialog.ask({
-    title: 'Lupakan fingerprint lama?',
-    message: `Lakukan hanya bila Anda yakin ${host.name} memang diinstal ulang atau host key-nya diganti. Fingerprint baru akan diingat pada koneksi berikutnya.`,
-    confirmLabel: 'Lupakan',
+    title: t('Lupakan fingerprint lama?'),
+    message: t(
+      'Lakukan hanya bila Anda yakin {name} memang diinstal ulang atau host key-nya diganti. Fingerprint baru akan diingat pada koneksi berikutnya.',
+      { name: host.name }
+    ),
+    confirmLabel: t('Lupakan'),
     danger: true
   })
-  if (ok) await attempt(() => monitoring.forgetHostKey(host.id), 'Fingerprint lama dilupakan.')
+  if (ok) await attempt(() => monitoring.forgetHostKey(host.id), t('Fingerprint lama dilupakan.'))
 }
 
 /** Langkah perbaikan untuk host yang belum bisa dihubungi, atau null bila tidak ada. */
 export function hostFix(host: Host, metrics: HostMetrics | undefined): Fix | null {
   if (host.keyLocked || metrics?.issue === 'passphrase') {
     return {
-      label: 'Isi passphrase',
+      label: t('Isi passphrase'),
       icon: 'lock',
       run: () => dialogs.editHost(host, 'passphrase'),
       opensForm: true
@@ -48,20 +53,21 @@ export function hostFix(host: Host, metrics: HostMetrics | undefined): Fix | nul
   switch (metrics.issue) {
     case 'auth':
       return {
-        label: host.authMethod === 'password' ? 'Periksa user & password' : 'Periksa user & key',
+        label:
+          host.authMethod === 'password' ? t('Periksa user & password') : t('Periksa user & key'),
         icon: 'pencil',
         run: () => dialogs.editHost(host, host.authMethod === 'password' ? 'password' : undefined),
         opensForm: true
       }
     case 'hostKey':
       return canForgetHostKey(metrics)
-        ? { label: 'Lupakan fingerprint', icon: 'shield', run: () => void forgetHostKey(host) }
+        ? { label: t('Lupakan fingerprint'), icon: 'shield', run: () => void forgetHostKey(host) }
         : null
     case 'network':
-      return { label: 'Coba lagi', icon: 'refresh', run: () => monitoring.retry(host.id) }
+      return { label: t('Coba lagi'), icon: 'refresh', run: () => monitoring.retry(host.id) }
     default:
       return {
-        label: 'Edit host',
+        label: t('Edit host'),
         icon: 'pencil',
         run: () => dialogs.editHost(host),
         opensForm: true
@@ -80,7 +86,7 @@ export function needsSudoPassword(host: Host, metrics: HostMetrics | undefined):
 
 export function sudoFix(host: Host): Fix {
   return {
-    label: 'Atur akses root',
+    label: t('Atur akses root'),
     icon: 'shield',
     run: () => dialogs.editHost(host, 'sudo'),
     opensForm: true
@@ -100,31 +106,50 @@ export function runProblemHint(
   if (run.executor === 'direct') {
     switch (kind) {
       case 'unreachable':
-        return 'Seasible tidak bisa SSH dari komputer ini ke host ini. Periksa alamat, port SSH, dan firewall host. Monitoring memakai jalur yang sama, jadi statusnya terlihat di Monitoring.'
+        return t(
+          'Seasible tidak bisa SSH dari komputer ini ke host ini. Periksa alamat, port SSH, dan firewall host. Monitoring memakai jalur yang sama, jadi statusnya terlihat di Monitoring.'
+        )
       case 'hostKey':
-        return 'Fingerprint SSH host ini berubah atau belum dipercaya. Buka Monitoring, detail host, lalu "Lupakan fingerprint lama" bila server memang diinstal ulang.'
+        return t(
+          'Fingerprint SSH host ini berubah atau belum dipercaya. Buka Monitoring, detail host, lalu "Lupakan fingerprint lama" bila server memang diinstal ulang.'
+        )
       case 'auth':
-        return 'Host menolak login dari komputer ini. Periksa user SSH, private key, dan passphrase host ini.'
+        return t(
+          'Host menolak login dari komputer ini. Periksa user SSH, private key, dan passphrase host ini.'
+        )
       default:
         break
     }
   }
-  const from = wsl ? 'WSL di komputer ini' : `Control node ${run.controlNode ?? ''}`.trim()
+  const from = wsl ? t('WSL di komputer ini') : `Control node ${run.controlNode ?? ''}`.trim()
+  const via = wsl ? 'WSL' : 'control node'
   switch (kind) {
     case 'unreachable':
       return wsl
-        ? `${from} tidak bisa SSH ke host ini. Periksa alamat, port SSH, dan firewall host.`
-        : `${from} tidak bisa SSH ke host ini. Monitoring terhubung dari komputer ini, sedangkan run dari control node, jadi alamat yang hanya bisa dijangkau dari komputer ini (misalnya IP VPN atau LAN rumah) tidak bisa dipakai saat run.`
+        ? t('{from} tidak bisa SSH ke host ini. Periksa alamat, port SSH, dan firewall host.', {
+            from
+          })
+        : t(
+            '{from} tidak bisa SSH ke host ini. Monitoring terhubung dari komputer ini, sedangkan run dari control node, jadi alamat yang hanya bisa dijangkau dari komputer ini (misalnya IP VPN atau LAN rumah) tidak bisa dipakai saat run.',
+            { from }
+          )
     case 'hostKey':
-      return `${from} menolak fingerprint SSH host ini (Host key verification failed). Matikan "Host key checking" di Settings, atau SSH sekali dari ${wsl ? 'WSL' : 'control node'} ke host ini supaya fingerprint-nya tersimpan.`
+      return t(
+        '{from} menolak fingerprint SSH host ini (Host key verification failed). Matikan "Host key checking" di Settings, atau SSH sekali dari {via} ke host ini supaya fingerprint-nya tersimpan.',
+        { from, via }
+      )
     case 'auth':
-      return `Host menolak login dari ${wsl ? 'WSL' : 'control node'}. Periksa user SSH dan private key host ini.`
+      return t('Host menolak login dari {via}. Periksa user SSH dan private key host ini.', { via })
     case 'sudo':
-      return 'Task butuh akses root, tetapi host ini menolak: sudo meminta password, user tidak punya hak sudo, atau password root salah. Buka Edit host, atur "Cara menjadi root" (sudo atau su ke root), lalu isi passwordnya.'
+      return t(
+        'Task butuh akses root, tetapi host ini menolak: sudo meminta password, user tidak punya hak sudo, atau password root salah. Buka Edit host, atur "Cara menjadi root" (sudo atau su ke root), lalu isi passwordnya.'
+      )
     case 'python':
-      return 'Ansible butuh Python di host target. Pasang python3 di host ini lalu jalankan ulang.'
+      return t(
+        'Ansible butuh Python di host target. Pasang python3 di host ini lalu jalankan ulang.'
+      )
     case 'failed':
-      return 'Task gagal di host ini. Lihat log di bawah untuk detailnya.'
+      return t('Task gagal di host ini. Lihat log di bawah untuk detailnya.')
   }
 }
 
@@ -135,14 +160,14 @@ export function runHostFix(result: RunHostResult, hosts: Host[]): Fix | null {
   if (result.problem.kind === 'sudo') return sudoFix(host)
   if (result.problem.kind === 'hostKey') {
     return {
-      label: 'Buka Settings',
+      label: t('Buka Settings'),
       icon: 'settings',
       run: () => router.go('settings', 'executor')
     }
   }
   if (result.problem.kind === 'auth') {
     return {
-      label: 'Edit host',
+      label: t('Edit host'),
       icon: 'pencil',
       run: () => dialogs.editHost(host),
       opensForm: true
@@ -153,16 +178,21 @@ export function runHostFix(result: RunHostResult, hosts: Host[]): Fix | null {
 
 /**
  * Langkah perbaikan untuk run yang gagal sebelum Ansible sempat berjalan.
- * Pesannya berasal dari main process Seasible sendiri, jadi pola teksnya stabil.
+ * Pesannya berasal dari main process Seasible sendiri, jadi pola teksnya stabil (Indonesia atau
+ * Inggris, sesuai bahasa antarmuka).
  */
 export function runFix(error: string | undefined): Fix | null {
   if (!error) return null
   if (/Inventory, menu Edit host/.test(error)) {
-    return { label: 'Buka Inventory', icon: 'server', run: () => router.go('inventory') }
+    return { label: t('Buka Inventory'), icon: 'server', run: () => router.go('inventory') }
   }
-  if (/control node|Settings|ansible-playbook tidak ditemukan|Gagal terhubung/i.test(error)) {
+  if (
+    /control node|Settings|ansible-playbook (tidak ditemukan|(was )?not found)|Gagal terhubung|failed to connect|connection failed/i.test(
+      error
+    )
+  ) {
     return {
-      label: 'Atur control node',
+      label: t('Atur control node'),
       icon: 'settings',
       run: () => router.go('settings', 'executor')
     }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Host, HostMetrics } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { diskPercent, memoryPercent, type HostHistory } from '../../../stores/monitoring.svelte'
   import { hostFix, needsSudoPassword } from '../../../utils/fixes'
   import { formatKb, formatRate, formatUptime } from '../../../utils/format'
@@ -73,7 +74,7 @@
         size="icon-sm"
         variant="ghost"
         icon="chevronRight"
-        tooltip="Detail"
+        tooltip={t('Detail')}
         onclick={() => onopen()}
       />
     </div>
@@ -104,12 +105,12 @@
       type="button"
       onclick={() => onopen()}
       class="grid grid-cols-2 gap-x-4 gap-y-3 px-4 pb-3 text-left outline-none"
-      aria-label={`Detail ${host.name}`}
+      aria-label={t('Detail {name}', { name: host.name })}
     >
       <div class="min-w-0">
         <div class="flex items-baseline justify-between gap-2">
           <span class="text-xs text-zinc-500">
-            CPU{metrics?.cores ? ` · ${metrics.cores} core` : ''}
+            CPU{metrics?.cores ? ` · ${t('{n} core', { n: metrics.cores })}` : ''}
           </span>
           <span class={['text-sm font-semibold tabular-nums', tone(cpu)]}>
             {cpu == null ? '–' : `${Math.round(cpu)}%`}
@@ -143,7 +144,10 @@
         />
         {#each disks.full as disk (disk.device)}
           <p class="flex items-center gap-1 text-[11px] text-amber-300">
-            <Icon name="alert" size={11} />{disk.mount} terisi {Math.round(disk.percent)}%
+            <Icon name="alert" size={11} />{t('{mount} terisi {percent}%', {
+              mount: disk.mount,
+              percent: Math.round(disk.percent)
+            })}
           </p>
         {/each}
       </div>
@@ -155,20 +159,22 @@
     <footer
       class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border px-4 py-2.5 text-[11px] text-zinc-500 tabular-nums"
     >
-      <span class="inline-flex items-center gap-1" title="Unduh / unggah">
+      <span class="inline-flex items-center gap-1" title={t('Unduh / unggah')}>
         <Icon name="download" size={11} />{formatRate(metrics?.network?.rxRate)}
         <Icon name="download" size={11} class="rotate-180" />{formatRate(metrics?.network?.txRate)}
       </span>
-      <span title="Load average 1 menit">Load {metrics?.load?.[0].toFixed(2) ?? '–'}</span>
+      <span title={t('Load average 1 menit')}>Load {metrics?.load?.[0].toFixed(2) ?? '–'}</span>
       <span title="Uptime">Up {formatUptime(metrics?.uptimeSeconds)}</span>
       {#if failed}
         <button
           type="button"
           class="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 font-medium text-amber-300 transition-colors hover:bg-amber-500/20"
-          title="Lihat dan perbaiki service yang gagal"
+          title={t('Lihat dan perbaiki service yang gagal')}
           onclick={() => onopen('services')}
         >
-          <Icon name="alert" size={11} />{failed} service gagal
+          <Icon name="alert" size={11} />{failed === 1
+            ? t('1 service gagal')
+            : t('{n} service gagal', { n: failed })}
         </button>
       {:else}
         <span class="ml-auto inline-flex items-center gap-1 text-emerald-400">
@@ -179,10 +185,10 @@
         <button
           type="button"
           class="inline-flex items-center gap-1 text-amber-300 hover:underline"
-          title="Buka detail untuk mengisi password sudo"
+          title={t('Buka detail untuk mengisi password sudo')}
           onclick={() => onopen()}
         >
-          <Icon name="shield" size={11} />Sudo butuh password
+          <Icon name="shield" size={11} />{t('Sudo butuh password')}
         </button>
       {/if}
     </footer>

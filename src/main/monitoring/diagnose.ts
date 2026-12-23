@@ -1,4 +1,6 @@
+import { tk } from '@shared/i18n'
 import type { ServiceDiagnosis, ServiceFixStep } from '@shared/types'
+import { t } from '../app/locale'
 
 /**
  * Diagnosa service systemd yang gagal: skrip pengumpul (hanya membaca) dan pembaca hasilnya.
@@ -7,26 +9,36 @@ import type { ServiceDiagnosis, ServiceFixStep } from '@shared/types'
 
 /** Service bawaan Ubuntu/Debian yang gagalnya tidak memengaruhi aplikasi. */
 const HARMLESS: Record<string, string> = {
-  'motd-news.service':
-    'Service ini mengambil berita Ubuntu untuk pesan saat login SSH. Biasanya gagal karena server tidak bisa menghubungi motd.ubuntu.com (DNS atau internet keluar diblokir) atau layanan beritanya sedang error. Aplikasi Anda tidak terpengaruh sama sekali.',
-  'apt-daily.service':
-    'Service ini mengunduh daftar update paket secara otomatis. Biasanya gagal karena mirror atau internet sedang bermasalah, lalu dicoba lagi sendiri pada jadwal berikutnya.',
-  'apt-daily-upgrade.service':
-    'Service ini memasang update keamanan otomatis. Biasanya gagal karena ada proses apt lain yang sedang berjalan, lalu dicoba lagi sendiri pada jadwal berikutnya.',
-  'fwupd-refresh.service':
-    'Service ini mengecek update firmware. Di VPS tidak ada firmware yang bisa di-update, jadi aman diabaikan.',
-  'esm-cache.service':
-    'Service ini menyimpan cache info Ubuntu Pro (ESM). Gagal tidak memengaruhi server.',
-  'ua-timer.service': 'Service ini mengecek status Ubuntu Pro. Gagal tidak memengaruhi server.',
-  'ubuntu-advantage.service':
-    'Service ini mengecek status Ubuntu Pro. Gagal tidak memengaruhi server.',
-  'systemd-networkd-wait-online.service':
-    'Service ini menunggu semua kartu jaringan online saat boot. Gagal bila ada interface yang memang tidak dipakai; koneksi server tetap normal.',
-  'man-db.service':
-    'Service ini memperbarui indeks halaman manual (man). Tidak penting untuk server.',
-  'e2scrub_reap.service': 'Service ini membersihkan snapshot pemeriksaan disk. Tidak penting.',
-  'dpkg-db-backup.service': 'Service ini mencadangkan database paket harian. Tidak penting.',
-  'plymouth-quit-wait.service': 'Service ini mengatur layar boot grafis. Tidak dipakai di server.'
+  'motd-news.service': tk(
+    'Service ini mengambil berita Ubuntu untuk pesan saat login SSH. Biasanya gagal karena server tidak bisa menghubungi motd.ubuntu.com (DNS atau internet keluar diblokir) atau layanan beritanya sedang error. Aplikasi Anda tidak terpengaruh sama sekali.'
+  ),
+  'apt-daily.service': tk(
+    'Service ini mengunduh daftar update paket secara otomatis. Biasanya gagal karena mirror atau internet sedang bermasalah, lalu dicoba lagi sendiri pada jadwal berikutnya.'
+  ),
+  'apt-daily-upgrade.service': tk(
+    'Service ini memasang update keamanan otomatis. Biasanya gagal karena ada proses apt lain yang sedang berjalan, lalu dicoba lagi sendiri pada jadwal berikutnya.'
+  ),
+  'fwupd-refresh.service': tk(
+    'Service ini mengecek update firmware. Di VPS tidak ada firmware yang bisa di-update, jadi aman diabaikan.'
+  ),
+  'esm-cache.service': tk(
+    'Service ini menyimpan cache info Ubuntu Pro (ESM). Gagal tidak memengaruhi server.'
+  ),
+  'ua-timer.service': tk('Service ini mengecek status Ubuntu Pro. Gagal tidak memengaruhi server.'),
+  'ubuntu-advantage.service': tk(
+    'Service ini mengecek status Ubuntu Pro. Gagal tidak memengaruhi server.'
+  ),
+  'systemd-networkd-wait-online.service': tk(
+    'Service ini menunggu semua kartu jaringan online saat boot. Gagal bila ada interface yang memang tidak dipakai; koneksi server tetap normal.'
+  ),
+  'man-db.service': tk(
+    'Service ini memperbarui indeks halaman manual (man). Tidak penting untuk server.'
+  ),
+  'e2scrub_reap.service': tk('Service ini membersihkan snapshot pemeriksaan disk. Tidak penting.'),
+  'dpkg-db-backup.service': tk('Service ini mencadangkan database paket harian. Tidak penting.'),
+  'plymouth-quit-wait.service': tk(
+    'Service ini mengatur layar boot grafis. Tidak dipakai di server.'
+  )
 }
 
 /** Timer yang memicu service tidak penting; dimatikan supaya status gagal tidak muncul lagi. */
@@ -145,7 +157,7 @@ function portOwner(s: Sections, port: number): PortOwner | null {
   const line = s.listen.find((l) => new RegExp(`:${port}\\s`).test(l))
   if (!line) return null
   const match = /users:\(\("([^"]+)",pid=(\d+)/.exec(line)
-  if (!match) return { process: 'proses lain', pid: '' }
+  if (!match) return { process: t('proses lain'), pid: '' }
   return { process: match[1], pid: match[2], unit: s.units.get(match[2]) }
 }
 
@@ -165,11 +177,14 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
     return {
       unit,
       active: true,
-      cause: `${name} sekarang sudah berjalan normal. Status gagal berasal dari percobaan sebelumnya.`,
+      cause: t(
+        '{name} sekarang sudah berjalan normal. Status gagal berasal dari percobaan sebelumnya.',
+        { name }
+      ),
       evidence: [],
       fix: {
-        label: 'Hapus status gagal',
-        description: 'Hanya membersihkan catatan gagal lama.',
+        label: t('Hapus status gagal'),
+        description: t('Hanya membersihkan catatan gagal lama.'),
         steps: [{ unit, action: 'reset' }]
       }
     }
@@ -181,21 +196,24 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
     return {
       unit,
       harmless: true,
-      cause: harmless,
+      cause: t(harmless),
       evidence: errorLines(s.journal, 3),
       fix: timer
         ? {
-            label: 'Matikan & abaikan',
-            description: `Matikan ${timer} supaya tidak gagal lagi, lalu hapus status gagalnya.`,
+            label: t('Matikan & abaikan'),
+            description: t('Matikan {timer} supaya tidak gagal lagi, lalu hapus status gagalnya.', {
+              timer
+            }),
             steps: [
               { unit: timer, action: 'disable' },
               { unit, action: 'reset' }
             ]
           }
         : {
-            label: 'Abaikan',
-            description:
-              'Hapus status gagalnya. Service ini akan dicoba lagi sendiri sesuai jadwal.',
+            label: t('Abaikan'),
+            description: t(
+              'Hapus status gagalnya. Service ini akan dicoba lagi sendiri sesuai jadwal.'
+            ),
             steps: [{ unit, action: 'reset' }]
           }
     }
@@ -209,7 +227,10 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
     const listen = /\[::\]:(\d+)/.exec(ipv6.join('\n'))?.[1]
     return {
       unit,
-      cause: `IPv6 dimatikan di server ini, tetapi konfigurasi ${name} masih mendengarkan alamat IPv6${listen ? ` [::]:${listen}` : ''}. Jadikan baris "listen [::]:..." sebagai komentar (atau aktifkan lagi IPv6), lalu jalankan ${name} lagi. Minta Asisten AI bila ingin dikerjakan otomatis.`,
+      cause: t(
+        'IPv6 dimatikan di server ini, tetapi konfigurasi {name} masih mendengarkan alamat IPv6{listen}. Jadikan baris "listen [::]:..." sebagai komentar (atau aktifkan lagi IPv6), lalu jalankan {name} lagi. Minta Asisten AI bila ingin dikerjakan otomatis.',
+        { name, listen: listen ? ` [::]:${listen}` : '' }
+      ),
       evidence: [...new Set(ipv6)].slice(-3)
     }
   }
@@ -223,7 +244,10 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
   ) {
     return {
       unit,
-      cause: `Konfigurasi ${name} salah, jadi ${name} menolak menyala. Perbaiki baris yang disebut di bawah (file dan nomor barisnya tertulis di pesan), lalu jalankan lagi.`,
+      cause: t(
+        'Konfigurasi {name} salah, jadi {name} menolak menyala. Perbaiki baris yang disebut di bawah (file dan nomor barisnya tertulis di pesan), lalu jalankan lagi.',
+        { name }
+      ),
       evidence: configErrors.slice(-4)
     }
   }
@@ -234,33 +258,48 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
     if (!owner) {
       return {
         unit,
-        cause: `${name} gagal karena port ${port} sedang dipakai saat itu. Sekarang port ${port} sudah kosong, jadi ${name} bisa dijalankan lagi.`,
+        cause: t(
+          '{name} gagal karena port {port} sedang dipakai saat itu. Sekarang port {port} sudah kosong, jadi {name} bisa dijalankan lagi.',
+          { name, port }
+        ),
         evidence: errorLines(s.journal, 3),
-        fix: { label: `Jalankan ${name}`, description: 'Port sudah bebas.', steps: retry(unit) }
+        fix: {
+          label: t('Jalankan {name}', { name }),
+          description: t('Port sudah bebas.'),
+          steps: retry(unit)
+        }
       }
     }
     const holder = owner.unit ?? ''
     const docker = owner.process === 'docker-proxy' || holder === 'docker.service'
     const who = docker
-      ? 'container Docker'
+      ? t('container Docker')
       : holder && label(holder) !== owner.process
         ? `${owner.process} (${label(holder)})`
         : owner.process
     const canFree = holder !== unit && PORT_HOLDERS.test(holder)
     return {
       unit,
-      cause: `Port ${port} sudah dipakai ${who}, jadi ${name} tidak bisa menyala di port yang sama. ${
+      cause: `${t('Port {port} sudah dipakai {who}, jadi {name} tidak bisa menyala di port yang sama.', { port, who, name })} ${
         canFree
-          ? `Biasanya ${label(holder)} ikut terpasang tanpa sengaja. Matikan ${label(holder)} bila memang ${name} yang dipakai.`
+          ? t(
+              'Biasanya {holder} ikut terpasang tanpa sengaja. Matikan {holder} bila memang {name} yang dipakai.',
+              { holder: label(holder), name }
+            )
           : docker
-            ? `Ubah port container itu (tab Docker), atau ubah port ${name}.`
-            : `Ubah port salah satunya, atau hentikan ${owner.process} bila tidak dipakai.`
+            ? t('Ubah port container itu (tab Docker), atau ubah port {name}.', { name })
+            : t('Ubah port salah satunya, atau hentikan {process} bila tidak dipakai.', {
+                process: owner.process
+              })
       }`,
       evidence: errorLines(s.journal, 3),
       fix: canFree
         ? {
-            label: `Matikan ${label(holder)}, jalankan ${name}`,
-            description: `${label(holder)} dihentikan dan tidak dinyalakan lagi saat boot, lalu ${name} dijalankan.`,
+            label: t('Matikan {holder}, jalankan {name}', { holder: label(holder), name }),
+            description: t(
+              '{holder} dihentikan dan tidak dinyalakan lagi saat boot, lalu {name} dijalankan.',
+              { holder: label(holder), name }
+            ),
             steps: [{ unit: holder, action: 'disable' }, ...retry(unit)]
           }
         : undefined
@@ -273,11 +312,14 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
   ) {
     return {
       unit,
-      cause: `${name} dihentikan kernel karena RAM server habis. Kurangi aplikasi lain, tambah swap, atau upgrade RAM.`,
+      cause: t(
+        '{name} dihentikan kernel karena RAM server habis. Kurangi aplikasi lain, tambah swap, atau upgrade RAM.',
+        { name }
+      ),
       evidence: errorLines(s.journal, 3),
       fix: {
-        label: `Jalankan lagi ${name}`,
-        description: 'Menyalakan ulang service.',
+        label: t('Jalankan lagi {name}', { name }),
+        description: t('Menyalakan ulang service.'),
         steps: retry(unit)
       }
     }
@@ -287,19 +329,36 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
   const text = evidence.join('\n')
   let cause: string
   if (/permission denied/i.test(text))
-    cause = `${name} tidak punya izin membaca atau menulis file yang dibutuhkan (permission denied). Cek pemilik dan izin file yang disebut di log.`
+    cause = t(
+      '{name} tidak punya izin membaca atau menulis file yang dibutuhkan (permission denied). Cek pemilik dan izin file yang disebut di log.',
+      { name }
+    )
   else if (/no such file|not found/i.test(text))
-    cause = `Ada file atau program yang dibutuhkan ${name} tetapi tidak ada. Biasanya paket belum lengkap atau path di konfigurasi salah.`
+    cause = t(
+      'Ada file atau program yang dibutuhkan {name} tetapi tidak ada. Biasanya paket belum lengkap atau path di konfigurasi salah.',
+      { name }
+    )
   else if (/certificate|ssl|tls|pem/i.test(text))
-    cause = `${name} gagal membaca sertifikat SSL/TLS. Cek path dan masa berlaku sertifikat.`
+    cause = t('{name} gagal membaca sertifikat SSL/TLS. Cek path dan masa berlaku sertifikat.', {
+      name
+    })
   else if (result === 'timeout')
-    cause = `${name} terlalu lama menyala sehingga dihentikan systemd (timeout).`
+    cause = t('{name} terlalu lama menyala sehingga dihentikan systemd (timeout).', { name })
   else if (result === 'start-limit-hit')
-    cause = `${name} crash berulang kali sehingga systemd berhenti mencoba. Penyebab aslinya ada di log di bawah.`
+    cause = t(
+      '{name} crash berulang kali sehingga systemd berhenti mencoba. Penyebab aslinya ada di log di bawah.',
+      { name }
+    )
   else if (s.show.LoadState === 'not-found')
-    cause = `${name} sudah tidak terpasang, tetapi status gagalnya masih tercatat.`
+    cause = t('{name} sudah tidak terpasang, tetapi status gagalnya masih tercatat.', { name })
   else
-    cause = `${name} berhenti dengan error${exitCode && exitCode !== '0' ? ` (kode ${exitCode})` : ''}. Penjelasannya ada di log di bawah.`
+    cause =
+      exitCode && exitCode !== '0'
+        ? t('{name} berhenti dengan error (kode {code}). Penjelasannya ada di log di bawah.', {
+            name,
+            code: exitCode
+          })
+        : t('{name} berhenti dengan error. Penjelasannya ada di log di bawah.', { name })
 
   return {
     unit,
@@ -308,14 +367,15 @@ export function parseDiagnosis(unit: string, output: string): ServiceDiagnosis {
     fix:
       s.show.LoadState === 'not-found'
         ? {
-            label: 'Hapus status gagal',
-            description: 'Service sudah tidak ada.',
+            label: t('Hapus status gagal'),
+            description: t('Service sudah tidak ada.'),
             steps: [{ unit, action: 'reset' }]
           }
         : {
-            label: `Coba jalankan lagi`,
-            description:
-              'Menyalakan ulang service. Bila penyebabnya belum diperbaiki, akan gagal lagi.',
+            label: t('Coba jalankan lagi'),
+            description: t(
+              'Menyalakan ulang service. Bila penyebabnya belum diperbaiki, akan gagal lagi.'
+            ),
             steps: retry(unit)
           }
   }

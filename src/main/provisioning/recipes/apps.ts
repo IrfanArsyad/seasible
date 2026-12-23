@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import {
   accessInfo,
   aptInstall,
@@ -20,15 +21,15 @@ import { dockerContainer, panelInfo } from './shared'
 
 const DOMAIN = {
   pattern: '^[A-Za-z0-9.-]*$',
-  patternMessage: 'Isi nama domain saja, misalnya app.contoh.com.'
+  patternMessage: tk('Isi nama domain saja, misalnya app.contoh.com.')
 }
 const UPSTREAM = {
   pattern: '^[A-Za-z0-9.:\\[\\]-]*$',
-  patternMessage: 'Isi port (3000) atau alamat:port (127.0.0.1:3000).'
+  patternMessage: tk('Isi port (3000) atau alamat:port (127.0.0.1:3000).')
 }
 const TOKEN = {
   pattern: '^[A-Za-z0-9._=+/-]*$',
-  patternMessage: 'Token hanya berisi huruf, angka, dan . _ = + / -'
+  patternMessage: tk('Token hanya berisi huruf, angka, dan . _ = + / -')
 }
 const SSH_KEY_LINE =
   /^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-nistp\d+|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+( [A-Za-z0-9@._+:=/ -]*)?$/
@@ -43,26 +44,35 @@ function upstreamAddress(value: string): string {
 export const sudoUserRecipe: Recipe = {
   meta: {
     id: 'sudo-user',
-    label: 'User admin (sudo)',
-    description:
-      'Buat user baru dengan akses sudo dan login SSH memakai key. Lebih aman daripada login root.',
+    label: tk('User admin (sudo)'),
+    description: tk(
+      'Buat user baru dengan akses sudo dan login SSH memakai key. Lebih aman daripada login root.'
+    ),
     category: 'system',
     options: [
-      { key: 'username', label: 'Nama user', type: 'text', default: 'admin', ...PATTERNS.unixUser },
+      {
+        key: 'username',
+        label: tk('Nama user'),
+        type: 'text',
+        default: 'admin',
+        ...PATTERNS.unixUser
+      },
       {
         key: 'publicKeys',
-        label: 'Public key SSH',
+        label: tk('Public key SSH'),
         type: 'textarea',
         default: '',
         placeholder: 'ssh-ed25519 AAAA... laptop',
-        hint: 'Satu key per baris. Kosongkan untuk menyalin key user SSH yang sekarang dipakai Seasible.'
+        hint: tk(
+          'Satu key per baris. Kosongkan untuk menyalin key user SSH yang sekarang dipakai Seasible.'
+        )
       },
       {
         key: 'nopasswd',
-        label: 'sudo tanpa password',
+        label: tk('sudo tanpa password'),
         type: 'boolean',
         default: true,
-        hint: 'Praktis untuk otomasi. Matikan bila ingin sudo selalu meminta password.'
+        hint: tk('Praktis untuk otomasi. Matikan bila ingin sudo selalu meminta password.')
       }
     ]
   },
@@ -148,22 +158,23 @@ export const sudoUserRecipe: Recipe = {
 export const cleanupRecipe: Recipe = {
   meta: {
     id: 'cleanup',
-    label: 'Bersihkan sistem',
-    description:
-      'Hapus paket tak terpakai, cache apt, dan log journal lama untuk mengosongkan disk.',
+    label: tk('Bersihkan sistem'),
+    description: tk(
+      'Hapus paket tak terpakai, cache apt, dan log journal lama untuk mengosongkan disk.'
+    ),
     category: 'system',
     options: [
       {
         key: 'journal',
-        label: 'Batas ukuran log journal',
+        label: tk('Batas ukuran log journal'),
         type: 'text',
         default: '200M',
         pattern: '^\\d+[KMG]$',
-        patternMessage: 'Contoh: 200M atau 1G'
+        patternMessage: tk('Contoh: 200M atau 1G')
       },
       {
         key: 'docker',
-        label: 'Bersihkan image dan container Docker yang tidak dipakai',
+        label: tk('Bersihkan image dan container Docker yang tidak dipakai'),
         type: 'boolean',
         default: false
       }
@@ -199,24 +210,24 @@ export const cleanupRecipe: Recipe = {
 export const autoUpdatesRecipe: Recipe = {
   meta: {
     id: 'auto-updates',
-    label: 'Update keamanan otomatis',
-    description: 'Pasang patch keamanan setiap hari secara otomatis (unattended-upgrades).',
+    label: tk('Update keamanan otomatis'),
+    description: tk('Pasang patch keamanan setiap hari secara otomatis (unattended-upgrades).'),
     category: 'security',
     options: [
       {
         key: 'reboot',
-        label: 'Reboot otomatis bila dibutuhkan',
+        label: tk('Reboot otomatis bila dibutuhkan'),
         type: 'boolean',
         default: false,
-        hint: 'Beberapa update kernel butuh reboot. Bila mati, reboot manual saat sempat.'
+        hint: tk('Beberapa update kernel butuh reboot. Bila mati, reboot manual saat sempat.')
       },
       {
         key: 'rebootTime',
-        label: 'Jam reboot',
+        label: tk('Jam reboot'),
         type: 'text',
         default: '03:00',
         pattern: '^([01]\\d|2[0-3]):[0-5]\\d$',
-        patternMessage: 'Format jam 24, misalnya 03:00.'
+        patternMessage: tk('Format jam 24, misalnya 03:00.')
       }
     ]
   },
@@ -247,36 +258,37 @@ export const autoUpdatesRecipe: Recipe = {
 export const sshHardeningRecipe: Recipe = {
   meta: {
     id: 'ssh-hardening',
-    label: 'Amankan SSH',
-    description:
-      'Matikan login password dan batasi login root. Dicek dulu supaya Anda tidak terkunci dari server.',
+    label: tk('Amankan SSH'),
+    description: tk(
+      'Matikan login password dan batasi login root. Dicek dulu supaya Anda tidak terkunci dari server.'
+    ),
     category: 'security',
     options: [
       {
         key: 'disablePassword',
-        label: 'Matikan login dengan password',
+        label: tk('Matikan login dengan password'),
         type: 'boolean',
         default: true,
-        hint: 'Login hanya dengan key. Menutup serangan tebak password.'
+        hint: tk('Login hanya dengan key. Menutup serangan tebak password.')
       },
       {
         key: 'rootLogin',
-        label: 'Login root',
+        label: tk('Login root'),
         type: 'select',
         default: 'prohibit-password',
         choices: [
-          { value: 'prohibit-password', label: 'Hanya dengan key' },
-          { value: 'no', label: 'Dilarang sama sekali' },
-          { value: 'keep', label: 'Biarkan seperti sekarang' }
+          { value: 'prohibit-password', label: tk('Hanya dengan key') },
+          { value: 'no', label: tk('Dilarang sama sekali') },
+          { value: 'keep', label: tk('Biarkan seperti sekarang') }
         ]
       },
       {
         key: 'maxAuthTries',
-        label: 'Maksimal percobaan login',
+        label: tk('Maksimal percobaan login'),
         type: 'text',
         default: '3',
         pattern: '^[1-9]\\d?$',
-        patternMessage: 'Angka 1 sampai 99.'
+        patternMessage: tk('Angka 1 sampai 99.')
       }
     ]
   },
@@ -357,8 +369,9 @@ export const caddyRecipe: Recipe = {
   meta: {
     id: 'caddy',
     label: 'Caddy',
-    description:
-      'Web server dengan HTTPS otomatis. Cukup isi domain dan port aplikasi. Jangan dipasang bersama Nginx di port 80/443.',
+    description: tk(
+      'Web server dengan HTTPS otomatis. Cukup isi domain dan port aplikasi. Jangan dipasang bersama Nginx di port 80/443.'
+    ),
     category: 'webserver',
     options: [
       {
@@ -366,16 +379,16 @@ export const caddyRecipe: Recipe = {
         label: 'Domain',
         type: 'text',
         default: '',
-        placeholder: 'app.contoh.com',
-        hint: 'Kosongkan untuk memasang Caddy saja. Domain harus sudah mengarah ke IP server.',
+        placeholder: tk('app.contoh.com'),
+        hint: tk('Kosongkan untuk memasang Caddy saja. Domain harus sudah mengarah ke IP server.'),
         ...DOMAIN
       },
       {
         key: 'upstream',
-        label: 'Teruskan ke aplikasi',
+        label: tk('Teruskan ke aplikasi'),
         type: 'text',
         default: '3000',
-        placeholder: '3000 atau 127.0.0.1:3000',
+        placeholder: tk('3000 atau 127.0.0.1:3000'),
         ...UPSTREAM
       }
     ]
@@ -514,9 +527,10 @@ function siteLocations(kind: SiteKind, upstream: string, root: string): string[]
 export const nginxSiteRecipe: Recipe = {
   meta: {
     id: 'nginx-site',
-    label: 'Situs Nginx (domain ke aplikasi)',
-    description:
-      'Arahkan domain ke aplikasi: Node/Go/Python lewat port, PHP/Laravel lewat PHP-FPM, React/Vue (SPA), atau folder statis.',
+    label: tk('Situs Nginx (domain ke aplikasi)'),
+    description: tk(
+      'Arahkan domain ke aplikasi: Node/Go/Python lewat port, PHP/Laravel lewat PHP-FPM, React/Vue (SPA), atau folder statis.'
+    ),
     category: 'webserver',
     options: [
       {
@@ -524,55 +538,57 @@ export const nginxSiteRecipe: Recipe = {
         label: 'Domain',
         type: 'text',
         default: '',
-        placeholder: 'app.contoh.com',
+        placeholder: tk('app.contoh.com'),
         ...DOMAIN
       },
       {
         key: 'mode',
-        label: 'Jenis aplikasi',
+        label: tk('Jenis aplikasi'),
         type: 'select',
         default: 'proxy',
         choices: [
-          { value: 'proxy', label: 'Aplikasi di port (Node.js, Go, Python, Java, Docker)' },
+          { value: 'proxy', label: tk('Aplikasi di port (Node.js, Go, Python, Java, Docker)') },
           { value: 'php', label: 'PHP (Laravel, WordPress, CodeIgniter)' },
-          { value: 'spa', label: 'Single-page app (hasil build React, Vue, Angular)' },
-          { value: 'static', label: 'Folder HTML statis' }
+          { value: 'spa', label: tk('Single-page app (hasil build React, Vue, Angular)') },
+          { value: 'static', label: tk('Folder HTML statis') }
         ]
       },
       {
         key: 'upstream',
-        label: 'Port aplikasi',
+        label: tk('Port aplikasi'),
         type: 'text',
         default: '3000',
-        placeholder: '3000 atau 127.0.0.1:3000',
-        hint: 'Untuk "Aplikasi di port". Contoh: Node 3000, Go 8080, Django/Gunicorn 8000.',
+        placeholder: tk('3000 atau 127.0.0.1:3000'),
+        hint: tk('Untuk "Aplikasi di port". Contoh: Node 3000, Go 8080, Django/Gunicorn 8000.'),
         ...UPSTREAM
       },
       {
         key: 'root',
-        label: 'Folder web',
+        label: tk('Folder web'),
         type: 'text',
         default: '',
         placeholder: '/var/www/<domain>',
-        hint: 'Untuk PHP, SPA, dan statis. Laravel: arahkan ke folder public, misalnya /var/www/app/public. SPA: folder hasil build (dist).',
+        hint: tk(
+          'Untuk PHP, SPA, dan statis. Laravel: arahkan ke folder public, misalnya /var/www/app/public. SPA: folder hasil build (dist).'
+        ),
         pattern: '^(/[A-Za-z0-9._/-]*)?$',
-        patternMessage: 'Path absolut, misalnya /var/www/contoh.'
+        patternMessage: tk('Path absolut, misalnya /var/www/contoh.')
       },
       {
         key: 'www',
-        label: 'Sertakan www.<domain>',
+        label: tk('Sertakan www.<domain>'),
         type: 'boolean',
         default: false,
-        hint: 'Pastikan DNS www juga mengarah ke server ini.'
+        hint: tk('Pastikan DNS www juga mengarah ke server ini.')
       },
       {
         key: 'maxBody',
-        label: 'Batas ukuran upload',
+        label: tk('Batas ukuran upload'),
         type: 'text',
         default: '64M',
         placeholder: '64M',
         pattern: '^[0-9]+[kKmMgG]?$',
-        patternMessage: 'Contoh: 64M, 512M, 1G.'
+        patternMessage: tk('Contoh: 64M, 512M, 1G.')
       }
     ]
   },
@@ -694,17 +710,17 @@ export const goRecipe: Recipe = {
   meta: {
     id: 'go',
     label: 'Go',
-    description: 'Bahasa Go dari go.dev, dipasang di /usr/local/go.',
+    description: tk('Bahasa Go dari go.dev, dipasang di /usr/local/go.'),
     category: 'runtime',
     options: [
       {
         key: 'version',
-        label: 'Versi',
+        label: tk('Versi'),
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk versi terbaru',
+        placeholder: tk('Kosongkan untuk versi terbaru'),
         pattern: '^(go)?[0-9.]*$',
-        patternMessage: 'Contoh: 1.23.4'
+        patternMessage: tk('Contoh: 1.23.4')
       }
     ]
   },
@@ -746,16 +762,16 @@ export const javaRecipe: Recipe = {
   meta: {
     id: 'java',
     label: 'Java (OpenJDK)',
-    description: 'Java runtime dan compiler dari repo distro.',
+    description: tk('Java runtime dan compiler dari repo distro.'),
     category: 'runtime',
     options: [
       {
         key: 'version',
-        label: 'Versi',
+        label: tk('Versi'),
         type: 'select',
         default: 'default',
         choices: [
-          { value: 'default', label: 'Bawaan distro (paling aman)' },
+          { value: 'default', label: tk('Bawaan distro (paling aman)') },
           { value: '17', label: 'OpenJDK 17 (LTS)' },
           { value: '21', label: 'OpenJDK 21 (LTS, Ubuntu 22.04+)' }
         ]
@@ -777,16 +793,17 @@ export const pm2Recipe: Recipe = {
   meta: {
     id: 'pm2',
     label: 'PM2',
-    description:
-      'Process manager untuk aplikasi Node.js: auto-restart dan jalan saat server boot. Butuh Node.js.',
+    description: tk(
+      'Process manager untuk aplikasi Node.js: auto-restart dan jalan saat server boot. Butuh Node.js.'
+    ),
     category: 'runtime',
     options: [
       {
         key: 'user',
-        label: 'User yang menjalankan aplikasi',
+        label: tk('User yang menjalankan aplikasi'),
         type: 'text',
         default: '',
-        placeholder: 'Kosongkan untuk user SSH',
+        placeholder: tk('Kosongkan untuk user SSH'),
         ...PATTERNS.unixUser
       }
     ]
@@ -830,10 +847,11 @@ export const portainerRecipe: Recipe = {
   meta: {
     id: 'portainer',
     label: 'Portainer',
-    description:
-      'Panel web untuk mengelola container Docker. Docker dipasang otomatis bila belum ada.',
+    description: tk(
+      'Panel web untuk mengelola container Docker. Docker dipasang otomatis bila belum ada.'
+    ),
     category: 'tools',
-    options: [panelOption(9443), portOption(9443, 'Port panel')]
+    options: [panelOption(9443), portOption(9443, tk('Port panel'))]
   },
   tasks(v) {
     const publicPanel = v.text('panel') === 'public'
@@ -857,10 +875,11 @@ export const uptimeKumaRecipe: Recipe = {
   meta: {
     id: 'uptime-kuma',
     label: 'Uptime Kuma',
-    description:
-      'Pantau website dan server, kirim notifikasi (Telegram, WhatsApp, email) saat down.',
+    description: tk(
+      'Pantau website dan server, kirim notifikasi (Telegram, WhatsApp, email) saat down.'
+    ),
     category: 'monitoring',
-    options: [panelOption(3001), portOption(3001, 'Port panel')]
+    options: [panelOption(3001), portOption(3001, tk('Port panel'))]
   },
   tasks(v) {
     const publicPanel = v.text('panel') === 'public'
@@ -882,10 +901,11 @@ export const netdataRecipe: Recipe = {
   meta: {
     id: 'netdata',
     label: 'Netdata',
-    description:
-      'Monitoring real-time yang sangat detail (CPU, disk, network, service) lewat panel web.',
+    description: tk(
+      'Monitoring real-time yang sangat detail (CPU, disk, network, service) lewat panel web.'
+    ),
     category: 'monitoring',
-    options: [panelOption(19999), portOption(19999, 'Port panel')]
+    options: [panelOption(19999), portOption(19999, tk('Port panel'))]
   },
   tasks(v) {
     const publicPanel = v.text('panel') === 'public'
@@ -937,8 +957,9 @@ export const tailscaleRecipe: Recipe = {
   meta: {
     id: 'tailscale',
     label: 'Tailscale',
-    description:
-      'VPN mesh tanpa buka port: akses server dari laptop/HP lewat jaringan pribadi Tailscale.',
+    description: tk(
+      'VPN mesh tanpa buka port: akses server dari laptop/HP lewat jaringan pribadi Tailscale.'
+    ),
     category: 'network',
     options: [
       {
@@ -947,21 +968,23 @@ export const tailscaleRecipe: Recipe = {
         type: 'text',
         default: '',
         placeholder: 'tskey-auth-...',
-        hint: 'Buat di admin Tailscale (Settings, Keys). Disarankan key sekali pakai. Kosongkan untuk login manual lewat Terminal: sudo tailscale up',
+        hint: tk(
+          'Buat di admin Tailscale (Settings, Keys). Disarankan key sekali pakai. Kosongkan untuk login manual lewat Terminal: sudo tailscale up'
+        ),
         ...TOKEN
       },
       {
         key: 'ssh',
-        label: 'Aktifkan Tailscale SSH',
+        label: tk('Aktifkan Tailscale SSH'),
         type: 'boolean',
         default: false
       },
       {
         key: 'exitNode',
-        label: 'Jadikan exit node',
+        label: tk('Jadikan exit node'),
         type: 'boolean',
         default: false,
-        hint: 'Perangkat lain bisa memakai internet lewat server ini.'
+        hint: tk('Perangkat lain bisa memakai internet lewat server ini.')
       }
     ]
   },
@@ -1056,17 +1079,20 @@ export const cloudflaredRecipe: Recipe = {
   meta: {
     id: 'cloudflared',
     label: 'Cloudflare Tunnel',
-    description:
-      'Online-kan aplikasi lewat Cloudflare tanpa membuka port dan tanpa IP publik. Atur domain di dashboard Cloudflare Zero Trust.',
+    description: tk(
+      'Online-kan aplikasi lewat Cloudflare tanpa membuka port dan tanpa IP publik. Atur domain di dashboard Cloudflare Zero Trust.'
+    ),
     category: 'network',
     options: [
       {
         key: 'token',
-        label: 'Token tunnel',
+        label: tk('Token tunnel'),
         type: 'text',
         default: '',
         placeholder: 'eyJhIjoi...',
-        hint: 'Dari Cloudflare Zero Trust, Networks, Tunnels, Create tunnel. Kosongkan untuk memasang saja.',
+        hint: tk(
+          'Dari Cloudflare Zero Trust, Networks, Tunnels, Create tunnel. Kosongkan untuk memasang saja.'
+        ),
         ...TOKEN
       }
     ]

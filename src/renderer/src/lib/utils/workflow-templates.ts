@@ -1,3 +1,4 @@
+import { tk } from '@shared/i18n'
 import type { IconName } from '../components/ui/Icon.svelte'
 import type { RecipeOptionValue } from '@shared/types'
 import type { Hue } from './hues'
@@ -16,24 +17,24 @@ export interface WorkflowTemplate {
 export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'secure-server',
-    title: 'Server baru yang aman',
-    description: 'Update, swap, patch otomatis, firewall, dan Fail2ban.',
+    title: tk('Server baru yang aman'),
+    description: tk('Update, swap, patch otomatis, firewall, dan Fail2ban.'),
     icon: 'shield',
     hue: 'rose',
     steps: ['base', 'swap', 'auto-updates', 'firewall', 'fail2ban']
   },
   {
     id: 'node-web',
-    title: 'Web Node.js + SSL',
-    description: 'Nginx, Node.js, PM2, domain ke aplikasi, dan HTTPS. Isi domain di node-nya.',
+    title: tk('Web Node.js + SSL'),
+    description: tk('Nginx, Node.js, PM2, domain ke aplikasi, dan HTTPS. Isi domain di node-nya.'),
     icon: 'globe',
     hue: 'emerald',
     steps: ['base', 'firewall', 'nginx', 'nodejs', 'pm2', 'nginx-site', 'certbot']
   },
   {
     id: 'php-web',
-    title: 'PHP / Laravel',
-    description: 'Nginx, PHP-FPM, MariaDB, situs PHP (folder public), dan HTTPS.',
+    title: tk('PHP / Laravel'),
+    description: tk('Nginx, PHP-FPM, MariaDB, situs PHP (folder public), dan HTTPS.'),
     icon: 'code',
     hue: 'indigo',
     steps: [
@@ -48,8 +49,8 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'go-api',
-    title: 'API Go + SSL',
-    description: 'Go, Nginx sebagai reverse proxy ke port 8080, dan HTTPS.',
+    title: tk('API Go + SSL'),
+    description: tk('Go, Nginx sebagai reverse proxy ke port 8080, dan HTTPS.'),
     icon: 'zap',
     hue: 'cyan',
     steps: [
@@ -63,8 +64,8 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'spa',
-    title: 'Frontend React / Vue',
-    description: 'Nginx untuk hasil build SPA (fallback ke index.html) dan HTTPS.',
+    title: tk('Frontend React / Vue'),
+    description: tk('Nginx untuk hasil build SPA (fallback ke index.html) dan HTTPS.'),
     icon: 'layers',
     hue: 'violet',
     steps: [
@@ -77,16 +78,16 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'docker',
-    title: 'Docker + Portainer',
-    description: 'Docker beserta panel web untuk mengelola container.',
+    title: tk('Docker + Portainer'),
+    description: tk('Docker beserta panel web untuk mengelola container.'),
     icon: 'package',
     hue: 'sky',
     steps: ['base', 'firewall', 'docker', 'portainer']
   },
   {
     id: 'vpn',
-    title: 'VPN WireGuard',
-    description: 'wg-easy: VPN dengan panel web untuk membuat akun klien.',
+    title: tk('VPN WireGuard'),
+    description: tk('wg-easy: VPN dengan panel web untuk membuat akun klien.'),
     icon: 'network',
     hue: 'fuchsia',
     steps: ['base', 'firewall', 'wg-easy']

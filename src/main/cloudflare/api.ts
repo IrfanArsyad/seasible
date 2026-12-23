@@ -2,12 +2,15 @@
  * Klien kecil untuk API Cloudflare v4 (https://developers.cloudflare.com/api/).
  * Semua error diterjemahkan ke pesan yang bisa ditindaklanjuti pengguna.
  */
+import { tk } from '@shared/i18n'
+import { t } from '../app/locale'
 
 export const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4'
 
 /** Izin token yang dibutuhkan Seasible, ditampilkan saat izin kurang. */
-export const REQUIRED_PERMISSIONS =
+export const REQUIRED_PERMISSIONS = tk(
   'Account › Cloudflare Tunnel › Edit, Zone › DNS › Edit, dan Zone › Zone › Read'
+)
 
 interface Envelope<T> {
   success: boolean
@@ -47,9 +50,13 @@ export class CloudflareApi {
         signal: AbortSignal.timeout(20_000)
       })
     } catch (error) {
-      const reason = (error as Error).name === 'TimeoutError' ? 'waktu habis' : 'tidak terhubung'
+      const reason =
+        (error as Error).name === 'TimeoutError' ? t('waktu habis') : t('tidak terhubung')
       throw new CloudflareError(
-        `Tidak bisa menghubungi api.cloudflare.com (${reason}). Periksa koneksi internet komputer ini.`
+        t(
+          'Tidak bisa menghubungi api.cloudflare.com ({reason}). Periksa koneksi internet komputer ini.',
+          { reason }
+        )
       )
     }
 
@@ -97,7 +104,7 @@ export class CloudflareApi {
         signal: AbortSignal.timeout(20_000)
       }).catch(() => {
         throw new CloudflareError(
-          'Tidak bisa menghubungi api.cloudflare.com. Periksa koneksi internet komputer ini.'
+          t('Tidak bisa menghubungi api.cloudflare.com. Periksa koneksi internet komputer ini.')
         )
       })
       const data = (await res.json().catch(() => null)) as Envelope<T[]> | null
@@ -119,27 +126,36 @@ export class CloudflareApi {
 }
 
 /** Langkah singkat mengedit token di dashboard Cloudflare. */
-const EDIT_TOKEN = 'Buka dash.cloudflare.com › My Profile › API Tokens › Edit pada token ini'
+const EDIT_TOKEN = tk('Buka dash.cloudflare.com › My Profile › API Tokens › Edit pada token ini')
 
 function explain(status: number, detail: string, what: string, tokenValid?: boolean): string {
-  const suffix = detail ? ` Detail: ${detail}` : ''
+  const suffix = detail ? ` ${t('Detail: {detail}', { detail })}` : ''
+  const permissions = t(REQUIRED_PERMISSIONS)
+  const edit = t(EDIT_TOKEN)
   // 401 "Not authorized" (1001) berarti token sah tetapi tidak mencakup resource ini.
   if (/not authorized|unauthorized to access/i.test(detail)) {
-    return `Token tidak punya akses untuk ${what}. ${EDIT_TOKEN}: pastikan izinnya ${REQUIRED_PERMISSIONS}, dan Account Resources mencakup akun Anda.${suffix}`
+    return `${t(
+      'Token tidak punya akses untuk {what}. {edit}: pastikan izinnya {permissions}, dan Account Resources mencakup akun Anda.',
+      { what, edit, permissions }
+    )}${suffix}`
   }
   // Token masih sah tetapi ditolak: izinnya yang kurang, bukan tokennya yang salah.
   if (tokenValid === true || (status === 403 && tokenValid === undefined)) {
-    return `Token belum punya izin untuk ${what}. ${EDIT_TOKEN}, tambahkan izin itu, lalu simpan (tokennya tetap sama). Izin lengkap untuk Seasible: ${REQUIRED_PERMISSIONS}.${suffix}`
+    return `${t(
+      'Token belum punya izin untuk {what}. {edit}, tambahkan izin itu, lalu simpan (tokennya tetap sama). Izin lengkap untuk Seasible: {permissions}.',
+      { what, edit, permissions }
+    )}${suffix}`
   }
   if (
     status === 401 ||
     tokenValid === false ||
     /invalid api token|authentication error/i.test(detail)
   ) {
-    return `Token Cloudflare ditolak. Pastikan token disalin lengkap dan belum dicabut.${suffix}`
+    return `${t('Token Cloudflare ditolak. Pastikan token disalin lengkap dan belum dicabut.')}${suffix}`
   }
   if (status === 429)
-    return 'Terlalu banyak permintaan ke Cloudflare. Tunggu sebentar lalu coba lagi.'
-  if (status >= 500) return `Server Cloudflare sedang bermasalah (${status}). Coba lagi nanti.`
-  return `Cloudflare menolak permintaan ${what}.${suffix || ` (HTTP ${status})`}`
+    return t('Terlalu banyak permintaan ke Cloudflare. Tunggu sebentar lalu coba lagi.')
+  if (status >= 500)
+    return t('Server Cloudflare sedang bermasalah ({status}). Coba lagi nanti.', { status })
+  return `${t('Cloudflare menolak permintaan {what}.', { what })}${suffix || ` (HTTP ${status})`}`
 }

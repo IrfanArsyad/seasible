@@ -1,6 +1,7 @@
 <script lang="ts">
   import { slide } from 'svelte/transition'
   import type { InstallAnsibleResult } from '@shared/types'
+  import { t } from '../../../i18n/index.svelte'
   import { router } from '../../../stores/router.svelte'
   import { settings } from '../../../stores/settings.svelte'
   import { toast } from '../../../stores/toast.svelte'
@@ -22,7 +23,10 @@
   }
 </script>
 
-<Card title="Tes koneksi" description="Pastikan control node bisa dijangkau dan Ansible terpasang.">
+<Card
+  title={t('Tes koneksi')}
+  description={t('Pastikan control node bisa dijangkau dan Ansible terpasang.')}
+>
   {#snippet actions()}
     <Button
       icon="plug"
@@ -30,16 +34,17 @@
       disabled={settings.needsSetup}
       onclick={() => attempt(() => settings.testConnection())}
     >
-      Tes sekarang
+      {t('Tes sekarang')}
     </Button>
   {/snippet}
 
   <div class="flex flex-col gap-3">
     {#if settings.needsSetup}
-      <Alert tone="warning" title="Control node belum diatur">
+      <Alert tone="warning" title={t('Control node belum diatur')}>
         <p>
-          Playbook dijalankan dari satu server Linux yang punya Ansible. Pilih salah satu host
-          inventory sebagai control node, lalu klik Pasang Ansible bila belum ada.
+          {t(
+            'Playbook dijalankan dari satu server Linux yang punya Ansible. Pilih salah satu host inventory sebagai control node, lalu klik Pasang Ansible bila belum ada.'
+          )}
         </p>
         {#if showSettingsLink}
           <Button
@@ -49,7 +54,7 @@
             icon="settings"
             onclick={() => router.go('settings', 'executor')}
           >
-            Atur control node
+            {t('Atur control node')}
           </Button>
         {/if}
       </Alert>
@@ -60,7 +65,7 @@
         {/if}
       </Alert>
     {:else}
-      <p class="text-xs text-zinc-500">Simpan pengaturan lalu jalankan tes.</p>
+      <p class="text-xs text-zinc-500">{t('Simpan pengaturan lalu jalankan tes.')}</p>
     {/if}
 
     {#if settings.ansibleMissing}
@@ -68,7 +73,9 @@
         class="flex flex-wrap items-center justify-between gap-2"
         transition:slide={{ duration: 150 }}
       >
-        <p class="text-xs text-zinc-500">Pasang lewat apt, dnf, yum, apk, atau pacman.</p>
+        <p class="text-xs text-zinc-500">
+          {t('Pasang lewat apt, dnf, yum, apk, atau pacman.')}
+        </p>
         <Button
           size="sm"
           variant="primary"
@@ -76,7 +83,7 @@
           loading={settings.installing}
           onclick={installAnsible}
         >
-          Pasang Ansible
+          {t('Pasang Ansible')}
         </Button>
       </div>
     {/if}

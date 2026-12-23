@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../lib/i18n/index.svelte'
+  import { i18n, t } from '../lib/i18n/index.svelte'
   import type { DbDatabase, DbEngine, DbOperation, DbUser } from '@shared/types'
   import { onMount } from 'svelte'
   import { fade } from 'svelte/transition'
@@ -88,16 +88,26 @@
     const finished = await attempt(() => database.apply(operation, limit))
     if (!finished) return
     const title = describeOperation(operation)
-    if (finished.status === 'success') toast.success(`${title} berhasil`)
-    else if (finished.status === 'cancelled') toast.info(`${title} dibatalkan`)
-    else toast.error(`${title} gagal`, 'Lihat log di panel untuk penyebabnya.')
+    if (finished.status === 'success') toast.success(t('{title} berhasil', { title }))
+    else if (finished.status === 'cancelled') toast.info(t('{title} dibatalkan', { title }))
+    else toast.error(t('{title} gagal', { title }), t('Lihat log di panel untuk penyebabnya.'))
   }
 
   async function dropUser(user: DbUser): Promise<void> {
+    const name = `${user.name}${user.host ? '@' + user.host : ''}`
     const ok = await confirmDialog.ask({
-      title: `Hapus user ${user.name}?`,
-      message: `User ${user.name}${user.host ? '@' + user.host : ''} akan dihapus dari ${targetHosts > 1 ? `${targetHosts} host` : 'server'}. Aplikasi yang memakai user ini tidak bisa konek lagi.`,
-      confirmLabel: 'Hapus user',
+      title: t('Hapus user {name}?', { name: user.name }),
+      message:
+        targetHosts > 1
+          ? t(
+              'User {name} akan dihapus dari {n} host. Aplikasi yang memakai user ini tidak bisa konek lagi.',
+              { name, n: targetHosts }
+            )
+          : t(
+              'User {name} akan dihapus dari server. Aplikasi yang memakai user ini tidak bisa konek lagi.',
+              { name }
+            ),
+      confirmLabel: t('Hapus user'),
       danger: true
     })
     if (ok) await execute({ kind: 'dropUser', user: user.name, host: user.host })
@@ -105,10 +115,11 @@
 
   async function dropDatabase(db: DbDatabase): Promise<void> {
     const ok = await confirmDialog.ask({
-      title: `Hapus database ${db.name}?`,
-      message:
-        'Semua tabel dan data di database ini akan hilang permanen. Pastikan sudah ada backup.',
-      confirmLabel: 'Hapus permanen',
+      title: t('Hapus database {name}?', { name: db.name }),
+      message: t(
+        'Semua tabel dan data di database ini akan hilang permanen. Pastikan sudah ada backup.'
+      ),
+      confirmLabel: t('Hapus permanen'),
       danger: true
     })
     if (ok) await execute({ kind: 'dropDatabase', name: db.name })
@@ -121,8 +132,13 @@
     sheetOpen = true
     const finished = await attempt(() => database.installEngine(host))
     if (!finished) return
-    if (finished.status === 'success') toast.success(`${label} terpasang di ${host}`)
-    else toast.error(`Gagal memasang ${label}`, 'Lihat log di panel untuk penyebabnya.')
+    if (finished.status === 'success')
+      toast.success(t('{engine} terpasang di {host}', { engine: label, host }))
+    else
+      toast.error(
+        t('Gagal memasang {engine}', { engine: label }),
+        t('Lihat log di panel untuk penyebabnya.')
+      )
   }
 
   /** `postgres:16-alpine` → `postgres:16-alpine`; `ghcr.io/org/db:1` → `db:1`. */
@@ -153,7 +169,7 @@
       loading={database.loading}
       onclick={load}
     >
-      {database.loadedAt ? 'Muat ulang' : 'Muat dari server'}
+      {database.loadedAt ? t('Muat ulang') : t('Muat dari server')}
     </Button>
   {/snippet}
 
@@ -161,10 +177,10 @@
     <!-- Memuat pertama kali -->
     <div class="flex flex-col gap-4" in:fade={{ duration: 150 }}>
       <Alert tone="info" loading>
-        Membaca user dan database dari server lewat Ansible...
+        {t('Membaca user dan database dari server lewat Ansible...')}
         {#snippet action()}
           <Button size="sm" variant="ghost" icon="terminal" onclick={viewInspectLog}>
-            Lihat log
+            {t('Lihat log')}
           </Button>
           <Button
             size="sm"
@@ -172,7 +188,7 @@
             icon="stop"
             onclick={() => attempt(() => database.cancelInspect())}
           >
-            Batalkan
+            {t('Batalkan')}
           </Button>
         {/snippet}
       </Alert>
@@ -199,20 +215,22 @@
     <Card>
       <EmptyState
         icon="database"
-        title="Pilih server, lalu muat datanya"
-        description="Seasible membaca daftar user dan database PostgreSQL serta MySQL/MariaDB dari server lewat Ansible. Tidak ada yang diubah saat membaca."
+        title={t('Pilih server, lalu muat datanya')}
+        description={t(
+          'Seasible membaca daftar user dan database PostgreSQL serta MySQL/MariaDB dari server lewat Ansible. Tidak ada yang diubah saat membaca.'
+        )}
       >
         {#snippet action()}
-          <Button variant="primary" icon="refresh" onclick={load}>Muat dari server</Button>
+          <Button variant="primary" icon="refresh" onclick={load}>{t('Muat dari server')}</Button>
         {/snippet}
       </EmptyState>
     </Card>
   {:else if database.error && database.hosts.length === 0}
     <Card>
-      <EmptyState icon="alert" title="Gagal membaca server" description={database.error}>
+      <EmptyState icon="alert" title={t('Gagal membaca server')} description={database.error}>
         {#snippet action()}
-          <Button icon="terminal" onclick={viewInspectLog}>Lihat log</Button>
-          <Button variant="primary" icon="refresh" onclick={load}>Coba lagi</Button>
+          <Button icon="terminal" onclick={viewInspectLog}>{t('Lihat log')}</Button>
+          <Button variant="primary" icon="refresh" onclick={load}>{t('Coba lagi')}</Button>
         {/snippet}
       </EmptyState>
     </Card>
@@ -222,7 +240,11 @@
       <div class="flex flex-wrap items-center gap-3">
         <Tabs tabs={engineTabs} bind:active={database.engine} />
         {#if database.hosts.length > 1}
-          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pilih host">
+          <div
+            class="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={t('Pilih host')}
+          >
             {#each database.hosts as h (h.host)}
               {@const active = database.host?.host === h.host}
               <button
@@ -245,19 +267,26 @@
         {/if}
         <span class="ml-auto flex items-center gap-1.5 text-xs text-zinc-500">
           {#if database.loading}
-            <Icon name="refresh" size={12} class="animate-spin" /> Memuat ulang...
+            <Icon name="refresh" size={12} class="animate-spin" />
+            {t('Memuat ulang...')}
           {:else if database.loadedAt}
             <Icon name="clock" size={12} />
-            Dimuat {database.loadedAt.toLocaleTimeString('id-ID', {
-              hour: '2-digit',
-              minute: '2-digit'
+            {t('Dimuat {time}', {
+              time: database.loadedAt.toLocaleTimeString(i18n.tag, {
+                hour: '2-digit',
+                minute: '2-digit'
+              })
             })}
           {/if}
         </span>
       </div>
 
       {#if database.instances.length > 1 || database.container}
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pilih instance">
+        <div
+          class="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={t('Pilih instance')}
+        >
           <span class="mr-1 text-xs text-zinc-500">Instance</span>
           {#each database.instances as item (item.key)}
             {@const active = database.state === item.state}
@@ -291,15 +320,19 @@
 
       {#if database.container}
         <Alert tone="info">
-          {ENGINE_LABELS[database.engine]} ini berjalan di container Docker
-          <strong class="font-semibold">{database.container}</strong> di {database.host?.host}.
-          Operasi dijalankan lewat <code>docker exec</code> ke container itu saja, memakai login superuser
-          dari environment container.
+          {t('{engine} ini berjalan di container Docker', {
+            engine: ENGINE_LABELS[database.engine]
+          })}
+          <strong class="font-semibold">{database.container}</strong>
+          {t('di {host}.', { host: database.host?.host })}
+          {t('Operasi dijalankan lewat')} <code>docker exec</code>
+          {t('ke container itu saja, memakai login superuser dari environment container.')}
         </Alert>
       {:else if targetHosts > 1}
         <Alert tone="info">
-          Target berisi {targetHosts} host. Operasi seperti buat user dijalankan ke
-          <strong class="font-semibold">semua host</strong> di target, bukan hanya host yang sedang ditampilkan.
+          {t('Target berisi {n} host. Operasi seperti buat user dijalankan ke', { n: targetHosts })}
+          <strong class="font-semibold">{t('semua host')}</strong>
+          {t('di target, bukan hanya host yang sedang ditampilkan.')}
         </Alert>
       {/if}
 
@@ -307,11 +340,11 @@
         <Card>
           <EmptyState
             icon="alert"
-            title={`${database.host.host} tidak bisa dijangkau`}
+            title={t('{host} tidak bisa dijangkau', { host: database.host.host })}
             description={database.host.error}
           >
             {#snippet action()}
-              <Button icon="terminal" onclick={viewInspectLog}>Lihat log</Button>
+              <Button icon="terminal" onclick={viewInspectLog}>{t('Lihat log')}</Button>
             {/snippet}
           </EmptyState>
         </Card>
@@ -319,12 +352,15 @@
         <Card>
           <EmptyState
             icon="package"
-            title={`${ENGINE_LABELS[database.engine]} belum terpasang`}
-            description={`Tidak ditemukan di ${database.host?.host}, baik terpasang langsung maupun sebagai container Docker yang sedang berjalan. Pasang ${ENGINE_INSTALL_LABELS[database.engine]} sekarang dengan pengaturan aman (hanya bisa diakses dari server itu sendiri), lalu data dimuat ulang otomatis.`}
+            title={t('{engine} belum terpasang', { engine: ENGINE_LABELS[database.engine] })}
+            description={t(
+              'Tidak ditemukan di {host}, baik terpasang langsung maupun sebagai container Docker yang sedang berjalan. Pasang {engine} sekarang dengan pengaturan aman (hanya bisa diakses dari server itu sendiri), lalu data dimuat ulang otomatis.',
+              { host: database.host?.host, engine: ENGINE_INSTALL_LABELS[database.engine] }
+            )}
           >
             {#snippet action()}
               <Button variant="ghost" icon="settings" onclick={() => router.go('provisioning')}>
-                Atur opsi di Paket
+                {t('Atur opsi di Paket')}
               </Button>
               <Button
                 variant="primary"
@@ -333,14 +369,20 @@
                 disabled={busy}
                 onclick={installEngine}
               >
-                Pasang {ENGINE_INSTALL_LABELS[database.engine]} di {database.host?.host}
+                {t('Pasang {engine} di {host}', {
+                  engine: ENGINE_INSTALL_LABELS[database.engine],
+                  host: database.host?.host
+                })}
               </Button>
             {/snippet}
           </EmptyState>
         </Card>
       {:else if database.state}
         {#if database.state.error}
-          <Alert tone="danger" title={`Gagal membaca ${ENGINE_LABELS[database.engine]}`}>
+          <Alert
+            tone="danger"
+            title={t('Gagal membaca {engine}', { engine: ENGINE_LABELS[database.engine] })}
+          >
             <span class="font-mono text-xs break-words">{database.state.error}</span>
           </Alert>
         {/if}
@@ -384,8 +426,8 @@
             class="-ml-3 self-start"
             onclick={() => (sheetOpen = true)}
           >
-            Operasi terakhir: {database.task.title}
-            {#if database.taskRunning}<Badge tone="info" dot pulse>Berjalan</Badge>{/if}
+            {t('Operasi terakhir: {title}', { title: database.task.title })}
+            {#if database.taskRunning}<Badge tone="info" dot pulse>{t('Berjalan')}</Badge>{/if}
           </Button>
         {/if}
       {/if}
