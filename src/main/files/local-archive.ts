@@ -7,6 +7,7 @@ import { create, Unpack } from 'tar'
 import { toMessage } from '@shared/errors'
 import { t } from '../app/locale'
 import { cancelled } from './chunks'
+import { windowsName } from './names'
 
 /**
  * Kemas/buka folder di komputer ini jadi satu file `.tar.gz`, supaya bisa dikirim lewat mesin
@@ -14,6 +15,11 @@ import { cancelled } from './chunks'
  * saat mengemas nama non-ASCII (é, 日本) dan mengacak nama seperti itu saat membuka arsip dari
  * Linux. Kompresi memakai zlib Node yang asinkron, jadi aplikasi tidak tersendat.
  */
+
+const DISK_FULL = new Set(['ENOSPC', 'EDQUOT'])
+
+const safeSegment = (name: string): string =>
+  name === '' || name === '.' || name === '..' ? name : windowsName(name)
 
 /** Ringkas peringatan jadi satu kalimat: beberapa yang pertama dan jumlah sisanya. */
 function summarize(warnings: string[]): string | null {
@@ -64,19 +70,37 @@ export async function unpackArchive(
 ): Promise<string | null> {
   const warnings: string[] = []
   const seen = new Map<string, string>()
+  /** Folder yang dilewati karena bentrok dengan file; isinya ikut dilewati. */
+  const blocked: string[] = []
+  const files = new Set<string>()
+  let full: Error | null = null
   const unpack = new Unpack({
     cwd: into,
-    onwarn: (_code, message) => warnings.push(String(message)),
-    filter: (path, entry) => {
+    onwarn: (_code, message, data) => {
+      // Disk penuh bukan "sebagian dilewati": semua isi berikutnya akan hilang atau terpotong.
+      if (data instanceof Error && DISK_FULL.has(String((data as NodeJS.ErrnoException).code)))
+        full ??= data
+      warnings.push(String(message))
+    },
+    filter: (original, entry) => {
       if (process.platform !== 'win32') return true
+      // Nama seperti "nul" atau "foo." bisa dibuat tetapi tidak bisa dihapus lagi dari Explorer.
+      const path = original.split('/').map(safeSegment).join('/')
+      if (path !== original && 'type' in entry) {
+        entry.path = path
+        warnings.push(`${original} → ${path}`)
+      }
+      if (blocked.some((dir) => path.toLowerCase().startsWith(dir))) return false
       // Windows tidak membedakan huruf besar/kecil: file kedua akan menimpa yang pertama.
       const key = path.replace(/\/+$/, '').toLowerCase()
       const first = seen.get(key)
       const isDir = 'type' in entry && entry.type === 'Directory'
-      if (first !== undefined && first !== path && !isDir) {
+      if (first !== undefined && (isDir ? files.has(key) : first !== path)) {
         warnings.push(`${path} = ${first}`)
+        if (isDir) blocked.push(`${key}/`)
         return false
       }
+      if (!isDir) files.add(key)
       seen.set(key, path)
       return true
     }
@@ -91,15 +115,22 @@ export async function unpackArchive(
       createReadStream(archive),
       createGunzip(),
       async (source: AsyncIterable<Buffer>) => {
-        for await (const chunk of source)
+        for await (const chunk of source) {
+          if (full) throw full
           if (!unpack.write(chunk)) await new Promise<void>((r) => unpack.once('drain', () => r()))
+        }
         unpack.end()
         await finished
+        if (full) throw full
       },
       { signal }
     )
   } catch (error) {
     if (signal.aborted) throw cancelled()
+    if (error === full)
+      throw new Error(t('Disk komputer ini penuh saat membuka folder. Kosongkan lalu lanjutkan.'), {
+        cause: error
+      })
     throw error
   }
   return summarize(warnings)

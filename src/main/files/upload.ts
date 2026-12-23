@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { pushRoot, runRoot, sq } from '../clone/remote'
+import { posix } from 'node:path'
+import { NoRootError, pushRoot, runRoot, sq } from '../clone/remote'
 import { redactSecrets } from '../ai/diagnostics'
 import { t } from '../app/locale'
 import {
@@ -17,6 +18,7 @@ import {
   type Session,
   type TransferProgress
 } from './chunks'
+import { copyMode, copyOwner } from './remote-fs'
 
 /**
  * Unggah satu file dari komputer ini ke server ala torrent: potongan 8 MB dikirim beberapa
@@ -25,6 +27,9 @@ import {
  * potongan yang belum ada; unggahan yang dibatalkan bisa dilanjutkan nanti. File tujuan baru
  * muncul setelah SHA-256 seluruh file cocok.
  */
+
+/** Tujuan sudah ada saat file akan dipasang; potongannya disimpan, jadi bisa dilanjutkan. */
+export class TargetExistsError extends FatalTransferError {}
 
 export interface UploadPlan {
   /** Path akhir di server (nama file ditambahkan bila tujuannya folder). */
@@ -54,10 +59,11 @@ const run = (
   session: Session,
   command: string,
   signal: AbortSignal,
-  timeoutMs = 180_000
+  options: { timeoutMs?: number; fullStdout?: boolean } = {}
 ): ReturnType<typeof runRoot> =>
   runRoot(session.client, command, session.password, {
-    timeoutMs,
+    timeoutMs: 180_000,
+    ...options,
     signal,
     asRoot: session.asRoot
   })
@@ -81,21 +87,24 @@ export async function probeUpload(
     [
       `T=${sq(input.remote)}`,
       input.wantsDir ? 'D=1' : '[ -d "$T" ] && D=1 || D=0',
-      `if [ "$D" = 1 ]; then F="$T/"${sq(input.name)}; else F="$T"; fi`,
-      'echo "$F"',
+      `if [ "$D" = 1 ]; then F="\${T%/}/"${sq(input.name)}; else F="$T"; fi`,
+      // Path tidak dibaca balik dari server: echo milik dash mengubah \n dan \c di dalam nama.
+      'echo "$D"',
       'if [ -d "$F" ]; then echo dir; elif [ -e "$F" ]; then echo "file $(stat -c %s "$F")"; else echo none; fi',
       'p=$(dirname "$F"); while [ ! -e "$p" ]; do p=$(dirname "$p"); done',
       `df -Pk "$p" | awk 'NR==2{print $4}'`,
-      `S="$(dirname "$F")/"${sq(input.stage)}`,
-      'echo "$S"',
+      `S="\${F%/*}/"${sq(input.stage)}`,
       `if [ "$(cat "$S/meta" 2>/dev/null)" = ${sq(`${input.size} ${CHUNK_SIZE}`)} ]; then cat "$S/done" 2>/dev/null; fi`
     ].join('\n'),
-    input.signal
+    input.signal,
+    // Utuh: daftar potongan file besar melebihi batas ekor stdout bawaan.
+    { fullStdout: true }
   )
-  const lines = probe.stdout.trim().split('\n')
-  const [finalPath = input.remote, state = 'none', freeRaw = '0', stagePath = ''] = lines
-  if (!stagePath.startsWith('/')) throw new Error(t('Gagal membaca tujuan di server.'))
-  const done = parseDone(lines.slice(4).join('\n'), chunks.length)
+  const [toDir = '', state = 'none', freeRaw = '0', ...rest] = probe.stdout.trim().split('\n')
+  if (!/^[01]$/.test(toDir)) throw new Error(t('Gagal membaca tujuan di server.'))
+  const finalPath = toDir === '1' ? posix.join(input.remote, input.name) : input.remote
+  const stagePath = posix.join(posix.dirname(finalPath), input.stage)
+  const done = parseDone(rest.join('\n'), chunks.length)
   return {
     finalPath,
     isDir: state === 'dir',
@@ -122,7 +131,8 @@ export async function sendFile(
     signal: AbortSignal
     open: () => Promise<Session>
     onProgress: (progress: TransferProgress) => void
-    finish?: { mode?: string; owner?: string; inherit?: boolean }
+    /** `overwrite` false: berhenti bila tujuan muncul selama file dikirim. */
+    finish?: { mode?: string; owner?: string; inherit?: boolean; overwrite?: boolean }
   }
 ): Promise<UploadResult> {
   const { local, size, signal } = job
@@ -170,6 +180,7 @@ export async function sendFile(
       reconnector,
       {
         signal,
+        isFatal: (error) => error instanceof NoRootError,
         onDone: (chunk) => {
           doneBytes += chunk.length
           report()
@@ -232,16 +243,14 @@ export async function sendFile(
     const sha = await fullHash
     const finish = job.finish ?? {}
     const root = reconnector.session.asRoot
-    const owner = (f: string): string =>
-      root ? `chown --reference=${f} "$d/data" 2>/dev/null || true` : ':'
     const attributes = finish.inherit
       ? [
           'if [ -e "$f" ]; then',
-          '  chmod --reference="$f" "$d/data" 2>/dev/null || true',
-          `  ${owner('"$f"')}`,
+          `  ${copyOwner('"$f"', '"$d/data"')}`,
+          `  ${copyMode('"$f"', '"$d/data"')}`,
           'else',
           `  chmod ${finish.mode || '0644'} "$d/data"`,
-          `  ${owner('"$(dirname "$f")"')}`,
+          root ? `  ${copyOwner('"$(dirname "$f")"', '"$d/data"')}` : '  :',
           'fi'
         ]
       : [
@@ -254,13 +263,23 @@ export async function sendFile(
       [
         `d=${sq(stagePath)}; f=${sq(plan.finalPath)}`,
         // Menimpa symlink: yang diganti file aslinya, linknya tetap ada.
-        'if [ -L "$f" ] && [ -e "$f" ]; then f=$(readlink -f -- "$f"); fi',
+        finish.inherit ? 'if [ -L "$f" ] && [ -e "$f" ]; then f=$(readlink -f -- "$f"); fi' : '',
         '[ -e "$d/data" ] || : > "$d/data"',
         `if [ "$(stat -c %s "$d/data")" != ${size} ]; then rm -rf "$d"; echo "@@size"; exit 0; fi`,
         'h=$(sha256sum "$d/data" | cut -d" " -f1)',
         `if [ "$h" != ${sha} ]; then rm -rf "$d"; echo "@@sha $h"; exit 0; fi`,
+        // Tujuan bisa muncul selama pengiriman; mv ke folder juga akan masuk ke dalamnya.
+        finish.overwrite === false
+          ? 'if [ -e "$f" ] || [ -L "$f" ]; then echo "@@exists"; exit 0; fi'
+          : 'if [ -d "$f" ]; then echo "@@exists"; exit 0; fi',
         ...attributes,
-        'mv -f "$d/data" "$f" || exit 1',
+        // Tanpa root pemilik file lama tidak bisa dipasang: isi file lamanya yang diganti.
+        finish.overwrite === false
+          ? // -n: file yang muncul tepat sebelum baris ini pun tidak tertimpa.
+            'mv -n -- "$d/data" "$f"; if [ -e "$d/data" ]; then if [ -e "$f" ] || [ -L "$f" ]; then echo "@@exists"; exit 0; fi; exit 1; fi'
+          : finish.inherit
+            ? 'if [ -f "$f" ] && [ -w "$f" ] && [ "$(stat -c %u:%g -- "$f")" != "$(stat -c %u:%g -- "$d/data")" ]; then cat "$d/data" > "$f" || exit 1; else mv -f "$d/data" "$f" || exit 1; fi'
+            : 'mv -f "$d/data" "$f" || exit 1',
         'rm -rf "$d"',
         'echo "@@ok"',
         'ls -la "$f"'
@@ -268,10 +287,17 @@ export async function sendFile(
         .filter(Boolean)
         .join('\n'),
       signal,
-      60 * 60_000
+      { timeoutMs: 60 * 60_000 }
     )
     const out = result.stdout
     if (!out.includes('@@ok')) {
+      if (out.includes('@@exists'))
+        throw new TargetExistsError(
+          t('{name} sudah ada di {dir}. Pilih Timpa untuk menggantinya.', {
+            name: posix.basename(plan.finalPath),
+            dir: posix.dirname(plan.finalPath)
+          })
+        )
       if (out.includes('@@size') || out.includes('@@sha'))
         throw new FatalTransferError(
           t(
@@ -280,7 +306,7 @@ export async function sendFile(
         )
       throw new FatalTransferError(
         t('Gagal menyelesaikan unggahan: {error}', {
-          error: redactSecrets((result.stderr || out).slice(-800))
+          error: redactSecrets((result.stderr || out).slice(-800)) || t('koneksi terputus')
         })
       )
     }

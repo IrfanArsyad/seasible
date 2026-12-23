@@ -143,7 +143,7 @@ export async function uploadLocalFile(
           'running'
         )
       },
-      finish: { mode, owner }
+      finish: { mode, owner, overwrite }
     })
     ctx.progress(`${summary} · ${formatBytes(size)}`, 'done')
     return JSON.stringify({

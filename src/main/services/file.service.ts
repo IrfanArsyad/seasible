@@ -25,6 +25,7 @@ import {
   statRemote
 } from '../files/download'
 import { packFolder, unpackArchive } from '../files/local-archive'
+import { windowsName } from '../files/names'
 import {
   cleanName,
   cleanRemotePath,
@@ -33,11 +34,12 @@ import {
   listDir,
   makeDir,
   readText,
+  RemoteCommandError,
   removePaths,
   renamePath,
   writeText
 } from '../files/remote-fs'
-import { probeUpload, sendFile } from '../files/upload'
+import { probeUpload, sendFile, TargetExistsError } from '../files/upload'
 import type { HostConnector } from '../ssh/host-connector'
 import type { InventoryService } from './inventory.service'
 
@@ -53,7 +55,18 @@ interface BrowseSession extends Session {
   timer?: NodeJS.Timeout
   /** Operasi yang sedang berjalan; koneksi tidak ditutup selama belum nol. */
   active: number
+  /** Sudah diganti koneksi lain; ditutup begitu operasi terakhirnya selesai. */
+  retired?: boolean
 }
+
+interface BrowseEntry {
+  /** Data login saat koneksi dibuka; berubah berarti koneksinya milik server lama. */
+  key: string
+  session: Promise<BrowseSession>
+}
+
+const loginKey = (h: Host): string =>
+  JSON.stringify([h.address, h.port, h.user, h.authMethod, h.privateKeyPath, h.becomeMethod])
 
 interface Job {
   info: FileTransfer
@@ -67,6 +80,8 @@ interface Job {
   packed?: { dir: string; archive: string; warning: string | null }
   /** Unggahan: folder staging di server, dibuang bila transfer dihapus dari daftar. */
   stagePath?: string
+  /** Unggah folder: arsip yang sudah utuh di server tetapi belum dibuka. */
+  sentArchive?: string
   /** Unduhan: path hasil di komputer ini yang sudah dipesan transfer ini. */
   target?: string
   /** Unduh folder: arsip sementara di server. */
@@ -76,7 +91,15 @@ interface Job {
 /** Tujuan sudah ada; bisa diulang dengan izin menimpa. */
 class ConflictError extends Error {}
 
-const ACTIVE = ['queued', 'preparing', 'running', 'verifying']
+const RUNNING = ['preparing', 'running', 'verifying']
+const ACTIVE = ['queued', ...RUNNING]
+
+/** Dua unggahan menuju file atau folder yang sama di server. */
+const sameUpload = (a: Job, b: Job): boolean =>
+  a.info.direction === 'upload' &&
+  b.info.direction === 'upload' &&
+  a.info.hostId === b.info.hostId &&
+  posix.join(a.info.remotePath, a.info.name) === posix.join(b.info.remotePath, b.info.name)
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16)
 
@@ -102,15 +125,6 @@ async function uniqueLocal(dir: string, name: string): Promise<string> {
   }
 }
 
-/** Nama file yang sah di Windows: tanpa karakter terlarang, nama perangkat, atau titik di akhir. */
-export function windowsName(name: string): string {
-  const clean = name
-    // eslint-disable-next-line no-control-regex
-    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-    .replace(/[. ]+$/, (tail) => '_'.repeat(tail.length))
-  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) ? `_${clean}` : clean || '_'
-}
-
 /**
  * File Manager: jelajah dan ubah file di server, serta antrean unggah/unduh. Transfer memakai
  * mesin ala torrent di `files/` (potongan 8 MB, cek SHA-256, sambung ulang otomatis, bisa
@@ -118,7 +132,7 @@ export function windowsName(name: string): string {
  * user login.
  */
 export class FileService {
-  private readonly sessions = new Map<string, Promise<BrowseSession>>()
+  private readonly sessions = new Map<string, BrowseEntry>()
   /**
    * Hasil deteksi akses root per host, supaya tiap transfer tidak mendeteksi ulang. Berlaku
    * sebentar saja, jadi password sudo yang baru disimpan langsung terpakai.
@@ -160,33 +174,35 @@ export class FileService {
     return { client, password, asRoot }
   }
 
-  private browse(hostId: string): Promise<BrowseSession> {
-    let pending = this.sessions.get(hostId)
-    if (!pending) {
-      pending = (async () => {
-        const host = await this.deps.connector.findHost(hostId)
-        const session: BrowseSession = {
-          ...(await this.openSession(host)),
-          host,
-          active: 0
-        }
-        const drop = (): void => {
-          if (this.sessions.get(hostId) === pending) this.sessions.delete(hostId)
-        }
+  /** Koneksi jelajah host ini; dibuka ulang bila alamat atau login host sudah diubah. */
+  private async browse(hostId: string): Promise<BrowseEntry> {
+    const host = await this.deps.connector.findHost(hostId)
+    const key = loginKey(host)
+    const current = this.sessions.get(hostId)
+    if (current?.key === key) return current
+    if (current) this.reset(hostId)
+    const drop = (): void => {
+      if (this.sessions.get(hostId) === entry) this.sessions.delete(hostId)
+    }
+    const entry: BrowseEntry = {
+      key,
+      session: (async () => {
+        const session: BrowseSession = { ...(await this.openSession(host)), host, active: 0 }
         session.client.on('close', drop)
         session.client.on('error', drop)
         return session
       })()
-      this.sessions.set(hostId, pending)
-      pending.catch(() => this.sessions.delete(hostId))
     }
-    return pending
+    this.sessions.set(hostId, entry)
+    entry.session.catch(drop)
+    return entry
   }
 
   /** Jalankan operasi jelajah; bila koneksi lama sudah putus, sambung ulang sekali. */
   private async withSession<T>(hostId: string, work: (s: BrowseSession) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      const session = await this.browse(hostId)
+      const entry = await this.browse(hostId)
+      const session = await entry.session
       if (session.timer) clearTimeout(session.timer)
       session.active++
       try {
@@ -194,38 +210,40 @@ export class FileService {
       } catch (error) {
         const broken =
           error instanceof ConnectionLostError ||
-          /Not connected|No response|ECONNRESET|closed|Channel open failure/i.test(toMessage(error))
+          (!(error instanceof RemoteCommandError) &&
+            /Not connected|No response|ECONNRESET|Channel open failure/i.test(toMessage(error)))
         if (!broken || attempt > 0) throw error
-        this.closeSession(hostId, session)
+        this.retire(hostId, entry)
       } finally {
         session.active--
         // Ditutup hanya bila benar-benar menganggur: operasi lain (mis. hapus folder besar)
         // bisa masih berjalan di koneksi yang sama.
-        if (!session.active)
-          session.timer = setTimeout(() => this.closeSession(hostId, session), IDLE_CLOSE_MS)
+        if (!session.active) {
+          if (session.retired) session.client.end()
+          else session.timer = setTimeout(() => this.retire(hostId, entry), IDLE_CLOSE_MS)
+        }
       }
     }
   }
 
-  /** Tutup koneksi jelajah. `only`: hanya bila itu koneksi yang sama, bukan penggantinya. */
-  private closeSession(hostId: string, only?: BrowseSession): void {
-    const pending = this.sessions.get(hostId)
-    if (only) only.client.end()
-    void pending
-      ?.then((s) => {
-        if (only && s !== only) return
-        if (this.sessions.get(hostId) === pending) this.sessions.delete(hostId)
-        if (s.timer) clearTimeout(s.timer)
-        s.client.end()
+  /** Berhenti memakai koneksi ini; ditutup setelah operasi yang masih berjalan selesai. */
+  private retire(hostId: string, entry = this.sessions.get(hostId)): void {
+    if (!entry) return
+    if (this.sessions.get(hostId) === entry) this.sessions.delete(hostId)
+    entry.session
+      .then((session) => {
+        session.retired = true
+        if (session.active) return
+        if (session.timer) clearTimeout(session.timer)
+        session.client.end()
       })
       .catch(() => undefined)
-    if (!only) this.sessions.delete(hostId)
   }
 
   /** Lupakan hasil deteksi root, misalnya setelah password sudo disimpan. */
   reset(hostId: string): void {
     this.rootAccess.delete(hostId)
-    this.closeSession(hostId)
+    this.retire(hostId)
   }
 
   /* ---------- jelajah ---------- */
@@ -422,13 +440,27 @@ export class FileService {
     if (job.packed)
       await rm(job.packed.dir, { recursive: true, force: true }).catch(() => undefined)
     if (job.target) await discardPart(partPathFor(job.target)).catch(() => undefined)
+    const stagePath = this.sharesStage(job) ? undefined : job.stagePath
     const remote = [
-      job.stagePath,
+      stagePath,
+      job.sentArchive,
       job.remoteArchive,
       job.remoteArchive && `${job.remoteArchive}.ok`
-    ].filter((p): p is string => Boolean(p) && /\/\.seasible-(upload|dl)-/.test(String(p)))
+    ].filter((p): p is string => Boolean(p) && /\/\.seasible-(upload|folder|dl)-/.test(String(p)))
     if (!remote.length) return
     await this.withSession(job.info.hostId, (s) => removePaths(s, remote)).catch(() => undefined)
+  }
+
+  /** Unggahan lain yang belum selesai untuk file yang sama memakai folder staging yang sama. */
+  private sharesStage(job: Job): boolean {
+    return [...this.jobs.values()].some(
+      (other) =>
+        other !== job &&
+        other.info.status !== 'done' &&
+        job.info.kind === 'file' &&
+        other.info.localPath === job.info.localPath &&
+        sameUpload(other, job)
+    )
   }
 
   /**
@@ -485,11 +517,15 @@ export class FileService {
   }
 
   private pump(): void {
-    const active = [...this.jobs.values()].filter((j) =>
-      ['preparing', 'running', 'verifying'].includes(j.info.status)
-    ).length
-    const waiting = [...this.jobs.values()].filter((j) => j.info.status === 'queued')
-    for (const job of waiting.slice(0, Math.max(0, CONCURRENT - active))) void this.start(job)
+    const active = [...this.jobs.values()].filter((j) => RUNNING.includes(j.info.status))
+    for (const job of [...this.jobs.values()].filter((j) => j.info.status === 'queued')) {
+      if (active.length >= CONCURRENT) return
+      // Bergantian untuk tujuan yang sama, supaya yang kedua melihat hasil yang pertama dan
+      // ditandai bentrok, bukan menimpanya diam-diam.
+      if (active.some((other) => sameUpload(other, job))) continue
+      active.push(job)
+      void this.start(job)
+    }
   }
 
   private async start(job: Job): Promise<void> {
@@ -578,6 +614,9 @@ export class FileService {
     const info = await stat(source)
     this.update(job, { size: info.size, note: t('memeriksa tujuan') })
 
+    const stage = stageName(source, info.size, info.mtimeMs)
+    job.stagePath = posix.join(remoteDir, stage)
+
     const session = await this.transferSession(host, signal)
     let plan
     try {
@@ -596,24 +635,32 @@ export class FileService {
             })
           )
       }
+      // Arsip sudah utuh di server dari percobaan sebelumnya: tinggal dibuka.
+      if (job.sentArchive) {
+        const sent = await statRemote(session, job.sentArchive, signal)
+        if (sent.type === 'file' && sent.size === info.size) {
+          this.update(job, { resumed: info.size, bytes: info.size })
+          return await this.extractUpload(job, session, { archive: job.sentArchive, merge })
+        }
+        job.sentArchive = undefined
+      }
       plan = await probeUpload(session, {
         name,
         remote: remoteDir,
         wantsDir: true,
         size: info.size,
-        stage: stageName(source, info.size, info.mtimeMs),
+        stage,
         signal
       })
       if (plan.isDir)
         throw new Error(t('Di {dir} sudah ada folder bernama {name}.', { dir: remoteDir, name }))
-      if (plan.existing !== null && !overwrite)
+      if (plan.existing !== null && !overwrite && job.info.kind === 'file')
         throw new ConflictError(
           t('{name} sudah ada di {dir}. Pilih Timpa untuk menggantinya.', {
             name,
             dir: remoteDir
           })
         )
-      job.stagePath = plan.stagePath
       const needed = info.size - plan.resumedBytes
       if (plan.freeBytes && needed > plan.freeBytes * 0.95)
         throw new Error(
@@ -629,59 +676,98 @@ export class FileService {
     }
 
     this.update(job, { resumed: plan.resumedBytes, bytes: plan.resumedBytes, note: undefined })
-    await sendFile(session, plan, {
-      local: source,
-      size: info.size,
-      mtimeMs: info.mtimeMs,
-      hostName: host.name,
-      signal,
-      open: () => this.transferSession(host, signal),
-      onProgress: ({ bytes, phase, note }) => this.progress(job, bytes, phase, note),
-      finish: job.info.kind === 'folder' ? { mode: '0600' } : { inherit: true }
-    })
-
-    if (job.info.kind === 'folder') {
-      this.update(job, { note: t('membuka folder di server') })
-      const extract = await this.transferSession(host, signal)
-      try {
-        const result = await runRoot(
-          extract.client,
-          [
-            `cd ${sq(remoteDir)} || exit 1`,
-            `A=${sq(plan.finalPath)}; N=./${sq(job.info.name)}`,
-            // Dibuka di folder sementara dulu, jadi folder tujuan tidak pernah setengah jadi
-            // dan pemilik isi baru bisa dipasang tanpa menyentuh isi lama.
-            'S=$(mktemp -d ./.seasible-extract-XXXXXXXX) || { rm -f "$A"; exit 1; }',
-            'umask 022',
-            'tar --no-same-owner --no-same-permissions -xzf "$A" -C "$S"; c=$?',
-            'rm -f "$A"',
-            // Isi baru ikut pemilik folder yang digabung, atau pemilik folder induknya.
-            extract.asRoot
-              ? `chown -Rh --reference=${merge ? '"$N"' : '.'} "$S/$N" 2>/dev/null || true`
-              : ':',
-            'if [ "$c" = 0 ]; then',
-            merge
-              ? // Isi lama yang tidak ada di kiriman tetap; atribut folder lama tidak diubah.
-                '  tar -C "$S/$N" -cf - . | tar -C "$N" --no-overwrite-dir --keep-directory-symlink -xpf -; c=$?'
-              : '  mv -- "$S/$N" "$N"; c=$?',
-            'fi',
-            'rm -rf "$S"',
-            'echo "@@code $c"'
-          ].join('\n'),
-          extract.password,
-          { timeoutMs: 60 * 60_000, signal, asRoot: extract.asRoot }
-        )
-        const code = /@@code (\d+)/.exec(result.stdout)?.[1]
-        if (code !== '0')
-          throw new Error(
-            t('Folder terkirim, tetapi gagal dibuka di server: {error}', {
-              error: result.stderr.trim().slice(-400) || code || '?'
-            })
-          )
-      } finally {
-        extract.client.end()
-      }
+    try {
+      await sendFile(session, plan, {
+        local: source,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        hostName: host.name,
+        signal,
+        open: () => this.transferSession(host, signal),
+        onProgress: ({ bytes, phase, note }) => this.progress(job, bytes, phase, note),
+        finish: job.info.kind === 'folder' ? { mode: '0600' } : { inherit: true, overwrite }
+      })
+    } catch (error) {
+      if (error instanceof TargetExistsError) throw new ConflictError(error.message)
+      throw error
+    } finally {
+      session.client.end()
     }
+    job.stagePath = undefined
+
+    if (job.info.kind === 'file') return this.update(job, { note: undefined })
+
+    job.sentArchive = plan.finalPath
+    const extract = await this.transferSession(host, signal)
+    await this.extractUpload(job, extract, { archive: plan.finalPath, merge })
+  }
+
+  /** Buka arsip folder yang sudah terkirim di tujuannya, lalu tutup `session`. */
+  private async extractUpload(
+    job: Job,
+    session: Session,
+    { archive, merge }: { archive: string; merge: boolean }
+  ): Promise<void> {
+    const { remotePath: remoteDir, name } = job.info
+    const target = posix.join(remoteDir, name)
+    const conflict = 'if [ -e "$N" ] || [ -L "$N" ]; then'
+    const { signal } = job.controller
+    this.update(job, { note: t('membuka folder di server') })
+    try {
+      const result = await runRoot(
+        session.client,
+        [
+          `cd ${sq(remoteDir)} || exit 1`,
+          `A=${sq(archive)}; N=./${sq(name)}; export T=${sq(target)}`,
+          // Folder bernama sama muncul selama dikirim: arsipnya disimpan, pengguna yang memilih.
+          merge ? '' : `${conflict} echo "@@exists"; exit 0; fi`,
+          // Dibuka di folder sementara dulu, jadi folder tujuan tidak pernah setengah jadi
+          // dan pemilik isi baru bisa dipasang tanpa menyentuh isi lama.
+          'S=$(mktemp -d ./.seasible-extract-XXXXXXXX) || { rm -f "$A"; exit 1; }',
+          'umask 022',
+          'tar --no-same-owner --no-same-permissions -xzf "$A" -C "$S"; c=$?',
+          'rm -f "$A"',
+          // Isi baru ikut pemilik folder yang digabung, atau pemilik folder induknya.
+          session.asRoot
+            ? `chown -Rh "$(stat -c %u:%g -- ${merge ? '"$N"' : '.'})" "$S/$N" 2>/dev/null || true`
+            : ':',
+          // File yang diganti mempertahankan pemilik dan izin lamanya: .env tetap tertutup,
+          // skrip tetap bisa dijalankan.
+          merge
+            ? `(cd "$S/$N" && find . -type f -print0 | xargs -0 sh -c 'for f do o="$T/$f"; [ -f "$o" ] || continue; chown "$(stat -Lc %u:%g -- "$o")" "$f" 2>/dev/null; chmod "$(stat -Lc %a -- "$o")" "$f" 2>/dev/null; done; :' sh)`
+            : '',
+          'if [ "$c" = 0 ]; then',
+          merge
+            ? // Isi lama yang tidak ada di kiriman tetap; atribut folder lama tidak diubah.
+              '  tar -C "$S/$N" -cf - . | tar -C "$N" --no-overwrite-dir --keep-directory-symlink -xpf -; c=$?'
+            : `  ${conflict} echo "@@exists"; else mv -- "$S/$N" "$N"; c=$?; fi`,
+          'fi',
+          'rm -rf "$S"',
+          'echo "@@code $c"'
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        session.password,
+        { timeoutMs: 60 * 60_000, signal, asRoot: session.asRoot }
+      )
+      if (result.stdout.includes('@@exists'))
+        throw new ConflictError(
+          t('Folder {name} sudah ada di {dir}. Pilih Gabungkan untuk menggabungkan isinya.', {
+            name,
+            dir: remoteDir
+          })
+        )
+      const code = /@@code (\d+)/.exec(result.stdout)?.[1]
+      if (code !== '0')
+        throw new Error(
+          t('Folder terkirim, tetapi gagal dibuka di server: {error}', {
+            error: result.stderr.trim().slice(-400) || code || t('koneksi terputus')
+          })
+        )
+    } finally {
+      session.client.end()
+    }
+    job.sentArchive = undefined
     const skipped = job.packed?.warning
     this.update(job, {
       note: skipped ? t('Sebagian isi dilewati: {error}', { error: skipped }) : undefined
@@ -721,7 +807,20 @@ export class FileService {
             // Arsip yang tertinggal dari transfer lama (mis. aplikasi ditutup) dibuang.
             "find /tmp -maxdepth 1 -name '.seasible-dl-*' -type f -mmin +2880 -delete 2>/dev/null",
             'if [ -f "$A.ok" ] && [ -f "$A" ]; then echo "@@code 0"; else',
-            `  rm -f "$A" "$A.ok"; tar -czf "$A" -C ${sq(posix.dirname(remote))} ./${sq(posix.basename(remote))}; c=$?`,
+            '  rm -f "$A" "$A.ok"',
+            // Symlink ke folder (mis. current -> releases/12): yang dikemas isi folder aslinya.
+            `  D=$(readlink -f -- ${sq(remote)}) && [ -d "$D" ] || D=${sq(remote)}`,
+            // Detak ke stdout: sshd tidak mematikan perintah saat transfer dibatalkan, jadi skrip
+            // sendiri yang menghentikan tar begitu salurannya tertutup atau /tmp hampir penuh.
+            "  trap '' PIPE; full=0",
+            '  tar -czf "$A" -C "$(dirname -- "$D")" "./$(basename -- "$D")" & p=$!',
+            '  while kill -0 $p 2>/dev/null; do',
+            '    printf \'.\\n\' 2>/dev/null || { kill $p; wait $p; rm -f "$A"; exit 1; }',
+            '    if [ "$(df -Pk /tmp | awk \'NR==2{print $4}\')" -lt 204800 ]; then kill $p; full=1; fi',
+            '    sleep 0.3 2>/dev/null || sleep 1',
+            '  done',
+            '  wait $p; c=$?',
+            '  if [ "$full" = 1 ]; then rm -f "$A"; echo "@@full"; exit 0; fi',
             // Hanya arsip yang utuh yang ditandai siap dipakai ulang.
             '  if [ "$c" -le 1 ]; then touch "$A.ok"; else rm -f "$A"; fi',
             '  echo "@@code $c"',
@@ -730,6 +829,12 @@ export class FileService {
           session.password,
           { timeoutMs: 60 * 60_000, signal, asRoot: session.asRoot }
         )
+        if (packed.stdout.includes('@@full'))
+          throw new Error(
+            t(
+              'Ruang kosong di /tmp server tidak cukup untuk mengemas folder ini. Unduh per bagian.'
+            )
+          )
         const code = /@@code (\d+)/.exec(packed.stdout)?.[1]
         // tar kode 1: sebagian file berubah saat dikemas; tetap dipakai.
         if (code !== '0' && code !== '1')
@@ -753,7 +858,7 @@ export class FileService {
 
     const name = windowsName(job.info.name)
     // Unduhan folder disimpan sebagai arsip sementara lalu dibuka di folder tujuan.
-    const fileName = folderArchive ? `.${name}.seasible-folder.tar.gz` : name
+    const fileName = folderArchive ? `.${name.slice(0, 120)}.seasible-folder.tar.gz` : name
     let target: string
     try {
       target = await this.claimTarget(job, localDir, fileName, { path: source, size, mtime })
@@ -785,7 +890,7 @@ export class FileService {
       signal,
       open: () => this.transferSession(host, signal),
       onProgress: ({ bytes, phase, note }) => this.progress(job, bytes, phase, note)
-    })
+    }).finally(() => session.client.end())
 
     if (!folderArchive) {
       const final = (await exists(target)) ? await uniqueLocal(localDir, fileName) : target
@@ -843,6 +948,13 @@ export class FileService {
         // Masih dipakai; dibersihkan Windows bersama folder Temp.
       }
     }
-    for (const id of [...this.sessions.keys()]) this.closeSession(id)
+    for (const entry of this.sessions.values())
+      entry.session
+        .then((session) => {
+          if (session.timer) clearTimeout(session.timer)
+          session.client.end()
+        })
+        .catch(() => undefined)
+    this.sessions.clear()
   }
 }

@@ -31,15 +31,25 @@ export interface TestServer {
 
 /**
  * `rootShims`: folder untuk `id` tiruan yang menjawab 0, supaya cabang skrip untuk root ikut
- * berjalan tanpa akses root sungguhan. Tanpa itu, sudo tidak ada dan semua jalan sebagai user.
+ * berjalan tanpa akses root sungguhan. Di mode ini `sh` adalah dash bila ada, seperti di Debian
+ * dan Ubuntu. Tanpa itu, sudo tidak ada dan semua jalan sebagai user.
  */
-export async function startTestServer(rootShims?: string): Promise<TestServer> {
+export async function startTestServer(
+  rootShims?: string,
+  /** Batas channel bersamaan per koneksi, seperti MaxSessions di sshd. */
+  maxSessions = Infinity
+): Promise<TestServer> {
   const path = [process.platform === 'win32' ? '/usr/bin' : '/usr/bin:/bin']
   if (rootShims) {
     mkdirSync(rootShims, { recursive: true })
     const shim = join(rootShims, 'id')
     writeFileSync(shim, '#!/bin/sh\ncase "$1" in -u) echo 0;; *) echo root;; esac\n')
     chmodSync(shim, 0o755)
+    if (existsSync(`${GIT_BIN}/dash.exe`)) {
+      const dash = join(rootShims, 'sh')
+      writeFileSync(dash, '#!/usr/bin/bash\nexec /usr/bin/dash "$@"\n')
+      chmodSync(dash, 0o755)
+    }
     path.unshift(posixPath(rootShims))
   }
   const open = new Set<Connection>()
@@ -55,8 +65,13 @@ export async function startTestServer(rootShims?: string): Promise<TestServer> {
         ctx.method === 'password' && ctx.password === 'benar' ? ctx.accept() : ctx.reject()
       )
       client.on('ready', () => {
-        client.on('session', (accept) => {
-          accept().on('exec', (acceptExec, _reject, info) => {
+        let sessions = 0
+        client.on('session', (accept, reject) => {
+          if (sessions >= maxSessions) return void reject()
+          sessions++
+          const session = accept()
+          session.on('close', () => sessions--)
+          session.on('exec', (acceptExec, _reject, info) => {
             const stream = acceptExec()
             // PATH dipasang di dalam sh, supaya sudo.exe milik Windows tidak ikut terpakai.
             const child = spawn(

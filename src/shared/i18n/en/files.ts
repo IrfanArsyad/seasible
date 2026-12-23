@@ -135,6 +135,11 @@ export const FILES: Record<string, string> = {
   '{path} adalah folder sistem dan tidak boleh dihapus.':
     '{path} is a system folder and cannot be deleted.',
   'Gagal menghapus.': 'Delete failed.',
+  'koneksi terputus': 'connection lost',
+  'Ruang kosong di /tmp server tidak cukup untuk mengemas folder ini. Unduh per bagian.':
+    'Not enough free space in /tmp on the server to pack this folder. Download it in parts.',
+  'Disk komputer ini penuh saat membuka folder. Kosongkan lalu lanjutkan.':
+    'The disk on this computer filled up while unpacking the folder. Free up space, then resume.',
   'Nama ini tidak memakai UTF-8, jadi belum bisa diolah di sini. Pakai Terminal.':
     'This name is not UTF-8, so it cannot be handled here yet. Use the Terminal.',
   '{path} tidak ditemukan di server.': '{path} was not found on the server.',

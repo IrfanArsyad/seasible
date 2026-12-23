@@ -76,8 +76,8 @@ describe('DocumentService', () => {
     await vi.advanceTimersByTimeAsync(SHARE_TTL_MS + 10)
     // Penghapusan berjalan di I/O sungguhan; tunggu dengan timer asli.
     vi.useRealTimers()
-    await vi.waitFor(async () => expect(await service.exists(doc.id)).toBe(false))
-    expect(events.emit).toHaveBeenCalledWith('documents:removed', doc.id)
+    await vi.waitFor(() => expect(events.emit).toHaveBeenCalledWith('documents:removed', doc.id))
+    expect(await service.exists(doc.id)).toBe(false)
   })
 
   it('WhatsApp memakai clipboard, dan memberi pesan jelas bila belum terpasang', async () => {

@@ -45,6 +45,18 @@ export interface TransferProgress {
 /** Galat yang tidak akan hilang dengan mencoba ulang. */
 export class FatalTransferError extends Error {}
 
+/** Galat disk di komputer ini (penuh, file hilang, dikunci): menyambung ulang tidak menolong. */
+const LOCAL_FATAL = new Set(
+  'ENOSPC EDQUOT ENOENT EACCES EPERM EBUSY EIO EROFS EFBIG ENOTDIR EISDIR ENAMETOOLONG'.split(' ')
+)
+export const isLocalDiskError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error as NodeJS.ErrnoException).syscall !== 'connect' &&
+  LOCAL_FATAL.has(String((error as NodeJS.ErrnoException).code))
+
+/** Server membatasi jumlah channel per koneksi (MaxSessions); koneksinya sendiri masih baik. */
+const CHANNEL_LIMIT = /Channel open failure/i
+
 export function planChunks(size: number, chunkSize = CHUNK_SIZE): Chunk[] {
   const chunks: Chunk[] = []
   for (let start = 0, index = 0; start < size; start += chunkSize, index++)
@@ -176,6 +188,7 @@ export async function runChunks(
   const failures = new Map<number, number>()
   let resent = 0
   let stopped = false
+  let workers = Math.min(PARALLEL, Math.max(1, pending.length))
   const worker = async (): Promise<void> => {
     for (let chunk = pending.shift(); chunk && !stopped; chunk = pending.shift()) {
       for (;;) {
@@ -205,20 +218,26 @@ export async function runChunks(
           if (
             options.signal.aborted ||
             error instanceof FatalTransferError ||
+            isLocalDiskError(error) ||
             options.isFatal?.(error)
           ) {
             stopped = true
             throw error
+          }
+          // Kurangi pekerja, jangan putuskan koneksi yang masih dipakai pekerja lain.
+          if (workers > 1 && error instanceof Error && CHANNEL_LIMIT.test(error.message)) {
+            workers--
+            pending.unshift(chunk)
+            return
           }
           // Koneksi putus atau macet: sambung ulang, lalu ulangi potongan ini.
           await reconnector.reconnect(using)
         }
       }
     }
+    workers--
   }
-  const results = await Promise.allSettled(
-    Array.from({ length: Math.min(PARALLEL, Math.max(1, pending.length)) }, worker)
-  )
+  const results = await Promise.allSettled(Array.from({ length: workers }, worker))
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (failed) throw failed.reason
   return { resent }

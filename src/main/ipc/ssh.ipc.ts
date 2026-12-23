@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
-import { app, BrowserWindow, dialog } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { SshService } from '../services/ssh.service'
 import { inspectKeyFile } from '../ssh/key-files'
 import { localSshDir } from '../ssh/local-paths'
 import { t } from '../app/locale'
+import { userFolder } from '../app/paths'
 import { handle } from './handle'
 
 export function registerSshIpc(ssh: SshService): void {
@@ -16,7 +17,7 @@ export function registerSshIpc(ssh: SshService): void {
     const sshDir = localSshDir()
     const options = {
       title: t('Pilih private key'),
-      defaultPath: existsSync(sshDir) ? sshDir : app.getPath('documents'),
+      defaultPath: existsSync(sshDir) ? sshDir : userFolder('documents'),
       // Key OpenSSH biasanya tanpa ekstensi (id_ed25519), jadi "Semua file" jadi bawaan.
       filters: [
         { name: t('Semua file'), extensions: ['*'] },

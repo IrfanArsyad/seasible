@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { open, readFile, rm, truncate, writeFile } from 'node:fs/promises'
-import { pullRoot, runRoot, sq } from '../clone/remote'
+import { basename, dirname, join } from 'node:path'
+import { NoRootError, pullRoot, runRoot, sq } from '../clone/remote'
 import { redactSecrets } from '../ai/diagnostics'
 import { t } from '../app/locale'
 import {
+  cancelled,
   CHUNK_SIZE,
   FATAL,
   FatalTransferError,
@@ -40,7 +43,13 @@ interface PartMeta {
   done: number[]
 }
 
-export const partPathFor = (local: string): string => `${local}.seasible-part`
+/** Nama panjang dipotong dan diberi hash: batas nama file 255 karakter termasuk akhiran ini. */
+export const partPathFor = (local: string): string => {
+  const name = basename(local)
+  if (name.length <= 200) return `${local}.seasible-part`
+  const id = createHash('sha256').update(name).digest('hex').slice(0, 16)
+  return join(dirname(local), `${name.slice(0, 120)}-${id}.seasible-part`)
+}
 const metaPathFor = (part: string): string => `${part}.json`
 
 export function parseStat(text: string): RemoteEntryStat {
@@ -170,6 +179,7 @@ export async function receiveFile(
       reconnector,
       {
         signal,
+        isFatal: (error) => error instanceof NoRootError,
         onDone: (chunk) => {
           doneBytes += chunk.length
           report()
@@ -237,27 +247,16 @@ export async function receiveFile(
     /* ---------- cek seluruh file ---------- */
     job.onProgress({ bytes: size, phase: 'verifying' })
     await truncate(part, size)
-    const [local, check] = await Promise.all([
-      hashRange(part),
-      runRoot(
-        reconnector.session.client,
-        `F=${sq(remotePath)}; stat -c '%s %Y' "$F"; sha256sum "$F" | cut -d" " -f1`,
-        reconnector.session.password,
-        { timeoutMs: 60 * 60_000, signal, asRoot: reconnector.session.asRoot }
-      )
-    ])
-    const [statLine = '', remoteSha = ''] = check.stdout.trim().split('\n')
-    const [nowSize, nowMtime] = statLine.split(' ').map(Number)
-    if (nowSize !== size || nowMtime !== job.mtime) {
+    const [local, checked] = await Promise.all([hashRange(part), remoteCheck()])
+    const [, nowSize, nowMtime, remoteSha] =
+      /^(\d+) (\d+)\n([0-9a-f]{64})/.exec(checked) ?? ([] as string[])
+    // Hanya isi yang menentukan: log yang bertambah selama diunduh tetap sah.
+    if (remoteSha !== local) {
       await discardPart(part)
       throw new FatalTransferError(
-        t('{path} berubah di server selama diunduh. Unduh ulang.', { path: remotePath })
-      )
-    }
-    if (remoteSha.trim() !== local) {
-      await discardPart(part)
-      throw new FatalTransferError(
-        t('Hasil unduhan tidak cocok dengan file di server, jadi dibuang. Unduh ulang.')
+        Number(nowSize) !== size || Number(nowMtime) !== job.mtime
+          ? t('{path} berubah di server selama diunduh. Unduh ulang.', { path: remotePath })
+          : t('Hasil unduhan tidak cocok dengan file di server, jadi dibuang. Unduh ulang.')
       )
     }
     await rm(metaPathFor(part), { force: true })
@@ -271,5 +270,28 @@ export async function receiveFile(
   } finally {
     await saving.catch(() => undefined)
     reconnector.session.client.end()
+  }
+
+  /**
+   * Checksum server untuk sepanjang `size` byte pertama. Koneksi yang putus di sini disambung
+   * ulang: hasil unduhan yang sudah lengkap tidak boleh dibuang karena jaringan.
+   */
+  async function remoteCheck(): Promise<string> {
+    for (;;) {
+      if (signal.aborted) throw cancelled()
+      const using = reconnector.session
+      try {
+        const { stdout } = await runRoot(
+          using.client,
+          `F=${sq(remotePath)}; stat -c '%s %Y' "$F"; head -c ${size} "$F" | sha256sum | cut -d" " -f1; echo "@@done"`,
+          using.password,
+          { timeoutMs: 60 * 60_000, signal, asRoot: using.asRoot }
+        )
+        if (stdout.includes('@@done')) return stdout
+      } catch (error) {
+        if (signal.aborted || error instanceof NoRootError) throw error
+      }
+      await reconnector.reconnect(using)
+    }
   }
 }

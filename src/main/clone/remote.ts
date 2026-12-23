@@ -70,6 +70,28 @@ function openExec(client: Client, command: string): Promise<ClientChannel> {
   })
 }
 
+/**
+ * Buka channel sambil mengawasi stream file lokal: file yang gagal dibuka sebelum channel siap
+ * dilaporkan sebagai galat biasa, dan stream ditutup bila channel gagal dibuka.
+ */
+async function openWith(
+  client: Client,
+  command: string,
+  file: Readable | Writable
+): Promise<ClientChannel> {
+  let early: Error | null = null
+  file.on('error', (error: Error) => (early ??= error))
+  try {
+    const stream = await openExec(client, command)
+    if (!early) return stream
+    stream.close()
+  } catch (error) {
+    file.destroy()
+    throw error
+  }
+  throw early
+}
+
 const tail = (text: string): string => (text.length > TAIL ? text.slice(-TAIL) : text)
 
 function check(result: RootResult): RootResult {
@@ -245,7 +267,7 @@ export async function pushRoot(
     idleMs?: number
   } = {}
 ): Promise<{ bytes: number; target: RootResult }> {
-  const target = await openExec(to.client, rootShell(to.command, to.asRoot ?? true))
+  const target = await openWith(to.client, rootShell(to.command, to.asRoot ?? true), input)
   const result = await new Promise<{ bytes: number; target: RootResult }>((resolve, reject) => {
     let bytes = 0
     let lastReport = 0
@@ -330,7 +352,7 @@ export async function pullRoot(
     idleMs?: number
   } = {}
 ): Promise<{ bytes: number; source: RootResult }> {
-  const source = await openExec(from.client, rootShell(from.command, from.asRoot ?? true))
+  const source = await openWith(from.client, rootShell(from.command, from.asRoot ?? true), output)
   const result = await new Promise<{ bytes: number; source: RootResult }>((resolve, reject) => {
     let bytes = 0
     let lastReport = 0

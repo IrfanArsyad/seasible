@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
+import { BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { stat } from 'node:fs/promises'
 import { IpcChannels } from '@shared/ipc'
 import type { DownloadRequest, UploadRequest } from '@shared/types'
 import { t } from '../app/locale'
+import { userFolder } from '../app/paths'
 import type { FileService } from '../services/file.service'
 import { handle } from './handle'
 
@@ -91,12 +92,12 @@ export function registerFilesIpc(files: FileService): void {
   handle(ch.pickFolder, async (current?: string) => {
     const [folder] = await pick({
       title: t('Pilih folder untuk menyimpan unduhan'),
-      defaultPath: current ? String(current) : app.getPath('downloads'),
+      defaultPath: current ? String(current) : userFolder('downloads'),
       properties: ['openDirectory', 'createDirectory']
     })
     return folder ?? null
   })
-  handle(ch.defaultDownloadDir, () => app.getPath('downloads'))
+  handle(ch.defaultDownloadDir, () => userFolder('downloads'))
   handle(ch.reveal, async (path: string) => shell.showItemInFolder(await localPath(path)))
   handle(ch.openLocal, async (path: string) => {
     const file = await localPath(path)

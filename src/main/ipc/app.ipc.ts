@@ -8,6 +8,7 @@ import type { Locale } from '@shared/i18n'
 import { applyBundle, buildBundle, parseBundle, summarize } from '../app/config-bundle'
 import { logRendererError } from '../app/crash-guard'
 import { setLocale, t } from '../app/locale'
+import { userFolder } from '../app/paths'
 import { updater } from '../app/updater'
 import { findChats, sendTelegram } from '../monitoring/telegram'
 import type { AlertService } from '../services/alert.service'
@@ -89,7 +90,7 @@ function registerConfigIpc(): void {
     const window = BrowserWindow.getFocusedWindow()
     const options = {
       title: t('Ekspor konfigurasi'),
-      defaultPath: join(app.getPath('documents'), `seasible-konfigurasi-${stamp}.json`),
+      defaultPath: join(userFolder('documents'), `seasible-konfigurasi-${stamp}.json`),
       filters: filters()
     }
     const picked = window

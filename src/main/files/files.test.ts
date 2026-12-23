@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -10,6 +11,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { Header } from 'tar'
 import { runRoot, sq } from '../clone/remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CHUNK_SIZE, stageName, type Session } from './chunks'
@@ -168,7 +171,7 @@ describe.skipIf(!hasTestShell)('dengan server SSH lokal', () => {
     } finally {
       s.client.end()
     }
-  })
+  }, 30_000)
 
   it('menyunting lewat symlink menulis ke file aslinya', async () => {
     const s = await connect()
@@ -270,6 +273,69 @@ describe.skipIf(!hasTestShell)('dengan server SSH lokal', () => {
       s.client.end()
     }
   })
+
+  it('unggahan besar dilanjutkan walau catatan potongannya panjang', async () => {
+    const s = await connect()
+    try {
+      const size = CHUNK_SIZE * 2000
+      const stage = stageName('besar.iso', size, 1)
+      mkdirSync(join(remoteRoot, stage))
+      writeFileSync(join(remoteRoot, stage, 'meta'), `${size} ${CHUNK_SIZE}\n`)
+      writeFileSync(
+        join(remoteRoot, stage, 'done'),
+        Array.from({ length: 1500 }, (_, i) => i).join('\n')
+      )
+      const plan = await probeUpload(s, {
+        name: 'besar.iso',
+        remote,
+        wantsDir: true,
+        size,
+        stage,
+        signal
+      })
+      expect(plan.done.size).toBe(1500)
+      expect(plan.stagePath).toBe(`${remote}/${stage}`)
+      await removePaths(s, [`${remote}/${stage}`])
+    } finally {
+      s.client.end()
+    }
+  })
+
+  it('server dengan MaxSessions kecil tetap bisa menerima file multi-potongan', async () => {
+    const limited = await startTestServer(undefined, 2)
+    try {
+      const open = async (): Promise<Session> => ({
+        client: await limited.connect(),
+        password: null,
+        asRoot: false
+      })
+      const local = join(localRoot, 'sesi.bin')
+      const data = randomBytes(CHUNK_SIZE * 5)
+      writeFileSync(local, data)
+      const first = await open()
+      const plan = await probeUpload(first, {
+        name: 'sesi.bin',
+        remote,
+        wantsDir: true,
+        size: data.length,
+        stage: stageName(local, data.length, 1),
+        signal
+      })
+      const result = await sendFile(first, plan, {
+        local,
+        size: data.length,
+        mtimeMs: statSync(local).mtimeMs,
+        hostName: 'lokal',
+        signal,
+        open,
+        onProgress: () => undefined
+      })
+      expect(result.sha256).toBe(createHash('sha256').update(data).digest('hex'))
+      expect(result.reconnects).toBe(0)
+    } finally {
+      limited.close()
+    }
+  }, 60_000)
 
   it('unggah lalu unduh file multi-potongan dengan SHA-256 cocok, dan bisa dilanjutkan', async () => {
     const size = CHUNK_SIZE * 2 + 12345
@@ -377,6 +443,42 @@ describe('kemas dan buka folder', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it.runIf(process.platform === 'win32')(
+    'nama yang bermasalah di Windows diganti dan dilaporkan',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'archive-test-'))
+      try {
+        const archive = join(dir, 'a.tar')
+        const add = (name: string, type: '0' | '5'): Buffer => {
+          const header = new Header({
+            path: name,
+            mode: 0o644,
+            size: 0,
+            type: type === '5' ? 'Directory' : 'File'
+          })
+          header.encode()
+          return header.block!
+        }
+        const tarball = Buffer.concat([
+          add('x/', '5'),
+          add('x/nul', '0'),
+          add('x/foo.', '0'),
+          add('x/Foo', '0'),
+          add('x/foo/', '5'),
+          add('x/foo/isi.txt', '0'),
+          Buffer.alloc(1024)
+        ])
+        writeFileSync(archive, gzipSync(tarball))
+        const out = join(dir, 'hasil')
+        mkdirSync(out)
+        expect(await unpackArchive(archive, out, signal)).toContain('nul')
+        expect(readdirSync(join(out, 'x')).sort()).toEqual(['Foo', '_nul', 'foo_'])
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('arsip rusak dan pembatalan dilaporkan sebagai galat', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'archive-test-'))
