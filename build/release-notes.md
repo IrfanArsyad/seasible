@@ -1,4 +1,3 @@
-- Baru: menu File. Jelajahi file server, unggah dan unduh file atau folder (bisa seret langsung dari Explorer), sunting file teks, buat folder, ganti nama, dan hapus.
-- Transfer file besar lebih tahan gangguan: dikirim per potongan, menyambung ulang otomatis bila koneksi putus, bisa dilanjutkan, dan hasilnya dicek dengan SHA-256.
-- Nama file yang sudah ada tidak ditimpa diam-diam: Anda memilih sendiri lewat tombol Timpa atau Gabungkan.
-- Bahasa English sekarang mencakup semua halaman, pesan, notifikasi, serta langkah dan kartu izin Asisten AI. Ganti bahasa lewat tombol ID/EN di bilah judul.
+- Editor file di menu File sekarang seperti Sublime Text: banyak kursor (Ctrl+D, Alt+F3, Ctrl+klik), pindahkan, gandakan, gabungkan, dan urutkan baris, komentar (Ctrl+/), cari dan ganti (Ctrl+H), ke nomor baris (Ctrl+G), dan lainnya. Daftar lengkapnya ada di tombol Shortcut.
+- Editor hampir selebar layar, dengan warna sintaks sesuai jenis file (PHP, Nginx, .env, Shell, JavaScript, Python, dan lainnya), indentasi mengikuti file, dan ukuran huruf yang bisa diubah (Ctrl+gulir).
+- Unduhan yang tidak cocok di pemeriksaan akhir kini diperbaiki per potongan, tidak lagi diulang dari awal.

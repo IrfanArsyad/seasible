@@ -77,7 +77,6 @@ export const FILES: Record<string, string> = {
     'This file has changed on the server since you opened it. Your changes are not saved yet.',
   'Muat versi server': 'Load server version',
   'Timpa dengan versiku': 'Overwrite with mine',
-  'Ctrl+S untuk menyimpan': 'Ctrl+S to save',
   'Simpan ke server': 'Save to server',
 
   /* ---------- Panel transfer ---------- */

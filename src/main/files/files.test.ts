@@ -337,6 +337,35 @@ describe.skipIf(!hasTestShell)('dengan server SSH lokal', () => {
     }
   }, 60_000)
 
+  it('potongan yang rusak setelah dicek diperbaiki, bukan membuang seluruh unduhan', async () => {
+    const data = randomBytes(CHUNK_SIZE * 3 + 99)
+    const remotePath = `${remote}/pulih.bin`
+    writeFileSync(join(remoteRoot, 'pulih.bin'), data)
+    const s = await connect()
+    const { size, mtime } = await statRemote(s, remotePath, signal)
+    const part = partPathFor(join(localRoot, 'pulih.bin'))
+    let checks = 0
+    const result = await receiveFile(s, {
+      remotePath,
+      size,
+      mtime,
+      part,
+      hostName: 'lokal',
+      signal,
+      open: connect,
+      onProgress: ({ phase }) => {
+        if (phase !== 'verifying' || ++checks > 1) return
+        const broken = readFileSync(part)
+        broken.fill(0, CHUNK_SIZE + 5, CHUNK_SIZE + 500)
+        broken.fill(0, CHUNK_SIZE * 3)
+        writeFileSync(part, broken)
+      }
+    })
+    expect(checks).toBe(2)
+    expect(result.resent).toBe(2)
+    expect(readFileSync(part).equals(data)).toBe(true)
+  }, 60_000)
+
   it('unggah lalu unduh file multi-potongan dengan SHA-256 cocok, dan bisa dilanjutkan', async () => {
     const size = CHUNK_SIZE * 2 + 12345
     const data = randomBytes(size)

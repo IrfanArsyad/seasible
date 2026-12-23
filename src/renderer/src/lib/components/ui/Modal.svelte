@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte'
   import { overlayBaseClass } from './styles'
 
-  type Size = 'sm' | 'md' | 'lg' | 'xl'
+  type Size = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 
   interface Props {
     open?: boolean
@@ -34,7 +34,9 @@
     sm: 'max-w-md',
     md: 'max-w-lg',
     lg: 'max-w-2xl',
-    xl: 'max-w-4xl'
+    xl: 'max-w-4xl',
+    // Hampir seluas jendela; isinya mengatur gulirannya sendiri (mis. editor).
+    full: 'h-[calc(100dvh-6rem)] max-w-[100rem]'
   }
 
   let body = $state<HTMLElement | null>(null)
@@ -93,7 +95,13 @@
         </Dialog.Close>
       </header>
 
-      <div bind:this={body} class="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
+      <div
+        bind:this={body}
+        class={[
+          'min-h-0 flex-1 px-6 pb-5',
+          size === 'full' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+        ]}
+      >
         {@render children()}
       </div>
 

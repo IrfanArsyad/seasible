@@ -29,19 +29,24 @@
     lineNumbers,
     placeholder as placeholderExt
   } from '@codemirror/view'
-  import { tags as t } from '@lezer/highlight'
+  import { tags } from '@lezer/highlight'
   import { indentationMarkers } from '@replit/codemirror-indentation-markers'
+  import { t } from '../../i18n/index.svelte'
 
   /**
-   * Editor kode (CodeMirror 6) untuk YAML: warna sintaks, garis bantu indentasi, lipat blok,
-   * cari (Ctrl+F), dan Ctrl+S untuk menyimpan. Fitur khusus domain (saran, cek error) masuk
-   * lewat `extensions`.
+   * Editor kode (CodeMirror 6): warna sintaks, garis bantu indentasi, lipat blok, cari
+   * (Ctrl+F), dan Ctrl+S untuk menyimpan. Bawaannya YAML; bahasa lain lewat `language`. Fitur
+   * khusus (saran, cek error, shortcut ala Sublime) masuk lewat `extensions`. `language`,
+   * `indent`, dan `extensions` dibaca sekali saat editor dipasang.
    */
   interface Props {
     value?: string
     readonly?: boolean
     placeholder?: string
     onsave?: () => void
+    language?: Extension
+    /** Satuan indentasi: tab atau beberapa spasi. */
+    indent?: string
     extensions?: Extension[]
   }
 
@@ -50,6 +55,8 @@
     readonly = false,
     placeholder,
     onsave,
+    language = yaml(),
+    indent = '  ',
     extensions = []
   }: Props = $props()
 
@@ -59,17 +66,72 @@
 
   /** Warna dari variabel CSS di app.css, jadi ikut tema terang/gelap. */
   const highlight = HighlightStyle.define([
-    { tag: [t.definition(t.propertyName), t.propertyName], color: 'var(--code-key)' },
-    { tag: [t.string, t.special(t.string)], color: 'var(--code-string)' },
-    { tag: t.content, color: 'var(--code-value)' },
-    { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--code-number)' },
-    { tag: [t.lineComment, t.comment], color: 'var(--code-comment)', fontStyle: 'italic' },
-    { tag: [t.separator, t.punctuation, t.squareBracket, t.brace], color: 'var(--code-punct)' },
-    { tag: [t.meta, t.documentMeta, t.labelName, t.typeName], color: 'var(--code-meta)' }
+    {
+      tag: [
+        tags.definition(tags.propertyName),
+        tags.propertyName,
+        tags.definition(tags.variableName),
+        tags.tagName
+      ],
+      color: 'var(--code-key)'
+    },
+    { tag: [tags.string, tags.special(tags.string), tags.quote], color: 'var(--code-string)' },
+    { tag: tags.content, color: 'var(--code-value)' },
+    {
+      tag: [tags.number, tags.bool, tags.null, tags.atom, tags.attributeName, tags.self],
+      color: 'var(--code-number)'
+    },
+    { tag: [tags.lineComment, tags.comment], color: 'var(--code-comment)', fontStyle: 'italic' },
+    {
+      tag: [tags.separator, tags.punctuation, tags.squareBracket, tags.brace, tags.operator],
+      color: 'var(--code-punct)'
+    },
+    {
+      tag: [tags.meta, tags.documentMeta, tags.labelName, tags.typeName, tags.keyword],
+      color: 'var(--code-meta)'
+    },
+    {
+      tag: [
+        tags.className,
+        tags.standard(tags.variableName),
+        tags.function(tags.variableName),
+        tags.function(tags.propertyName),
+        tags.function(tags.definition(tags.variableName))
+      ],
+      color: 'var(--code-module)'
+    },
+    { tag: [tags.regexp, tags.escape, tags.url], color: 'var(--code-jinja)' },
+    { tag: tags.heading, color: 'var(--code-task)', fontWeight: '600' },
+    { tag: tags.strong, fontWeight: '600' },
+    { tag: tags.emphasis, fontStyle: 'italic' }
   ])
 
+  /** Teks bawaan CodeMirror (panel cari, lipatan) dalam bahasa antarmuka. */
+  const phrases = (): Record<string, string> => ({
+    Find: t('Cari'),
+    Replace: t('Ganti dengan'),
+    next: t('berikutnya'),
+    previous: t('sebelumnya'),
+    all: t('semua'),
+    'match case': t('besar/kecil huruf'),
+    regexp: 'regex',
+    'by word': t('kata utuh'),
+    replace: t('ganti'),
+    'replace all': t('ganti semua'),
+    close: t('Tutup'),
+    'Go to line': t('Ke baris'),
+    go: t('Buka'),
+    'Fold line': t('Lipat blok'),
+    'Unfold line': t('Buka lipatan'),
+    unfold: t('Buka lipatan')
+  })
+
   const theme = EditorView.theme({
-    '&': { height: '100%', fontSize: '12.5px', backgroundColor: 'transparent' },
+    '&': {
+      height: '100%',
+      fontSize: 'var(--editor-font-size, 12.5px)',
+      backgroundColor: 'transparent'
+    },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65' },
     '.cm-content': { padding: '10px 0', caretColor: 'var(--color-zinc-50)' },
     '.cm-gutters': {
@@ -117,15 +179,40 @@
       fontFamily: 'var(--font-sans)'
     },
     '.cm-panels': { backgroundColor: 'var(--color-card)', color: 'var(--color-zinc-200)' },
-    '.cm-panel input, .cm-panel button': { fontSize: '12px' },
+    '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--color-border)' },
+    '.cm-panel.cm-search, .cm-dialog': { padding: '6px 28px 6px 10px', fontSize: '12px' },
+    '.cm-textfield, .cm-button': {
+      fontSize: '12px',
+      padding: '3px 8px',
+      border: '1px solid var(--color-input)',
+      borderRadius: '6px',
+      color: 'var(--color-zinc-100)',
+      backgroundImage: 'none',
+      backgroundColor: 'var(--code-bg)'
+    },
+    '.cm-textfield': { width: '16rem' },
+    '.cm-textfield:focus': { outline: 'none', borderColor: 'var(--color-zinc-400)' },
+    '.cm-button:hover': { backgroundColor: 'var(--color-muted)' },
+    '.cm-searchMatch': {
+      backgroundColor: 'rgb(250 204 21 / 0.25) !important',
+      outline: '1px solid rgb(250 204 21 / 0.5)'
+    },
+    '.cm-searchMatch-selected': { backgroundColor: 'rgb(250 204 21 / 0.5) !important' },
+    '.cm-selectionMatch': { backgroundColor: 'var(--code-guide-active)' },
     '.cm-diagnostic': { fontFamily: 'var(--font-sans)', fontSize: '12px' },
     '.cm-placeholder': { color: 'var(--color-zinc-500)' }
   })
 
   onMount(() => {
     if (!host) return
+    const element = host
+    // Esc yang sudah dipakai editor (tutup panel cari, satu kursor) tidak ikut menutup dialog.
+    const keepEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && event.defaultPrevented) event.stopPropagation()
+    }
+    element.addEventListener('keydown', keepEscape)
     view = new EditorView({
-      parent: host,
+      parent: element,
       state: EditorState.create({
         doc: value,
         extensions: [
@@ -141,9 +228,10 @@
           autocompletion({ icons: false }),
           highlightActiveLine(),
           highlightSelectionMatches(),
-          indentUnit.of('  '),
-          EditorState.tabSize.of(2),
-          yaml(),
+          indentUnit.of(indent),
+          EditorState.tabSize.of(indent === '\t' ? 4 : indent.length),
+          EditorState.phrases.of(phrases()),
+          language,
           syntaxHighlighting(highlight),
           indentationMarkers({
             hideFirstIndent: false,
@@ -185,6 +273,7 @@
       })
     })
     return () => {
+      element.removeEventListener('keydown', keepEscape)
       view?.destroy()
       view = null
     }

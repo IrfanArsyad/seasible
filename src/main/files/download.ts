@@ -16,9 +16,13 @@ import {
   planChunks,
   Reconnector,
   runChunks,
+  type Chunk,
   type Session,
   type TransferProgress
 } from './chunks'
+
+/** Pemeriksaan akhir yang gagal diperbaiki per potongan sebanyak ini sebelum menyerah. */
+const REPAIR_ROUNDS = 3
 
 /**
  * Unduh satu file dari server ke komputer ini ala torrent: potongan 8 MB diambil beberapa
@@ -173,8 +177,9 @@ export async function receiveFile(
   const saveMeta = (): Promise<void> =>
     (saving = saving.then(() => writeFile(metaPathFor(part), JSON.stringify(meta()))))
 
-  try {
-    const { resent } = await runChunks(
+  /** Ambil semua potongan yang belum ada. */
+  const fetchMissing = (): Promise<{ resent: number }> =>
+    runChunks(
       chunks.filter((c) => !done.has(c.index)),
       reconnector,
       {
@@ -244,20 +249,37 @@ export async function receiveFile(
       }
     )
 
+  try {
+    let { resent } = await fetchMissing()
+
     /* ---------- cek seluruh file ---------- */
-    job.onProgress({ bytes: size, phase: 'verifying' })
-    await truncate(part, size)
-    const [local, checked] = await Promise.all([hashRange(part), remoteCheck()])
-    const [, nowSize, nowMtime, remoteSha] =
-      /^(\d+) (\d+)\n([0-9a-f]{64})/.exec(checked) ?? ([] as string[])
-    // Hanya isi yang menentukan: log yang bertambah selama diunduh tetap sah.
-    if (remoteSha !== local) {
-      await discardPart(part)
-      throw new FatalTransferError(
-        Number(nowSize) !== size || Number(nowMtime) !== job.mtime
-          ? t('{path} berubah di server selama diunduh. Unduh ulang.', { path: remotePath })
-          : t('Hasil unduhan tidak cocok dengan file di server, jadi dibuang. Unduh ulang.')
-      )
+    let local: string
+    for (let round = 1; ; round++) {
+      job.onProgress({ bytes: size, phase: 'verifying' })
+      await truncate(part, size)
+      const [hash, checked] = await Promise.all([hashRange(part), remoteCheck()])
+      const [, nowSize, nowMtime, remoteSha] =
+        /^(\d+) (\d+)\n([0-9a-f]{64})/.exec(checked) ?? ([] as string[])
+      local = hash
+      // Hanya isi yang menentukan: log yang bertambah selama diunduh tetap sah.
+      if (remoteSha === local) break
+      const changed = Number(nowSize) !== size || Number(nowMtime) !== job.mtime
+      if (changed || round === REPAIR_ROUNDS) {
+        await discardPart(part)
+        throw new FatalTransferError(
+          changed
+            ? t('{path} berubah di server selama diunduh. Unduh ulang.', { path: remotePath })
+            : t('Hasil unduhan tidak cocok dengan file di server, jadi dibuang. Unduh ulang.')
+        )
+      }
+      // Jangan buang semuanya: cari potongan yang berbeda, ambil ulang hanya yang itu.
+      for (const chunk of await differentChunks()) {
+        done.delete(chunk.index)
+        doneBytes -= chunk.length
+      }
+      await saveMeta()
+      resent += chunks.length - done.size
+      await fetchMissing()
     }
     await rm(metaPathFor(part), { force: true })
     return {
@@ -273,21 +295,56 @@ export async function receiveFile(
   }
 
   /**
-   * Checksum server untuk sepanjang `size` byte pertama. Koneksi yang putus di sini disambung
-   * ulang: hasil unduhan yang sudah lengkap tidak boleh dibuang karena jaringan.
+   * Ukuran, waktu ubah, dan checksum server untuk sepanjang `size` byte pertama. Pembacaan yang
+   * gagal di tengah jalan ditandai, supaya checksum sebagian tidak dianggap sah.
    */
-  async function remoteCheck(): Promise<string> {
+  function remoteCheck(): Promise<string> {
+    return readRemote(
+      [
+        '[ -r "$F" ] || { echo "@@done"; exit 0; }',
+        'stat -c \'%s %Y\' "$F"',
+        `if [ "$(stat -c %s "$F")" = ${size} ]; then sha256sum < "$F" || echo "@@fail" >&2`,
+        `else { head -c ${size} "$F" || echo "@@fail" >&2; } | sha256sum; fi | cut -c1-64`
+      ].join('\n')
+    )
+  }
+
+  /** Potongan di komputer ini yang isinya berbeda dengan di server. */
+  async function differentChunks(): Promise<Chunk[]> {
+    const last = chunks.length - 1
+    const text = await readRemote(
+      [
+        `i=0; while [ $i -le ${last} ]; do`,
+        `  n=${CHUNK_SIZE}; [ $i = ${last} ] && n=${chunks[last]?.length ?? 0}`,
+        `  dd if="$F" bs=1M skip=$((i * ${CHUNK_SIZE / MIB})) count=${CHUNK_SIZE / MIB} iflag=fullblock status=none | head -c $n | sha256sum | cut -c1-64`,
+        '  i=$((i + 1))',
+        'done'
+      ].join('\n')
+    )
+    const hashes = text.split('\n')
+    const different: Chunk[] = []
+    for (const chunk of chunks)
+      if ((await hashRange(part, chunk.start, chunk.length)) !== hashes[chunk.index]?.trim())
+        different.push(chunk)
+    return different
+  }
+
+  /**
+   * Jalankan `script` baca-saja dengan `$F` berisi path file, sampai tuntas. Koneksi yang putus
+   * di sini disambung ulang: unduhan yang sudah lengkap tidak boleh dibuang karena jaringan.
+   */
+  async function readRemote(script: string): Promise<string> {
     for (;;) {
       if (signal.aborted) throw cancelled()
       const using = reconnector.session
       try {
-        const { stdout } = await runRoot(
+        const { stdout, stderr } = await runRoot(
           using.client,
-          `F=${sq(remotePath)}; stat -c '%s %Y' "$F"; head -c ${size} "$F" | sha256sum | cut -d" " -f1; echo "@@done"`,
+          `F=${sq(remotePath)}\n${script}\necho "@@done"`,
           using.password,
-          { timeoutMs: 60 * 60_000, signal, asRoot: using.asRoot }
+          { timeoutMs: 60 * 60_000, signal, asRoot: using.asRoot, fullStdout: true }
         )
-        if (stdout.includes('@@done')) return stdout
+        if (stdout.includes('@@done') && !stderr.includes('@@fail')) return stdout
       } catch (error) {
         if (signal.aborted || error instanceof NoRootError) throw error
       }

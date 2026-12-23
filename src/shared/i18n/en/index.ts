@@ -2,6 +2,7 @@ import { AI } from './ai'
 import { AUTOMATION } from './automation'
 import { CLOUDFLARE } from './cloudflare'
 import { CORE } from './core'
+import { EDITOR } from './editor'
 import { FILES } from './files'
 import { HOSTS } from './hosts'
 import { MAIN_SERVICES } from './main-services'
@@ -24,6 +25,7 @@ export const EN_MODULES: Record<string, Record<string, string>> = {
   provisioning: PROVISIONING,
   settings: SETTINGS,
   files: FILES,
+  editor: EDITOR,
   mainServices: MAIN_SERVICES,
   mainSystem: MAIN_SYSTEM
 }

@@ -266,7 +266,9 @@ export async function sendFile(
         finish.inherit ? 'if [ -L "$f" ] && [ -e "$f" ]; then f=$(readlink -f -- "$f"); fi' : '',
         '[ -e "$d/data" ] || : > "$d/data"',
         `if [ "$(stat -c %s "$d/data")" != ${size} ]; then rm -rf "$d"; echo "@@size"; exit 0; fi`,
-        'h=$(sha256sum "$d/data" | cut -d" " -f1)',
+        // Sekali lagi bila berbeda: gangguan baca sesaat tidak boleh membuang seluruh kiriman.
+        `for i in 1 2; do h=$(sha256sum "$d/data" | cut -d" " -f1); [ "$h" = ${sha} ] && break; done`,
+        '[ ${#h} = 64 ] || { echo "sha256sum" >&2; exit 1; }',
         `if [ "$h" != ${sha} ]; then rm -rf "$d"; echo "@@sha $h"; exit 0; fi`,
         // Tujuan bisa muncul selama pengiriman; mv ke folder juga akan masuk ke dalamnya.
         finish.overwrite === false
