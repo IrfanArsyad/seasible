@@ -7,7 +7,7 @@ import { create, Unpack } from 'tar'
 import { toMessage } from '@shared/errors'
 import { t } from '../app/locale'
 import { cancelled } from './chunks'
-import { windowsName } from './names'
+import { composedName, windowsName } from './names'
 
 /**
  * Kemas/buka folder di komputer ini jadi satu file `.tar.gz`, supaya bisa dikirim lewat mesin
@@ -20,6 +20,12 @@ const DISK_FULL = new Set(['ENOSPC', 'EDQUOT'])
 
 const safeSegment = (name: string): string =>
   name === '' || name === '.' || name === '..' ? name : windowsName(name)
+
+/** File yang dibuat Finder sendiri (setelan tampilan folder dan atribut), bukan isi pengguna. */
+const FINDER_FILE = /\/(\.DS_Store|\._[^/]*)$/
+
+/** Dua nama dengan kunci yang sama menempati file yang sama di disk komputer ini. */
+const diskKey = (path: string): string => composedName(path).toLowerCase()
 
 /** Ringkas peringatan jadi satu kalimat: beberapa yang pertama dan jumlah sisanya. */
 function summarize(warnings: string[]): string | null {
@@ -42,7 +48,15 @@ export async function packFolder(
   const warnings: string[] = []
   // Awalan ./ supaya nama yang diawali @ atau - tidak dianggap opsi.
   const pack = create(
-    { cwd: dirname(folder), onwarn: (_code, message) => warnings.push(String(message)) },
+    {
+      cwd: dirname(folder),
+      onwarn: (_code, message) => warnings.push(String(message)),
+      filter: (path) => process.platform !== 'darwin' || !FINDER_FILE.test(path),
+      onWriteEntry: (entry) => {
+        entry.path = composedName(entry.path)
+        if (entry.linkpath) entry.linkpath = composedName(entry.linkpath)
+      }
+    },
     [`./${name}`]
   )
   try {
@@ -59,7 +73,7 @@ export async function packFolder(
 }
 
 /**
- * Buka `archive` ke `into`. Isi yang tidak bisa dibuat di Windows (misalnya symlink, atau dua
+ * Buka `archive` ke `into`. Isi yang tidak bisa dibuat di komputer ini (misalnya symlink, atau dua
  * nama yang hanya beda huruf besar/kecil) dilewati dan dikembalikan sebagai peringatan, tanpa
  * menggagalkan seluruh unduhan.
  */
@@ -83,16 +97,17 @@ export async function unpackArchive(
       warnings.push(String(message))
     },
     filter: (original, entry) => {
-      if (process.platform !== 'win32') return true
+      if (process.platform === 'linux') return true
       // Nama seperti "nul" atau "foo." bisa dibuat tetapi tidak bisa dihapus lagi dari Explorer.
-      const path = original.split('/').map(safeSegment).join('/')
+      const path =
+        process.platform === 'win32' ? original.split('/').map(safeSegment).join('/') : original
       if (path !== original && 'type' in entry) {
         entry.path = path
         warnings.push(`${original} → ${path}`)
       }
-      if (blocked.some((dir) => path.toLowerCase().startsWith(dir))) return false
-      // Windows tidak membedakan huruf besar/kecil: file kedua akan menimpa yang pertama.
-      const key = path.replace(/\/+$/, '').toLowerCase()
+      if (blocked.some((dir) => diskKey(path).startsWith(dir))) return false
+      // Windows dan macOS tidak membedakan huruf besar/kecil: file kedua menimpa yang pertama.
+      const key = diskKey(path.replace(/\/+$/, ''))
       const first = seen.get(key)
       const isDir = 'type' in entry && entry.type === 'Directory'
       if (first !== undefined && (isDir ? files.has(key) : first !== path)) {

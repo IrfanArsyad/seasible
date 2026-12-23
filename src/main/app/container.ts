@@ -39,6 +39,7 @@ import { emptyWorkflows, WorkflowService, type WorkflowData } from '../services/
 import { emptyKnownHosts, HostKeyVerifier, type KnownHostsData } from '../ssh/known-hosts'
 import { JsonStore } from '../storage/json-store'
 import { windowEventBus } from './event-bus'
+import { keepAwake } from './keep-awake'
 import { focusMainWindow } from './single-instance'
 import { AlertService } from '../services/alert.service'
 import { DocumentService } from '../services/document.service'
@@ -155,7 +156,12 @@ export async function createContainer(): Promise<Container> {
     database: new DatabaseService(runs),
     monitoring,
     terminal: new TerminalService({ connector, inventory, events: windowEventBus }),
-    files: new FileService({ connector, inventory, events: windowEventBus }),
+    files: new FileService({
+      connector,
+      inventory,
+      events: windowEventBus,
+      onBusy: keepAwake
+    }),
     clone: new CloneService({ connector, inventory, settings, events: windowEventBus }),
     ai: new AiService({
       workflows,

@@ -6,6 +6,7 @@
   import { router, type PageId } from '../../stores/router.svelte'
   import { workflows } from '../../stores/workflows.svelte'
   import { attempt } from '../../utils/action'
+  import { keys } from '../../utils/platform'
   import Icon, { type IconName } from '../ui/Icon.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import { overlayClass } from '../ui/styles'
@@ -168,7 +169,7 @@
         >
           <span class="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> {t('pilih')}</span>
           <span class="flex items-center gap-1.5"><Kbd>Enter</Kbd> {t('buka')}</span>
-          <span class="ml-auto flex items-center gap-1.5"><Kbd>Ctrl B</Kbd> sidebar</span>
+          <span class="ml-auto flex items-center gap-1.5"><Kbd>{keys('Ctrl B')}</Kbd> sidebar</span>
         </div>
       </Command.Root>
     </Dialog.Content>

@@ -118,7 +118,7 @@ const SUGGESTIONS: Partial<Record<PageId, string[]>> = {
   ],
   settings: [
     'Bantu cek koneksi control node',
-    'Bedanya executor SSH dan WSL?',
+    'Bedanya mode langsung dan control node?',
     'Kenapa Ansible tidak terdeteksi?'
   ]
 }

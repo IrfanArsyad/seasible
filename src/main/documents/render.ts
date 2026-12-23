@@ -41,7 +41,7 @@ const STYLE = `
   ul, ol { padding-left: 1.4em; }
   li { margin: 0.15em 0; }
   a { color: #0a0a0a; }
-  code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 9pt; background: #f5f5f5;
+  code { font-family: 'Cascadia Code', Consolas, Menlo, monospace; font-size: 9pt; background: #f5f5f5;
     border-radius: 4px; padding: 1px 4px; }
   pre { background: #f5f5f5; border: 1px solid #e5e5e5; border-radius: 6px; padding: 10px 12px;
     white-space: pre-wrap; word-break: break-word; }

@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 import { t } from '../app/locale'
 import { pipeRoot, sq } from '../clone/remote'
+import { LOCAL_PC } from './local-pc'
 import {
   CRITICAL_FILE,
   cleanPath,
@@ -69,15 +70,13 @@ export const SERVER_TOOLS = [
     type: 'function',
     function: {
       name: 'upload_local_file',
-      description:
-        'Unggah satu file dari komputer pengguna (Windows, misalnya D:\\backup\\db.sql.gz) ke server, berapa pun ukurannya. Dikirim ala torrent lewat SSH sebagai root: potongan 8 MB dikirim paralel dan dicek SHA-256-nya satu per satu, koneksi putus disambung ulang otomatis, dan bila tetap berhenti, panggil lagi dengan argumen yang sama untuk melanjutkan (potongan yang sudah ada tidak dikirim ulang). File tujuan baru muncul setelah SHA-256 seluruh file cocok. Butuh persetujuan pengguna. Cari dulu path-nya dengan list_local_files bila belum pasti. Untuk folder, minta pengguna mengompresnya jadi .zip/.tar.gz dulu.',
+      description: `Unggah satu file dari komputer pengguna (${LOCAL_PC.os}, misalnya ${LOCAL_PC.file}) ke server, berapa pun ukurannya. Dikirim ala torrent lewat SSH sebagai root: potongan 8 MB dikirim paralel dan dicek SHA-256-nya satu per satu, koneksi putus disambung ulang otomatis, dan bila tetap berhenti, panggil lagi dengan argumen yang sama untuk melanjutkan (potongan yang sudah ada tidak dikirim ulang). File tujuan baru muncul setelah SHA-256 seluruh file cocok. Butuh persetujuan pengguna. Cari dulu path-nya dengan list_local_files bila belum pasti. Untuk folder, minta pengguna mengompresnya jadi .zip/.tar.gz dulu.`,
       parameters: {
         type: 'object',
         properties: {
           local_path: {
             type: 'string',
-            description:
-              'Path lengkap file di komputer ini, misalnya D:\\lokasi-backup\\db_new.sql.gz.'
+            description: `Path lengkap file di komputer ini, misalnya ${LOCAL_PC.dump}.`
           },
           host: { type: 'string', description: 'Nama host tujuan di inventory.' },
           remote_path: {

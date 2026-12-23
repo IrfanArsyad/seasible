@@ -13,6 +13,7 @@
   import { memory } from '../lib/stores/memory.svelte'
   import { skills } from '../lib/stores/skills.svelte'
   import { attempt } from '../lib/utils/action'
+  import { keys } from '../lib/utils/platform'
 
   let showSkills = $state(false)
   let showMemory = $state(false)
@@ -31,7 +32,8 @@
 <Page
   title={t('Asisten AI')}
   description={t(
-    'Agen sysadmin dan DevOps: diagnosa masalah server dan aplikasi, pasang dan konfigurasi layanan, lalu verifikasi hasilnya. Juga bisa dibuka dari halaman mana pun lewat tombol Tanya AI (Ctrl+J).'
+    'Agen sysadmin dan DevOps: diagnosa masalah server dan aplikasi, pasang dan konfigurasi layanan, lalu verifikasi hasilnya. Juga bisa dibuka dari halaman mana pun lewat tombol Tanya AI ({keys}).',
+    { keys: keys('Ctrl+J') }
   )}
   layout="fill"
 >

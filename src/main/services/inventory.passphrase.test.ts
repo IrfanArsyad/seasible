@@ -11,7 +11,7 @@ import { SshService } from './ssh.service'
 import { emptyInventory, InventoryService, type InventoryData } from './inventory.service'
 
 // Tidak ada ssh-agent: host tanpa key hanya bisa memakai key default di .ssh.
-vi.mock('../ssh/connect', () => ({ defaultAgent: () => undefined }))
+vi.mock('../ssh/connect', () => ({ usableAgent: async () => undefined }))
 
 const hasKeygen = (() => {
   try {

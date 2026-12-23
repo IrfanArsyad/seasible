@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="Platform: Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
+  <img alt="Platform: Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6">
   <img alt="Ansible GUI" src="https://img.shields.io/badge/Ansible-GUI-EE0000">
   <img alt="Linux servers over SSH" src="https://img.shields.io/badge/server-Linux%20via%20SSH-01193A">
   <img alt="Electron and Svelte" src="https://img.shields.io/badge/Electron-Svelte%205-00DEB7">
@@ -24,18 +24,27 @@
   <img src="docs/hero.svg" alt="Seasible animation: a full-disk alert arrives, the AI assistant finds the cause, the fix is approved, and the server is healthy again" width="100%">
 </p>
 
-**Seasible** is a Windows desktop app for managing Linux servers with [Ansible](https://www.ansible.com/) through a graphical interface. It imports servers from `~/.ssh/config`, monitors CPU, RAM, and disk directly over SSH, installs packages and firewall rules with a checkbox, manages PostgreSQL and MySQL databases, and builds automation workflows on a visual canvas. Its AI assistant checks and fixes servers from plain-language requests, and every change waits for your approval. Made by [studiolab.id](https://studiolab.id).
+**Seasible** is a desktop app for Windows and macOS for managing Linux servers with [Ansible](https://www.ansible.com/) through a graphical interface. It imports servers from `~/.ssh/config`, monitors CPU, RAM, and disk directly over SSH, installs packages and firewall rules with a checkbox, manages PostgreSQL and MySQL databases, and builds automation workflows on a visual canvas. Its AI assistant checks and fixes servers from plain-language requests, and every change waits for your approval. Made by [studiolab.id](https://studiolab.id).
 
 > The app interface starts in Indonesian and can be switched to English with the **ID/EN** button in the title bar. The AI assistant replies in the language you write in.
 
 ## Download
 
-Get the latest Windows build from the [Releases page](../../releases/latest):
+Get the latest version from the [Releases page](../../releases/latest).
+
+**Windows 10 and 11**
 
 - `seasible-<version>-setup.exe`: installer. New versions are announced with a notification and installed after you agree.
 - `seasible-<version>-portable.exe`: runs without installation.
 
 Windows SmartScreen may warn you because the installer is not code-signed yet. Click **More info**, then **Run anyway**.
+
+**macOS 13 or later**
+
+- `seasible-<version>-mac-arm64.dmg`: Macs with an Apple chip (M1 and later).
+- `seasible-<version>-mac-x64.dmg`: Macs with an Intel processor.
+
+The Mac app is not registered with Apple yet, so macOS blocks it the first time. Drag Seasible to Applications, open it once, then choose **Open Anyway** in **System Settings > Privacy & Security**. New versions are announced in the app and installed the same way. macOS may then ask for your login password so Seasible can read its saved passwords from the Keychain: choose **Always Allow**.
 
 ## Who it is for
 
@@ -81,16 +90,16 @@ Any Linux server reachable over SSH for monitoring, terminal, commands, and the 
 Yes. PuTTY keys version 2 and 3 (RSA, ECDSA, Ed25519, DSA), with or without a passphrase, are converted to OpenSSH format in memory when used. No PuTTYgen step is needed and the original file is never changed.
 
 **How is Seasible different from AWX, Ansible Tower, or Semaphore?**
-AWX, Ansible Tower, and Semaphore are web applications you install on a server. Seasible is a desktop app: install it on Windows and it connects to your servers directly over SSH. It also includes monitoring, alerts, and an AI assistant.
+AWX, Ansible Tower, and Semaphore are web applications you install on a server. Seasible is a desktop app: install it on your computer and it connects to your servers directly over SSH. It also includes monitoring, alerts, and an AI assistant.
 
 **Is there a free Ansible GUI for Windows?**
-Seasible is free to download from GitHub Releases and runs on Windows 10 and 11.
+Seasible is free to download from GitHub Releases and runs on Windows 10 and 11. There is also a version for macOS 13 or later.
 
 **Can an AI assistant manage my Linux servers safely?**
 In Seasible, anything that changes a server waits for your approval on an approval card. You can choose Manual mode (approve every command) or Automatic mode (routine checks run without asking, risky changes still wait). Passwords, keys, and tokens are masked before any output reaches the AI.
 
 **Are my passwords and private keys safe?**
-Passwords, passphrases, and tokens are encrypted by Windows (DPAPI) and never shown again. During a run the key is unlocked on your computer, and the temporary copy is deleted afterwards. Passphrases are never sent to servers.
+Passwords, passphrases, and tokens are encrypted by the operating system (DPAPI on Windows, Keychain on macOS) and never shown again. During a run the key is unlocked on your computer, and the temporary copy is deleted afterwards. Passphrases are never sent to servers.
 
 **Is the AI assistant required?**
 No. Every other feature works without AI. The assistant turns on when you connect Claude Code, Codex, or an OpenAI-compatible API in Settings.
@@ -281,7 +290,7 @@ src/
 
 ## Data location
 
-All data is stored in the app data folder: `%APPDATA%\Seasible` on Windows. On first start, data from the old name (`%APPDATA%\gosible`) is copied here automatically. The old folder is not deleted.
+All data is stored in the app data folder: `%APPDATA%\Seasible` on Windows, `~/Library/Application Support/Seasible` on macOS. On first start, data from the old name (`%APPDATA%\gosible`) is copied here automatically. The old folder is not deleted.
 
 | Path                    | Contents                                       |
 | ----------------------- | ---------------------------------------------- |

@@ -7,6 +7,7 @@ import type { UpdateStatus } from '@shared/types'
 import { windowEventBus } from './event-bus'
 import { t } from './locale'
 import { isNoRelease, updateErrorMessage } from './update-error'
+import { plainNotes } from './update-notes'
 
 /**
  * Halaman rilis, juga sumber update (lihat `publish` di electron-builder.yml). Repo kode
@@ -18,27 +19,6 @@ export const RELEASE_URL = 'https://github.com/IrfanArsyad/seasible/releases/lat
 const BACKUP_DIRS = ['data', 'workspace']
 const KEEP_BACKUPS = 3
 
-/** Catatan rilis dari GitHub (HTML atau teks) jadi teks biasa yang ringkas. */
-function plainNotes(notes: unknown): string | undefined {
-  const raw = Array.isArray(notes)
-    ? notes.map((n: { note?: string | null }) => n.note ?? '').join('\n')
-    : typeof notes === 'string'
-      ? notes
-      : ''
-  const text = raw
-    .replace(/<\/(p|li|h\d)>|<br\s*\/?>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '• ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-  return text ? text.slice(0, 4000) : undefined
-}
-
 /** Cek ulang berkala selama aplikasi terbuka. */
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 const FIRST_CHECK_MS = 15_000
@@ -49,7 +29,7 @@ const { autoUpdater } = electronUpdater
  * Update dari GitHub Releases dengan persetujuan pengguna: versi baru diberitahukan dulu,
  * diunduh setelah pengguna setuju, lalu dipasang saat pengguna memilih restart (atau saat
  * aplikasi ditutup). Data pengguna di userData tidak disentuh installer dan dicadangkan
- * sebelum pemasangan. Versi portable hanya diberi tautan ke halaman rilis.
+ * sebelum pemasangan. Versi portable dan macOS hanya diberi tautan ke halaman rilis.
  */
 class Updater {
   private status: UpdateStatus = {
@@ -58,8 +38,12 @@ class Updater {
     releaseUrl: RELEASE_URL
   }
 
-  /** Portable tidak bisa menimpa dirinya sendiri; electron-builder mengisi variabel ini. */
-  private readonly portable = Boolean(process.env.PORTABLE_EXECUTABLE_DIR)
+  /**
+   * Portable tidak bisa menimpa dirinya sendiri (electron-builder mengisi variabel ini), dan
+   * macOS hanya mau memasang update dari aplikasi yang ditandatangani akun Apple Developer.
+   */
+  private readonly manual =
+    Boolean(process.env.PORTABLE_EXECUTABLE_DIR) || process.platform === 'darwin'
 
   start(): void {
     if (!app.isPackaged) {
@@ -67,7 +51,7 @@ class Updater {
       return
     }
     autoUpdater.autoDownload = false
-    autoUpdater.autoInstallOnAppQuit = true
+    autoUpdater.autoInstallOnAppQuit = !this.manual
     autoUpdater.on('checking-for-update', () => this.set({ state: 'checking', error: undefined }))
     autoUpdater.on('update-not-available', () => this.set({ state: 'latest' }))
     autoUpdater.on('update-available', (info) =>
@@ -77,7 +61,7 @@ class Updater {
         notes: plainNotes(info.releaseNotes),
         date: info.releaseDate,
         percent: 0,
-        manual: this.portable
+        manual: this.manual
       })
     )
     autoUpdater.on('download-progress', (progress) =>
@@ -111,7 +95,7 @@ class Updater {
   async download(): Promise<UpdateStatus> {
     if (this.status.state === 'ready' || this.status.state === 'downloading') return this.status
     if (this.status.state !== 'available') throw new Error(t('Tidak ada versi baru untuk diunduh.'))
-    if (this.portable) throw new Error(t('Versi portable diperbarui manual dari halaman rilis.'))
+    if (this.manual) throw new Error(t('Versi ini diperbarui manual dari halaman rilis.'))
     this.set({ state: 'downloading', percent: 0, error: undefined })
     autoUpdater.downloadUpdate().catch((error: unknown) => this.failed(error))
     return this.status

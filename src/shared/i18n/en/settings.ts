@@ -4,13 +4,15 @@ export const SETTINGS: Record<string, string> = {
   'Berjalan di latar': 'Run in background',
   'Supaya pemantauan server tetap jalan walau jendela Seasible ditutup.':
     'Keeps server monitoring running even when the Seasible window is closed.',
-  'Tetap berjalan di tray saat jendela ditutup':
-    'Keep running in the tray when the window is closed',
+  'Tetap berjalan di {tray} saat jendela ditutup':
+    'Keep running in the {tray} when the window is closed',
   'Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, klik kanan ikon Seasible di tray lalu pilih Keluar.':
     'Closing the window only hides Seasible. To quit completely, right-click the Seasible icon in the tray and choose Quit.',
-  'Jalankan saat Windows menyala': 'Start with Windows',
-  'Seasible langsung aktif di tray setelah login, tanpa membuka jendela.':
-    'Seasible starts in the tray after you sign in, without opening a window.',
+  'Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, tekan ⌘Q atau klik ikon Seasible di menu bar lalu pilih Keluar.':
+    'Closing the window only hides Seasible. To quit completely, press ⌘Q, or click the Seasible icon in the menu bar and choose Quit.',
+  'Jalankan saat komputer menyala': 'Start when the computer starts',
+  'Seasible langsung aktif di {tray} setelah login, tanpa membuka jendela.':
+    'Seasible starts in the {tray} after you sign in, without opening a window.',
   'Pengaturan disimpan.': 'Settings saved.',
   'Ada perubahan yang belum disimpan': 'Unsaved changes',
   'Simpan pengaturan': 'Save settings',
@@ -18,6 +20,7 @@ export const SETTINGS: Record<string, string> = {
   /* ---------- Settings: executor ---------- */
   'Tempat perintah ansible-playbook dijalankan.': 'Where the ansible-playbook command runs.',
   'Langsung ke server (disarankan)': 'Direct to servers (recommended)',
+  'Tanpa control node. Cukup aplikasi ini.': 'No control node. Just this app.',
   'Tanpa WSL dan tanpa control node. Cukup aplikasi ini.':
     'No WSL and no control node. Just this app.',
   'WSL di komputer ini': 'WSL on this computer',
@@ -34,8 +37,8 @@ export const SETTINGS: Record<string, string> = {
   'Host control node': 'Control node host',
   Autentikasi: 'Authentication',
   'Passphrase key': 'Key passphrase',
-  'Key di komputer ini untuk masuk ke control node. ~ berarti folder user Windows.':
-    'Key on this computer used to sign in to the control node. ~ means your Windows user folder.',
+  'Key di komputer ini untuk masuk ke control node. ~ berarti folder user Anda.':
+    'Key on this computer used to sign in to the control node. ~ means your user folder.',
   'Kosongkan bila tidak ada': 'Leave empty if none',
   'Tersimpan terenkripsi dan tidak bisa ditampilkan lagi. Isi untuk mengganti.':
     'Stored encrypted and cannot be shown again. Enter a new value to replace it.',
@@ -48,8 +51,11 @@ export const SETTINGS: Record<string, string> = {
   'Playbook dijalankan di distro WSL pada komputer ini. Pastikan Ansible sudah terpasang di distro tersebut.':
     'Playbooks run in a WSL distro on this computer. Make sure Ansible is installed in that distro.',
   'Distro default': 'Default distro',
-  'Seasible terhubung lewat SSH dari komputer ini ke tiap server memakai key di Inventory, lalu menjalankan playbook di server itu sendiri. Ansible dipasang otomatis di server saat run pertama (sekali saja). Tidak perlu memasang WSL atau menyiapkan control node.':
-    'Seasible connects over SSH from this computer to each server with the keys in Inventory, then runs the playbook on that server itself. Ansible is installed on the server automatically on the first run (only once). No need to install WSL or set up a control node.',
+  'Seasible terhubung lewat SSH dari komputer ini ke tiap server memakai key di Inventory, lalu menjalankan playbook di server itu sendiri. Ansible dipasang otomatis di server saat run pertama (sekali saja).':
+    'Seasible connects over SSH from this computer to each server with the keys in Inventory, then runs the playbook on that server itself. Ansible is installed on the server automatically on the first run (only once).',
+  'Tidak perlu memasang WSL atau menyiapkan control node.':
+    'No need to install WSL or set up a control node.',
+  'Tidak perlu menyiapkan control node.': 'No need to set up a control node.',
   'Tolak koneksi ke server yang fingerprint SSH-nya belum dikenal. Matikan hanya untuk lab atau testing.':
     'Reject connections to servers whose SSH fingerprint is unknown. Turn off only for labs or testing.',
 
@@ -73,6 +79,7 @@ export const SETTINGS: Record<string, string> = {
     'For 9router: create an API key in the 9router dashboard. Stored encrypted.',
   'Klik Tes koneksi untuk memilih': 'Click Test connection to choose',
   'Tes koneksi': 'Test connection',
+  'Perintah disalin. Tempel di Terminal.': 'Command copied. Paste it into Terminal.',
   'Perintah disalin. Tempel di PowerShell atau terminal.':
     'Command copied. Paste it into PowerShell or a terminal.',
 
@@ -186,13 +193,13 @@ export const SETTINGS: Record<string, string> = {
   'Sudah ada run yang sukses': 'A run has succeeded',
   'Belum ada run yang sukses': 'No successful runs yet',
   '{name} dipakai sebagai control node.': '{name} is now the control node.',
-  'Seasible membaca ~/.ssh/config di Windows, jadi server yang biasa Anda buka lewat ssh bisa diimport sekaligus beserta key-nya.':
-    'Seasible reads ~/.ssh/config on Windows, so the servers you usually open with ssh can be imported at once, keys included.',
+  'Seasible membaca ~/.ssh/config di komputer ini, jadi server yang biasa Anda buka lewat ssh bisa diimport sekaligus beserta key-nya.':
+    'Seasible reads ~/.ssh/config on this computer, so the servers you usually open with ssh can be imported at once, keys included.',
   'Import SSH config': 'Import SSH config',
   'Tambah manual': 'Add manually',
   'Tambahkan server dulu di langkah 1.': 'Add servers first in step 1.',
-  'Key {key} dikunci passphrase, jadi Seasible belum bisa login ke {hosts}. Isi sekali: passphrase disimpan terenkripsi oleh Windows, tidak pernah ditampilkan lagi, dan otomatis dipakai host lain dengan key yang sama.':
-    "Key {key} is locked with a passphrase, so Seasible can't sign in to {hosts} yet. Enter it once: the passphrase is stored encrypted by Windows, never shown again, and used automatically for other hosts with the same key.",
+  'Key {key} dikunci passphrase, jadi Seasible belum bisa login ke {hosts}. Isi sekali: passphrase disimpan terenkripsi oleh sistem operasi, tidak pernah ditampilkan lagi, dan otomatis dipakai host lain dengan key yang sama.':
+    "Key {key} is locked with a passphrase, so Seasible can't sign in to {hosts} yet. Enter it once: the passphrase is stored encrypted by the operating system, never shown again, and used automatically for other hosts with the same key.",
   'Isi passphrase {name}': 'Enter passphrase for {name}',
   'Semua private key sudah bisa dipakai.': 'All private keys are ready to use.',
   'Terhubung ke {hosts}. Kondisinya bisa dipantau di halaman Monitoring.':

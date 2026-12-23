@@ -1,3 +1,4 @@
-- Menu File tidak lagi membuka server sendiri: pilih server, tekan Hubungkan, baru filenya tampil. Memilih server lain atau menekan Putuskan menutup daftar yang sedang terbuka; unggahan dan unduhan yang berjalan tetap lanjut.
-- Warna editor file sekarang sama dengan Sublime Text (skema Mariana), termasuk tag template seperti Edge, Blade, Handlebars, EJS, dan Jinja di dalam HTML.
-- Setiap jenis file tampil sesuai formatnya: TSV dan CSV sebagai kolom yang rata dan berwarna, file log dengan warna untuk waktu dan tingkat pesan, dan jauh lebih banyak bahasa pemrograman dikenali. Isi file yang tersimpan tidak berubah.
+- Seasible sekarang juga ada untuk Mac (macOS 13 ke atas), untuk chip Apple maupun Intel. Shortcut, menu bar, Finder, dan Keychain menyesuaikan kebiasaan di Mac. Versi Windows tetap seperti biasa.
+- Setelan yang diekspor dari Windows bisa diimpor di Mac: private key dicari otomatis di folder .ssh Mac.
+- Memperbesar huruf di terminal dan editor lewat touchpad sekarang bertahap, tidak lagi melompat.
+- Dialog versi baru hanya menampilkan daftar perubahan, dan versi portable tidak lagi menyebut cadangan otomatis yang memang tidak dibuat.

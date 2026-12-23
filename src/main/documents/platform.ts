@@ -28,24 +28,43 @@ async function renderPdf(html: string, scratch: string): Promise<Buffer> {
 }
 
 /**
- * Salin file sebagai file (CF_HDROP), sama seperti Ctrl+C di File Explorer, supaya Ctrl+V di
- * WhatsApp atau Telegram melampirkannya. Path dikirim lewat variabel lingkungan, bukan
- * disisipkan ke perintah, jadi nama file apa pun aman.
+ * Salin file sebagai file, sama seperti Ctrl+C di File Explorer atau Finder, supaya tempel di
+ * WhatsApp atau Telegram melampirkannya. Path dikirim terpisah (variabel lingkungan atau
+ * argumen), bukan disisipkan ke perintah, jadi nama file apa pun aman.
  */
 function copyFileToClipboard(path: string): Promise<void> {
-  if (process.platform !== 'win32') {
+  const command =
+    process.platform === 'win32'
+      ? {
+          file: 'powershell.exe',
+          args: [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'Set-Clipboard -LiteralPath $env:SEASIBLE_FILE'
+          ]
+        }
+      : process.platform === 'darwin'
+        ? {
+            file: '/usr/bin/osascript',
+            args: [
+              ...[
+                'on run argv',
+                'set the clipboard to POSIX file (item 1 of argv)',
+                'end run'
+              ].flatMap((line) => ['-e', line]),
+              path
+            ]
+          }
+        : null
+  if (!command) {
     clipboard.writeText(path)
     return Promise.resolve()
   }
   return new Promise((resolve, reject) => {
     execFile(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        'Set-Clipboard -LiteralPath $env:SEASIBLE_FILE'
-      ],
+      command.file,
+      command.args,
       { env: { ...process.env, SEASIBLE_FILE: path }, windowsHide: true, timeout: 15_000 },
       (error) => (error ? reject(new Error(t('Gagal menyalin file ke clipboard.'))) : resolve())
     )

@@ -1,0 +1,101 @@
+name: Mac
+
+# Bangun aplikasi Mac (.dmg untuk chip Apple dan Intel), lalu buka hasilnya di mesin macOS dengan
+# prosesor yang sesuai. Dipakai release.yml saat menerbitkan versi, atau dijalankan manual.
+# Tidak menerbitkan apa pun.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Pasang dependensi
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Build dmg
+        # Kedua arsitektur dalam satu perintah, supaya latest-mac.yml memuat keduanya.
+        run: |
+          npx electron-vite build
+          npx electron-builder --mac --publish never -c.npmRebuild=true
+          grep -q arm64 dist/latest-mac.yml && grep -q x64 dist/latest-mac.yml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmg
+          path: |
+            dist/*.dmg
+            dist/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 3
+
+  open:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Pasang dependensi
+        run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-dmg
+          path: dist
+
+      - name: Periksa tanda tangan lalu buka aplikasinya
+        run: |
+          set -euo pipefail
+          mount=$(mktemp -d)
+          hdiutil attach dist/*-mac-${{ matrix.arch }}.dmg -mountpoint "$mount" -nobrowse -quiet
+          mkdir app
+          cp -R "$mount/Seasible.app" app/
+          hdiutil detach "$mount" -quiet
+          codesign --verify --deep --strict --verbose=2 app/Seasible.app
+          node scripts/smoke.mjs "$PWD/app/Seasible.app/Contents/MacOS/Seasible" ${{ matrix.arch }} "test-results/mac-${{ matrix.arch }}.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screenshot-${{ matrix.arch }}
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore

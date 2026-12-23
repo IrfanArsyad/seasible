@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Client, Server, utils, type Connection } from 'ssh2'
+import { Client, Server, utils, type Connection, type ServerChannel } from 'ssh2'
 
 /**
  * Hanya untuk test: server SSH sungguhan (ssh2) di proses test. Perintah dijalankan lewat sh
@@ -11,13 +12,43 @@ import { Client, Server, utils, type Connection } from 'ssh2'
 
 const GIT_BIN = 'C:/Program Files/Git/usr/bin'
 export const testShell = process.platform === 'win32' ? `${GIT_BIN}/sh.exe` : '/bin/sh'
-export const hasTestShell = existsSync(testShell)
+/**
+ * Skrip di server memakai alat GNU, sedangkan bawaan macOS versi BSD. Di Mac tes ini butuh
+ * `brew install coreutils findutils gnu-tar`; ketiganya harus ada.
+ */
+const GNU_TOOLS = process.platform === 'darwin' ? ['coreutils', 'findutils', 'gnu-tar'] : []
+const GNU_BIN = GNU_TOOLS.flatMap((name) =>
+  ['/opt/homebrew', '/usr/local']
+    .map((prefix) => `${prefix}/opt/${name}/libexec/gnubin`)
+    .filter((dir) => existsSync(dir))
+    .slice(0, 1)
+)
+export const hasTestShell = existsSync(testShell) && GNU_BIN.length === GNU_TOOLS.length
 
 /** Path Windows → path yang dipahami sh Git Bash (/c/Users/...). */
 export const posixPath = (path: string): string =>
   process.platform === 'win32'
     ? `/${path[0].toLowerCase()}${path.slice(2).replace(/\\/g, '/')}`
     : path
+
+/**
+ * Sisi server ssh2 tidak melupakan potongan stdout yang sudah terkirim. Begitu stderr menunggu
+ * jatah kirim, potongan lama itu terkirim sekali lagi dan stderr-nya hilang.
+ */
+function forgetSentChunk(stream: ServerChannel): void {
+  const channel = stream as unknown as {
+    _write: (data: Buffer, encoding: string | null, done: () => void) => void
+    _chunk?: Buffer
+    _chunkcb?: () => void
+  }
+  const write = channel._write
+  channel._write = function (data, encoding, done) {
+    write.call(this, data, encoding, () => {
+      channel._chunk = channel._chunkcb = undefined
+      done()
+    })
+  }
+}
 
 export interface TestServer {
   port: number
@@ -32,14 +63,14 @@ export interface TestServer {
 /**
  * `rootShims`: folder untuk `id` tiruan yang menjawab 0, supaya cabang skrip untuk root ikut
  * berjalan tanpa akses root sungguhan. Di mode ini `sh` adalah dash bila ada, seperti di Debian
- * dan Ubuntu. Tanpa itu, sudo tidak ada dan semua jalan sebagai user.
+ * dan Ubuntu. Tanpa itu, sudo selalu gagal dan semua jalan sebagai user.
  */
 export async function startTestServer(
   rootShims?: string,
   /** Batas channel bersamaan per koneksi, seperti MaxSessions di sshd. */
   maxSessions = Infinity
 ): Promise<TestServer> {
-  const path = [process.platform === 'win32' ? '/usr/bin' : '/usr/bin:/bin']
+  const path = [...GNU_BIN, process.platform === 'win32' ? '/usr/bin' : '/usr/bin:/bin']
   if (rootShims) {
     mkdirSync(rootShims, { recursive: true })
     const shim = join(rootShims, 'id')
@@ -51,6 +82,14 @@ export async function startTestServer(
       chmodSync(dash, 0o755)
     }
     path.unshift(posixPath(rootShims))
+  }
+  // Mesin CI macOS dan Linux punya sudo tanpa password; tes tidak boleh jadi root sungguhan.
+  const noSudo =
+    process.platform === 'win32' ? null : mkdtempSync(join(tmpdir(), 'seasible-no-sudo-'))
+  if (noSudo) {
+    writeFileSync(join(noSudo, 'sudo'), '#!/bin/sh\nexit 1\n')
+    chmodSync(join(noSudo, 'sudo'), 0o755)
+    path.unshift(noSudo)
   }
   const open = new Set<Connection>()
   let accepted = 0
@@ -82,12 +121,20 @@ export async function startTestServer(
             child.stdin.on('error', () => undefined)
             stream.on('error', () => undefined)
             stream.pipe(child.stdin)
+            forgetSentChunk(stream)
             child.stdout.pipe(stream, { end: false })
-            child.stderr.pipe(stream.stderr, { end: false })
-            child.on('close', (code) => {
-              stream.exit(code ?? 0)
-              stream.end()
-            })
+            const stderr: Buffer[] = []
+            child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+            // stderr menunggu stdout habis: ssh2 membuang stderr yang datang saat stdout masih antre,
+            // sedangkan sshd asli mengirim keduanya sampai tuntas.
+            child.on('close', (code) =>
+              stream.write('', () =>
+                stream.stderr.end(Buffer.concat(stderr), () => {
+                  stream.exit(code ?? 0)
+                  stream.end()
+                })
+              )
+            )
           })
         })
       })
@@ -101,7 +148,10 @@ export async function startTestServer(
     dropAll: () => {
       for (const client of open) client.end()
     },
-    close: () => server.close(),
+    close: () => {
+      server.close()
+      if (noSudo) rmSync(noSudo, { recursive: true, force: true })
+    },
     connect: () =>
       new Promise((resolve, reject) => {
         const client = new Client()

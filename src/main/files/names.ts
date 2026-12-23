@@ -6,3 +6,10 @@ export function windowsName(name: string): string {
     .replace(/[. ]+$/, (tail) => '_'.repeat(tail.length))
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) ? `_${clean}` : clean || '_'
 }
+
+/**
+ * Nama dari disk Mac bisa memakai huruf beraksen yang terurai (e + ´), sedangkan server Linux
+ * menganggapnya nama lain dari é biasa. Satukan supaya file lama ditimpa, bukan digandakan.
+ */
+export const composedName = (name: string): string =>
+  process.platform === 'darwin' ? name.normalize('NFC') : name

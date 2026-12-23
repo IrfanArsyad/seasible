@@ -7,7 +7,7 @@ import type { SecretStore } from '../security/secret-store'
 import { JsonStore } from '../storage/json-store'
 import { emptyInventory, InventoryService, type InventoryData } from './inventory.service'
 
-vi.mock('../ssh/connect', () => ({ defaultAgent: () => undefined }))
+vi.mock('../ssh/connect', () => ({ usableAgent: async () => undefined }))
 
 class MemorySecrets implements SecretStore {
   values = new Map<string, string>()

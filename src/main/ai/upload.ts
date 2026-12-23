@@ -4,7 +4,7 @@ import { t } from '../app/locale'
 import { NoRootError } from '../clone/remote'
 import { planChunks, stageName } from '../files/chunks'
 import { probeUpload, sendFile } from '../files/upload'
-import { forbiddenLocalPath, localPath } from './local-files'
+import { forbiddenRealPath, localPath, macDenied } from './local-files'
 import {
   CRITICAL_FILE,
   cleanPath,
@@ -30,13 +30,19 @@ export async function uploadLocalFile(
   ctx: ServerToolContext
 ): Promise<string> {
   const local = localPath(args.local_path)
-  const forbidden = forbiddenLocalPath(local, ctx.privateDirs ?? [])
+  const forbidden = await forbiddenRealPath(local, ctx.privateDirs ?? [])
   if (forbidden) return `File ${local} tidak diunggah lewat asisten karena ${forbidden}.`
   const info = await stat(local).catch(() => null)
-  if (!info) return `File ${local} tidak ada di komputer ini. Cek dengan list_local_files.`
+  if (!info)
+    return (
+      (await macDenied(local)) ??
+      `File ${local} tidak ada di komputer ini. Cek dengan list_local_files.`
+    )
   if (info.isDirectory())
     return `${local} adalah folder. Kompres dulu jadi satu file (.zip atau .tar.gz), lalu unggah file itu.`
   if (!info.isFile()) return `${local} bukan file biasa.`
+  const denied = await macDenied(local)
+  if (denied) return denied
 
   const host = await findHost(ctx.inventory, args.host)
   const rawRemote = String(args.remote_path ?? '').trim()

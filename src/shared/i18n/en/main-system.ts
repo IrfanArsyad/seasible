@@ -1,6 +1,26 @@
 /** Terjemahan bahasa Inggris: pesan main process selain services dan provisioning. Lihat `core.ts` untuk aturan kunci. */
 export const MAIN_SYSTEM: Record<string, string> = {
   'Seasible gagal dimulai': 'Seasible failed to start',
+  /* Khusus macOS. */
+  'Password dan token tersimpan tidak bisa dibuka karena akses ke Keychain ditolak. Buka ulang Seasible, lalu pilih Selalu Izinkan (Always Allow).':
+    'Saved passwords and tokens cannot be opened because access to the Keychain was denied. Reopen Seasible, then choose Always Allow.',
+  'Bila server ada di jaringan lokal, izinkan Seasible di System Settings > Privacy & Security > Local Network, lalu coba lagi.':
+    'If the server is on your local network, allow Seasible in System Settings > Privacy & Security > Local Network, then try again.',
+  'macOS belum mengizinkan Seasible berjalan saat login. Aktifkan di System Settings > General > Login Items.':
+    'macOS has not allowed Seasible to open at login. Turn it on in System Settings > General > Login Items.',
+  'Pemantauan server tetap aktif. Klik ikon Seasible di menu bar lalu pilih Keluar untuk menutup sepenuhnya.':
+    'Server monitoring keeps running. Click the Seasible icon in the menu bar and choose Quit to close it completely.',
+  /* Menu aplikasi di macOS. */
+  'Tentang Seasible': 'About Seasible',
+  'Sembunyikan Seasible': 'Hide Seasible',
+  'Sembunyikan yang lain': 'Hide Others',
+  'Tampilkan semua': 'Show All',
+  Urungkan: 'Undo',
+  'Kerjakan lagi': 'Redo',
+  Potong: 'Cut',
+  Jendela: 'Window',
+  Kecilkan: 'Minimize',
+  'Tutup jendela': 'Close Window',
   /* Pesan "Tanya AI" dari alert: tampil sebagai pesan pengguna, jadi ikut bahasa pilihan. */
   'Server {host} tidak bisa dihubungi dari aplikasi ({error}). Diagnosa penyebabnya dari sisi jaringan dan SSH, lalu sarankan langkah pemulihan.':
     'Server {host} cannot be reached from the app ({error}). Diagnose the cause on the network and SSH side, then suggest recovery steps.',
@@ -310,8 +330,8 @@ export const MAIN_SYSTEM: Record<string, string> = {
   'Password SSH belum disimpan di Settings.': 'The SSH password is not saved in Settings.',
   'SSH agent tidak ditemukan. Di Windows, nyalakan service "OpenSSH Authentication Agent".':
     'SSH agent not found. On Windows, start the "OpenSSH Authentication Agent" service.',
-  'Playbook belum dijalankan dan host target belum dihubungi. Perbaiki atau ganti "Host control node" di Settings, atau ubah Mode ke "WSL di komputer ini".':
-    'The playbook was not run and the target hosts were not contacted. Fix or change "Control node host" in Settings, or switch Mode to "WSL on this computer".',
+  'Playbook belum dijalankan dan host target belum dihubungi. Perbaiki atau ganti "Host control node" di Settings, atau ubah Mode ke "Langsung ke server".':
+    'The playbook was not run and the target hosts were not contacted. Fix or change "Control node host" in Settings, or switch Mode to "Direct to servers".',
   'Mode WSL hanya tersedia di Windows.': 'WSL mode is only available on Windows.',
   'wsl.exe tidak bisa dijalankan: {error}': 'Could not run wsl.exe: {error}',
 
@@ -511,8 +531,8 @@ export const MAIN_SYSTEM: Record<string, string> = {
   'GitHub sedang membatasi permintaan. Seasible mencoba lagi otomatis nanti.':
     'GitHub is rate limiting requests. Seasible will retry automatically later.',
   'Tidak ada versi baru untuk diunduh.': 'There is no new version to download.',
-  'Versi portable diperbarui manual dari halaman rilis.':
-    'The portable version is updated manually from the releases page.',
+  'Versi ini diperbarui manual dari halaman rilis.':
+    'This version is updated manually from the releases page.',
   'Belum ada update yang siap dipasang.': 'No update is ready to install yet.',
   'Konfigurasi terlalu besar untuk diekspor (> 50 MB).':
     'The configuration is too large to export (> 50 MB).',

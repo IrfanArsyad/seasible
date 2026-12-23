@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DocumentService,
   MAX_AGE_MS,
+  PASTE_KEYS,
   SHARE_TTL_MS,
   type DocumentPlatform
 } from './document.service'
@@ -86,7 +87,7 @@ describe('DocumentService', () => {
     const doc = await service.create({ title: 'a', format: 'md', content: 'b' })
     const result = await service.share(doc.id, 'whatsapp')
     expect(result.method).toBe('clipboard')
-    expect(result.message).toContain('Ctrl+V')
+    expect(result.message).toContain(PASTE_KEYS)
     expect(platform.copyFileToClipboard).toHaveBeenCalledWith(await service.pathOf(doc.id))
     expect(platform.openUrl).toHaveBeenCalledWith('whatsapp://')
 

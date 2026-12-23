@@ -7,7 +7,7 @@ export const AI: Record<string, string> = {
   'Percakapan baru': 'New chat',
   'Skill asisten': 'Assistant skills',
   'Buka layar penuh': 'Open full screen',
-  'Tutup (Ctrl+J)': 'Close (Ctrl+J)',
+  'Tutup ({keys})': 'Close ({keys})',
   'buka/tutup panel': 'open/close panel',
   'Fokus: {page}': 'Focus: {page}',
   'Ubah lebar panel asisten': 'Resize assistant panel',
@@ -154,7 +154,8 @@ export const AI: Record<string, string> = {
   'Ringkas hasil run ini': 'Summarize this run',
   'Run mana yang gagal hari ini?': 'Which runs failed today?',
   'Bantu cek koneksi control node': 'Help me check the control node connection',
-  'Bedanya executor SSH dan WSL?': "What's the difference between the SSH and WSL executors?",
+  'Bedanya mode langsung dan control node?':
+    "What's the difference between direct mode and a control node?",
   'Kenapa Ansible tidak terdeteksi?': "Why isn't Ansible detected?",
 
   /* ---------- Rujukan @ ---------- */

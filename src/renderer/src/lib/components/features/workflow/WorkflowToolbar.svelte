@@ -5,6 +5,7 @@
   import { runs } from '../../../stores/runs.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import { attempt } from '../../../utils/action'
+  import { keys } from '../../../utils/platform'
   import { Badge, Button, Switch } from '../../ui'
   import YamlPreviewModal from '../provisioning/YamlPreviewModal.svelte'
   import RunStatusBadge from '../runs/RunStatusBadge.svelte'
@@ -157,7 +158,7 @@
   <Button
     size="sm"
     icon="save"
-    tooltip={t('Simpan (Ctrl+S)')}
+    tooltip={t('Simpan ({keys})', { keys: keys('Ctrl+S') })}
     loading={busy === 'save'}
     onclick={save}
   >

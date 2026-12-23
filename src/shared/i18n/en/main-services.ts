@@ -67,14 +67,14 @@ export const MAIN_SERVICES: Record<string, string> = {
   'File sudah dihapus. Minta asisten membuatnya lagi.':
     'The file has been deleted. Ask the assistant to create it again.',
   'Pilih chat tujuan di Telegram, lalu kirim.': 'Pick the chat in Telegram, then send.',
-  'File disalin. Di Telegram, buka chat tujuan lalu tekan Ctrl+V.':
-    'File copied. In Telegram, open the chat and press Ctrl+V.',
+  'File disalin. Di Telegram, buka chat tujuan lalu tekan {keys}.':
+    'File copied. In Telegram, open the chat and press {keys}.',
   'Telegram Desktop belum terpasang. Unduh di desktop.telegram.org, lalu coba lagi.':
     'Telegram Desktop is not installed. Download it from desktop.telegram.org, then try again.',
-  'WhatsApp Desktop belum terpasang. Pasang dari Microsoft Store (cari "WhatsApp"), lalu coba lagi.':
-    'WhatsApp Desktop is not installed. Install it from the Microsoft Store (search for "WhatsApp"), then try again.',
-  'File disalin. Di WhatsApp, buka chat tujuan lalu tekan Ctrl+V, kemudian kirim.':
-    'File copied. In WhatsApp, open the chat, press Ctrl+V, then send.',
+  'WhatsApp Desktop belum terpasang. Pasang dari {store} (cari "WhatsApp"), lalu coba lagi.':
+    'WhatsApp Desktop is not installed. Install it from the {store} (search for "WhatsApp"), then try again.',
+  'File disalin. Di WhatsApp, buka chat tujuan lalu tekan {keys}, kemudian kirim.':
+    'File copied. In WhatsApp, open the chat, press {keys}, then send.',
   'Catatan kosong.': 'The note is empty.',
   'Skill harus berlaku untuk server mana pun, tapi berisi data lingkungan pengguna: {traces}. Tulis ulang dengan contoh umum (example.com, /opt/app, <host>); fakta khusus server simpan di Memori.':
     'A skill must apply to any server, but this one contains data from your environment: {traces}. Rewrite it with generic examples (example.com, /opt/app, <host>); keep server-specific facts in Memory.',

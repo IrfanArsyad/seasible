@@ -289,10 +289,19 @@ export const HOSTS: Record<string, string> = {
   'Buka link di browser': 'Open the link in the browser',
   'Perbesar, perkecil, reset huruf (juga Ctrl+scroll)':
     'Increase, decrease, reset font size (also Ctrl+scroll)',
+  'Hentikan perintah': 'Stop the command',
+  '⌘+klik link': '⌘+click a link',
+  '⌥+seret': '⌥+drag',
+  'Pilih teks saat program memakai mouse (tmux, htop, vim)':
+    'Select text while a program uses the mouse (tmux, htop, vim)',
+  'Pindah per kata': 'Move by word',
+  'Perbesar, perkecil, reset huruf': 'Increase, decrease, reset font size',
   'Gulir riwayat layar': 'Scroll screen history',
   'Tombol lain': 'Other keys',
   'Diteruskan ke server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, panah, dll.':
     'Sent to the server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, arrows, etc.',
+  'Diteruskan ke server: Tab, ⌃W/U/K/R/L/D/Z, panah, dll.':
+    'Sent to the server: Tab, ⌃W/U/K/R/L/D/Z, arrows, etc.',
   'Panel web di server': 'Web panels on the server',
   'Buka panel yang berjalan di server (misalnya wg-easy) tanpa membuka port ke internet. Lalu lintasnya lewat koneksi SSH ke server.':
     'Open panels running on the server (for example wg-easy) without exposing ports to the internet. Traffic goes through the SSH connection to the server.',

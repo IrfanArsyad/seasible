@@ -4,6 +4,7 @@
   import { ai } from '../../stores/ai.svelte'
   import { layout } from '../../stores/layout.svelte'
   import { router } from '../../stores/router.svelte'
+  import { isMac } from '../../utils/platform'
   import AiPanel from '../features/ai/AiPanel.svelte'
   import CommandPalette from './CommandPalette.svelte'
   import Sidebar from './Sidebar.svelte'
@@ -35,20 +36,22 @@
   function onKeydown(event: KeyboardEvent): void {
     // Sudah dipakai komponen yang terfokus, mis. Ctrl+J dan Ctrl+K di editor file.
     if (event.defaultPrevented) return
-    // Di terminal, Ctrl+K/J/B milik shell (hapus baris, enter, mundur satu huruf).
-    if (event.target instanceof Element && event.target.closest('.xterm')) return
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    // Di terminal, Ctrl+K/J/B milik shell (hapus baris, enter, mundur satu huruf). Di macOS
+    // hanya ⌘ yang dipakai, dan itu tidak pernah milik shell.
+    if (!isMac && event.target instanceof Element && event.target.closest('.xterm')) return
+    const mod = event.metaKey || (event.ctrlKey && !isMac)
+    if (mod && event.key.toLowerCase() === 'k') {
       event.preventDefault()
       // Dialog yang terbuka bisa berisi ketikan yang belum disimpan; pindah halaman membuangnya.
       if (!layout.commandOpen && document.querySelector(OPEN_DIALOG)) return
       layout.commandOpen = !layout.commandOpen
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
+    if (mod && event.key.toLowerCase() === 'j') {
       event.preventDefault()
       if (router.current === 'assistant') return
       ai.togglePanel()
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+    if (mod && event.key.toLowerCase() === 'b') {
       event.preventDefault()
       layout.toggleSidebar()
     }

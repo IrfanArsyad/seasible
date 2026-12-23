@@ -3,7 +3,7 @@ import type { Client, ConnectConfig } from 'ssh2'
 import { toMessage } from '@shared/errors'
 import type { SshSettings } from '@shared/types'
 import { t } from '../app/locale'
-import { connectSsh, defaultAgent, describeExecError } from '../ssh/connect'
+import { connectSsh, defaultAgent, describeExecError, usableAgent } from '../ssh/connect'
 import { SshIssueError } from '../ssh/issue'
 import { PASSPHRASE_FIX_CONTROL_NODE, readPrivateKey } from '../ssh/key-files'
 import type { HostKeyVerifier } from '../ssh/known-hosts'
@@ -60,7 +60,7 @@ export class SshExecutor extends ShellExecutor {
         return { ...base, password: secret }
 
       case 'agent': {
-        const agent = defaultAgent()
+        const agent = (await usableAgent()) ?? defaultAgent()
         if (!agent) {
           throw new Error(
             t(
@@ -88,7 +88,7 @@ export class SshExecutor extends ShellExecutor {
  */
 function controlNodeError(error: unknown): Error {
   const message = `Control node ${toMessage(error)} ${t(
-    'Playbook belum dijalankan dan host target belum dihubungi. Perbaiki atau ganti "Host control node" di Settings, atau ubah Mode ke "WSL di komputer ini".'
+    'Playbook belum dijalankan dan host target belum dihubungi. Perbaiki atau ganti "Host control node" di Settings, atau ubah Mode ke "Langsung ke server".'
   )}`
   return error instanceof SshIssueError
     ? new SshIssueError(error.issue, message, { cause: error })

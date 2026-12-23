@@ -25,7 +25,7 @@ import {
   statRemote
 } from '../files/download'
 import { packFolder, unpackArchive } from '../files/local-archive'
-import { windowsName } from '../files/names'
+import { composedName, windowsName } from '../files/names'
 import {
   cleanName,
   cleanRemotePath,
@@ -145,6 +145,8 @@ export class FileService {
       connector: HostConnector
       inventory: InventoryService
       events: EventBus
+      /** Dipanggil saat antrean transfer mulai berisi atau kosong lagi. */
+      onBusy?: (busy: boolean) => void
     }
   ) {}
 
@@ -152,10 +154,9 @@ export class FileService {
 
   /** Koneksi baru ke host; akses root dideteksi sekali per host. */
   private async openSession(host: Host): Promise<Session> {
-    const [client, password] = await Promise.all([
-      this.deps.connector.connect(host),
-      this.deps.inventory.sudoPasswordFor(host.id)
-    ])
+    // Password dulu: bila gagal dibaca, jangan sampai ada koneksi terbuka tanpa pemilik.
+    const password = await this.deps.inventory.sudoPasswordFor(host.id)
+    const client = await this.deps.connector.connect(host)
     const cached = this.rootAccess.get(host.id)
     let asRoot = cached && Date.now() - cached.at < ROOT_CACHE_MS ? cached.value : undefined
     if (asRoot === undefined) {
@@ -348,7 +349,7 @@ export class FileService {
           hostId: host.id,
           hostName: host.name,
           kind,
-          name: basename(local),
+          name: composedName(basename(local)),
           localPath: local,
           remotePath: remoteDir,
           size: kind === 'file' ? info.size : 0
@@ -517,6 +518,7 @@ export class FileService {
   }
 
   private pump(): void {
+    this.deps.onBusy?.([...this.jobs.values()].some((j) => ACTIVE.includes(j.info.status)))
     const active = [...this.jobs.values()].filter((j) => RUNNING.includes(j.info.status))
     for (const job of [...this.jobs.values()].filter((j) => j.info.status === 'queued')) {
       if (active.length >= CONCURRENT) return
@@ -914,7 +916,7 @@ export class FileService {
       this.update(job, {
         localPath: destination,
         note: warning
-          ? t('Sebagian isi tidak bisa dibuat di Windows: {error}', { error: warning })
+          ? t('Sebagian isi tidak bisa dibuat di komputer ini: {error}', { error: warning })
           : undefined
       })
     } finally {

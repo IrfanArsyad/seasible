@@ -4,6 +4,7 @@ import { tk } from '@shared/i18n'
 import type { TerminalSession, TunnelInfo } from '@shared/types'
 import { api } from '../api/client'
 import { t } from '../i18n/index.svelte'
+import { isMac } from '../utils/platform'
 import { toast } from './toast.svelte'
 
 export interface TerminalTab {
@@ -27,7 +28,6 @@ const FONT_KEY = 'seasible.terminal.fontSize'
 const FONT_DEFAULT = 13
 const FONT_MIN = 9
 const FONT_MAX = 28
-const IS_MAC = /mac/i.test(navigator.platform)
 
 function savedFontSize(): number {
   const value = Number(localStorage.getItem(FONT_KEY))
@@ -35,16 +35,30 @@ function savedFontSize(): number {
 }
 
 /** Pintasan keyboard terminal, ditampilkan sebagai bantuan di halaman Terminal. */
-export const TERMINAL_SHORTCUTS: [string, string][] = [
-  ['Ctrl+Shift+C / Ctrl+Insert', tk('Salin teks yang dipilih')],
-  [tk('Ctrl+C saat ada pilihan'), tk('Salin (tanpa pilihan: hentikan perintah)')],
-  ['Ctrl+V / Ctrl+Shift+V / Shift+Insert', tk('Tempel')],
-  [tk('Klik kanan'), tk('Salin bila ada pilihan, selain itu tempel')],
-  [tk('Ctrl+klik link'), tk('Buka link di browser')],
-  ['Ctrl+= / Ctrl+- / Ctrl+0', tk('Perbesar, perkecil, reset huruf (juga Ctrl+scroll)')],
-  ['Shift+PageUp / PageDown', tk('Gulir riwayat layar')],
-  [tk('Tombol lain'), tk('Diteruskan ke server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, panah, dll.')]
-]
+export const TERMINAL_SHORTCUTS: [string, string][] = isMac
+  ? [
+      ['⌘C', tk('Salin teks yang dipilih')],
+      ['⌃C', tk('Hentikan perintah')],
+      ['⌘V', tk('Tempel')],
+      ['⌘A', tk('Pilih semua')],
+      [tk('Klik kanan'), tk('Salin bila ada pilihan, selain itu tempel')],
+      [tk('⌘+klik link'), tk('Buka link di browser')],
+      [tk('⌥+seret'), tk('Pilih teks saat program memakai mouse (tmux, htop, vim)')],
+      ['⌥← / ⌥→', tk('Pindah per kata')],
+      ['⌘= / ⌘- / ⌘0', tk('Perbesar, perkecil, reset huruf')],
+      ['⇧PageUp / PageDown', tk('Gulir riwayat layar')],
+      [tk('Tombol lain'), tk('Diteruskan ke server: Tab, ⌃W/U/K/R/L/D/Z, panah, dll.')]
+    ]
+  : [
+      ['Ctrl+Shift+C / Ctrl+Insert', tk('Salin teks yang dipilih')],
+      [tk('Ctrl+C saat ada pilihan'), tk('Salin (tanpa pilihan: hentikan perintah)')],
+      ['Ctrl+V / Ctrl+Shift+V / Shift+Insert', tk('Tempel')],
+      [tk('Klik kanan'), tk('Salin bila ada pilihan, selain itu tempel')],
+      [tk('Ctrl+klik link'), tk('Buka link di browser')],
+      ['Ctrl+= / Ctrl+- / Ctrl+0', tk('Perbesar, perkecil, reset huruf (juga Ctrl+scroll)')],
+      ['Shift+PageUp / PageDown', tk('Gulir riwayat layar')],
+      [tk('Tombol lain'), tk('Diteruskan ke server: Tab, Ctrl+W/U/K/R/L/D/Z, Alt+B/F, panah, dll.')]
+    ]
 
 /**
  * Terminal yang terbuka disimpan di sini, bukan di komponen halaman, supaya sesi dan isinya
@@ -122,17 +136,20 @@ class TerminalStore {
       theme: THEME,
       // Dibutuhkan addon unicode11 supaya emoji dan simbol lebar tidak menggeser kolom.
       allowProposedApi: true,
-      macOptionIsMeta: true,
+      // Di banyak keyboard Mac, Option dipakai mengetik @ [ ] { } |.
+      macOptionIsMeta: false,
+      macOptionClickForcesSelection: true,
       rightClickSelectsWord: false
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.loadAddon(new Unicode11Addon())
     term.unicode.activeVersion = '11'
-    // Ctrl+klik membuka link; klik biasa tetap untuk memilih teks.
+    // Ctrl+klik membuka link; klik biasa tetap untuk memilih teks. Di macOS Ctrl+klik adalah
+    // klik kanan (tempel), jadi hanya ⌘.
     term.loadAddon(
       new WebLinksAddon((event, uri) => {
-        if (event.ctrlKey || event.metaKey) window.open(uri, '_blank')
+        if (event.metaKey || (event.ctrlKey && !isMac)) window.open(uri, '_blank')
       })
     )
     term.attachCustomKeyEventHandler((event) => this.handleKey(term, event))
@@ -238,7 +255,7 @@ class TerminalStore {
    */
   private handleKey(term: Terminal, event: KeyboardEvent): boolean {
     if (event.type !== 'keydown') return true
-    const mod = IS_MAC ? event.metaKey : event.ctrlKey && !event.altKey
+    const mod = isMac ? event.metaKey : event.ctrlKey && !event.altKey
     const key = event.key.toLowerCase()
     const take = (action: () => void): false => {
       event.preventDefault()
@@ -258,6 +275,11 @@ class TerminalStore {
     if (mod && (key === '=' || key === '+')) return take(() => this.zoom(1))
     if (mod && !event.shiftKey && key === '-') return take(() => this.zoom(-1))
     if (mod && !event.shiftKey && key === '0') return take(() => this.zoom(0))
+    if (isMac && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      // Seperti Terminal bawaan macOS; kode panah dari xterm tidak dikenali semua shell.
+      if (key === 'arrowleft') return take(() => term.input('\x1bb'))
+      if (key === 'arrowright') return take(() => term.input('\x1bf'))
+    }
     return true
   }
 

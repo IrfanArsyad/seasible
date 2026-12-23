@@ -1051,10 +1051,9 @@ export class CloneService {
       throw new Error(
         t('{host} memakai su. Clone server butuh login root atau sudo.', { host: host.name })
       )
-    const [client, password] = await Promise.all([
-      this.deps.connector.connect(host),
-      this.deps.inventory.sudoPasswordFor(host.id)
-    ])
+    // Password dulu: bila gagal dibaca, jangan sampai ada koneksi terbuka tanpa pemilik.
+    const password = await this.deps.inventory.sudoPasswordFor(host.id)
+    const client = await this.deps.connector.connect(host)
     return { host, client, password }
   }
 

@@ -9,6 +9,7 @@
   import { inventory } from '../lib/stores/inventory.svelte'
   import { terminals } from '../lib/stores/terminal.svelte'
   import { attempt } from '../lib/utils/action'
+  import { isMac } from '../lib/utils/platform'
 
   let hostId = $state('')
   /** Panel web di server disembunyikan sampai dibutuhkan. */
@@ -34,7 +35,9 @@
 
 <Page
   title={t('Terminal')}
-  description={t('SSH langsung ke server dari komputer ini. Tidak butuh WSL maupun Ansible.')}
+  description={isMac
+    ? t('SSH langsung ke server dari komputer ini. Tidak butuh Ansible.')
+    : t('SSH langsung ke server dari komputer ini. Tidak butuh WSL maupun Ansible.')}
   layout="fill"
 >
   {#snippet actions()}

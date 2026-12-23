@@ -2,16 +2,17 @@ import {
   app,
   Menu,
   nativeImage,
-  Notification,
   Tray,
   type BrowserWindow,
-  type MenuItemConstructorOptions
+  type MenuItemConstructorOptions,
+  type NativeImage
 } from 'electron'
 import type { BackgroundSettings, ServerAlert, UpdateStatus } from '@shared/types'
 import type { AlertService } from '../services/alert.service'
 import type { SettingsService } from '../services/settings.service'
 import icon from '../../../resources/icon.png?asset'
 import { onLocaleChange, t } from './locale'
+import { requestNotifications, showNotification } from './notify'
 import { updater } from './updater'
 
 /**
@@ -27,6 +28,8 @@ export interface BackgroundDeps {
   alerts: AlertService
   /** Munculkan jendela utama. */
   focus: () => void
+  /** Tampilkan pesan kesalahan di dalam aplikasi. */
+  warn: (message: string) => void
 }
 
 let current: BackgroundSettings = { runInBackground: true, startAtLogin: false }
@@ -40,7 +43,9 @@ let update: UpdateStatus | null = null
 const announced = new Set<string>()
 
 /** Dijalankan otomatis saat login: jendela tidak perlu muncul. */
-export function launchedHidden(): boolean {
+function launchedHidden(): boolean {
+  // macOS tidak meneruskan argumen ke aplikasi yang dibuka saat login.
+  if (process.platform === 'darwin') return app.getLoginItemSettings().wasOpenedAtLogin
   return process.argv.includes(HIDDEN_ARG)
 }
 
@@ -51,6 +56,7 @@ export function shouldStartHidden(): boolean {
 
 export async function installBackground(options: BackgroundDeps): Promise<void> {
   deps = options
+  requestNotifications()
   app.on('before-quit', () => {
     quitting = true
   })
@@ -59,7 +65,16 @@ export async function installBackground(options: BackgroundDeps): Promise<void> 
     alerts = list
     refreshTray()
   })
-  options.settings.onChange((s) => apply(s.background))
+  options.settings.onChange((s) => {
+    const changed = s.background.startAtLogin !== current.startAtLogin
+    apply(s.background)
+    if (changed && loginItemRefused(s.background))
+      options.warn(
+        t(
+          'macOS belum mengizinkan Seasible berjalan saat login. Aktifkan di System Settings > General > Login Items.'
+        )
+      )
+  })
   updater.onChange(onUpdate)
   apply((await options.settings.getSettings()).background)
 }
@@ -69,17 +84,31 @@ export function keepAliveOnClose(window: BrowserWindow): void {
   window.on('close', (event) => {
     if (quitting || !current.runInBackground) return
     event.preventDefault()
-    window.hide()
-    if (!hintShown && Notification.isSupported()) {
-      hintShown = true
-      new Notification({
-        title: t('Seasible tetap berjalan'),
-        body: t(
-          'Pemantauan server tetap aktif di tray. Klik kanan ikon Seasible lalu pilih Keluar untuk menutup sepenuhnya.'
-        )
-      }).show()
-    }
+    hide(window)
+    if (hintShown) return
+    hintShown = true
+    showNotification({
+      title: t('Seasible tetap berjalan'),
+      body:
+        process.platform === 'darwin'
+          ? t(
+              'Pemantauan server tetap aktif. Klik ikon Seasible di menu bar lalu pilih Keluar untuk menutup sepenuhnya.'
+            )
+          : t(
+              'Pemantauan server tetap aktif di tray. Klik kanan ikon Seasible lalu pilih Keluar untuk menutup sepenuhnya.'
+            )
+    })
   })
+}
+
+function hide(window: BrowserWindow): void {
+  if (process.platform !== 'darwin' || !window.isFullScreen()) {
+    window.hide()
+    return
+  }
+  // Di macOS, jendela layar penuh yang langsung disembunyikan meninggalkan layar hitam.
+  window.once('leave-full-screen', () => window.hide())
+  window.setFullScreen(false)
 }
 
 /**
@@ -91,9 +120,9 @@ function onUpdate(status: UpdateStatus): void {
   refreshTray()
   if (status.state !== 'available' && status.state !== 'ready') return
   const key = `${status.state}:${status.version}`
-  if (announced.has(key) || !Notification.isSupported()) return
+  if (announced.has(key)) return
   announced.add(key)
-  const notification = new Notification(
+  showNotification(
     status.state === 'ready'
       ? {
           title: t('Update Seasible {version} siap dipasang', { version: status.version ?? '' }),
@@ -104,10 +133,9 @@ function onUpdate(status: UpdateStatus): void {
           body: t('Anda memakai {current}. Klik untuk melihat perubahan dan memperbarui.', {
             current: status.current
           })
-        }
+        },
+    () => deps?.focus()
   )
-  notification.on('click', () => deps?.focus())
-  notification.show()
 }
 
 /** Item update di menu tray: tawaran versi baru, pasang, atau cek manual. */
@@ -155,18 +183,47 @@ function applyLoginItem(settings: BackgroundSettings): void {
   const path = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
   const want = settings.startAtLogin && settings.runInBackground
   try {
+    if (process.platform === 'darwin') {
+      // Setiap pendaftaran memunculkan pemberitahuan macOS, jadi hanya bila berubah.
+      const { openAtLogin, status } = app.getLoginItemSettings()
+      if (openAtLogin !== want && !(want && status === 'requires-approval'))
+        app.setLoginItemSettings({ openAtLogin: want })
+      return
+    }
     app.setLoginItemSettings({ openAtLogin: want, path, args: want ? [HIDDEN_ARG] : [] })
   } catch {
     // Kebijakan sistem bisa menolak; aplikasi tetap berjalan normal.
   }
 }
 
+/** macOS bisa menunda atau menolak pendaftaran tanpa pesan apa pun. */
+function loginItemRefused(settings: BackgroundSettings): boolean {
+  if (process.platform !== 'darwin' || !app.isPackaged) return false
+  if (!settings.startAtLogin || !settings.runInBackground) return false
+  return app.getLoginItemSettings().status !== 'enabled'
+}
+
+function trayImage(): NativeImage {
+  const source = nativeImage.createFromPath(icon)
+  if (process.platform !== 'darwin') return source.resize({ width: 16, height: 16 })
+  // Menu bar macOS: sertakan ukuran ganda supaya tetap tajam di layar Retina.
+  const image = nativeImage.createEmpty()
+  for (const scaleFactor of [1, 2])
+    image.addRepresentation({
+      scaleFactor,
+      buffer: source.resize({ width: 18 * scaleFactor, height: 18 * scaleFactor }).toPNG()
+    })
+  return image
+}
+
 function ensureTray(): void {
   if (tray) return
-  const image = nativeImage.createFromPath(icon).resize({ width: 16, height: 16 })
-  tray = new Tray(image)
-  tray.on('click', () => deps?.focus())
-  tray.on('double-click', () => deps?.focus())
+  tray = new Tray(trayImage())
+  // Di macOS klik biasa sudah membuka menunya; jendela tidak perlu ikut muncul.
+  if (process.platform !== 'darwin') {
+    tray.on('click', () => deps?.focus())
+    tray.on('double-click', () => deps?.focus())
+  }
   refreshTray()
 }
 

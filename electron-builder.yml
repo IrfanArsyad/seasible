@@ -15,7 +15,7 @@ files:
   # Hasil build lama dan bahan pengembangan tidak boleh ikut terbungkus ke dalam aplikasi.
   - '!dist/**'
   - '!e2e/**'
-  - '!{test-results,playwright-report}/**'
+  - '!{test-results,playwright-report,.vitest}/**'
   - '!{llms.txt,.github/**}'
 asarUnpack:
   - resources/**
@@ -39,16 +39,31 @@ nsis:
   allowToChangeInstallationDirectory: true
 portable:
   artifactName: ${name}-${version}-portable.${ext}
+# Dibangun di mesin macOS milik GitHub Actions (lihat .github/workflows/mac.yml).
 mac:
-  entitlementsInherit: build/entitlements.mac.plist
+  category: public.app-category.developer-tools
+  files:
+    # Akselerasi opsional ssh2 yang dibangun untuk Node, bukan Electron: tidak pernah termuat.
+    - '!node_modules/ssh2/lib/protocol/crypto/build/**'
+  # Kalimat yang ditampilkan macOS saat meminta izin. Harus berupa map; bentuk daftar diabaikan.
   extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    NSLocalNetworkUsageDescription: Seasible menghubungi server di jaringan lokal Anda lewat SSH.
+    NSDownloadsFolderUsageDescription: Seasible membaca file yang Anda unggah ke server dan menyimpan unduhan di sini.
+    NSDesktopFolderUsageDescription: Seasible membaca file yang Anda unggah ke server dan menyimpan unduhan di sini.
+    NSDocumentsFolderUsageDescription: Seasible membaca file yang Anda unggah ke server dan menyimpan unduhan di sini.
+    NSRemovableVolumesUsageDescription: Seasible membaca file yang Anda unggah ke server dan menyimpan unduhan di sini.
+    NSNetworkVolumesUsageDescription: Seasible membaca file yang Anda unggah ke server dan menyimpan unduhan di sini.
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  # Belum ada akun Apple Developer, jadi hanya ditandatangani ad-hoc: Apple Silicon menolak
+  # aplikasi yang tanda tangannya tidak ada atau rusak. Hardened runtime harus mati karena
+  # tanda tangan ad-hoc tidak lolos pemeriksaan pustakanya dan aplikasi langsung tertutup.
+  identity: '-'
+  hardenedRuntime: false
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${name}-${version}-mac-${arch}.${ext}
 linux:
   target:
     - AppImage

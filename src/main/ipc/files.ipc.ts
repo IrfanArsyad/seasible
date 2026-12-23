@@ -85,8 +85,12 @@ export function registerFilesIpc(files: FileService): void {
   handle(ch.pickUpload, (kind: 'file' | 'folder') =>
     pick({
       title: kind === 'folder' ? t('Pilih folder untuk diunggah') : t('Pilih file untuk diunggah'),
-      properties:
-        kind === 'folder' ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections']
+      properties: [
+        kind === 'folder' ? 'openDirectory' : 'openFile',
+        'multiSelections',
+        // Finder menyembunyikan .env dan .htaccess; dialog Windows sudah menampilkannya.
+        ...(process.platform === 'darwin' ? ['showHiddenFiles' as const] : [])
+      ]
     })
   )
   handle(ch.pickFolder, async (current?: string) => {

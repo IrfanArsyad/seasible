@@ -2,8 +2,9 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import type { AiUsage } from '@shared/types'
+import { forgetShellPath, unixCliDirs } from './cli-path'
 import { EXTENSION, type ImageRef } from './images'
 
 /**
@@ -17,34 +18,47 @@ export type CliKind = 'claude' | 'codex'
 const WIN = process.platform === 'win32'
 
 /** Lokasi umum di luar PATH: aplikasi GUI kadang tidak mewarisi PATH terminal. */
-function candidates(kind: CliKind): string[] {
+function windowsCliDirs(kind: CliKind): string[] {
   const home = homedir()
-  const names = WIN ? [`${kind}.exe`, `${kind}.cmd`] : [kind]
-  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
-  const extra = WIN
-    ? [
-        join(home, '.local', 'bin'),
-        join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'npm'),
-        join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'Programs', kind)
-      ]
-    : [
-        join(home, '.local', 'bin'),
-        '/usr/local/bin',
-        '/opt/homebrew/bin',
-        join(home, '.npm-global', 'bin')
-      ]
-  return [...dirs, ...extra].flatMap((dir) => names.map((name) => join(dir, name)))
+  return [
+    ...(process.env.PATH ?? '').split(delimiter).filter(Boolean),
+    join(home, '.local', 'bin'),
+    join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'npm'),
+    join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'Programs', kind)
+  ]
 }
 
-export function findCli(kind: CliKind): string | null {
-  return candidates(kind).find((path) => existsSync(path)) ?? null
+/** CLI yang ditemukan beserta env untuk menjalankannya. */
+interface Cli {
+  kind: CliKind
+  path: string
+  env: NodeJS.ProcessEnv
+}
+
+async function findCli(kind: CliKind): Promise<Cli | null> {
+  const names = WIN ? [`${kind}.exe`, `${kind}.cmd`] : [kind]
+  const dirs = WIN ? windowsCliDirs(kind) : await unixCliDirs()
+  const path = dirs
+    .flatMap((dir) => names.map((name) => join(dir, name)))
+    .find((candidate) => existsSync(candidate))
+  if (!path) {
+    if (!WIN) forgetShellPath()
+    return null
+  }
+  const env = cliEnv(kind)
+  // Versi npm adalah skrip `env node`: node harus ada di PATH, utamakan yang sefolder dengan CLI.
+  if (!WIN) env.PATH = [...new Set([dirname(path), ...dirs])].join(delimiter)
+  return { kind, path, env }
 }
 
 export const INSTALL_HINT: Record<CliKind, string> = {
   claude: WIN
     ? 'irm https://claude.ai/install.ps1 | iex'
     : 'curl -fsSL https://claude.ai/install.sh | bash',
-  codex: 'npm install -g @openai/codex'
+  // Perintah resmi OpenAI untuk macOS/Linux; tidak butuh Node.
+  codex: WIN
+    ? 'npm install -g @openai/codex'
+    : 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
 }
 
 export const LOGIN_HINT: Record<CliKind, string> = {
@@ -67,17 +81,17 @@ function cliEnv(kind: CliKind): NodeJS.ProcessEnv {
 }
 
 /** `.cmd` di Windows harus lewat cmd.exe; argumen di sini hanya flag dan nilai yang sudah divalidasi. */
-function start(path: string, args: string[], cwd: string, kind: CliKind): ChildProcess {
+function start({ path, env }: Cli, args: string[], cwd: string): ChildProcess {
   if (WIN && path.toLowerCase().endsWith('.cmd')) {
     const line = [path, ...args].map((a) => (/[\s"&|<>^]/.test(a) ? `"${a}"` : a)).join(' ')
     return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
       cwd,
-      env: cliEnv(kind),
+      env,
       windowsHide: true,
       windowsVerbatimArguments: true
     })
   }
-  return spawn(path, args, { cwd, env: cliEnv(kind), windowsHide: true })
+  return spawn(path, args, { cwd, env, windowsHide: true })
 }
 
 function kill(child: ChildProcess): void {
@@ -97,8 +111,7 @@ interface RunResult {
 
 /** Jalankan CLI, kirim prompt lewat stdin, dan baca stdout per baris. */
 function run(
-  kind: CliKind,
-  path: string,
+  cli: Cli,
   args: string[],
   options: {
     cwd: string
@@ -111,7 +124,7 @@ function run(
   return new Promise((resolve, reject) => {
     let child: ChildProcess
     try {
-      child = start(path, args, options.cwd, kind)
+      child = start(cli, args, options.cwd)
     } catch (error) {
       reject(error)
       return
@@ -121,6 +134,8 @@ function run(
     let buffer = ''
     const abort = (): void => kill(child)
     options.signal?.addEventListener('abort', abort, { once: true })
+    // Bisa saja sudah dibatalkan selagi CLI dicari.
+    if (options.signal?.aborted) abort()
     const timer = options.timeoutMs ? setTimeout(abort, options.timeoutMs) : undefined
 
     child.stdout?.setEncoding('utf8')
@@ -255,8 +270,8 @@ interface ClaudeLine {
 
 /** Satu jawaban dari Claude Code (`claude -p`), teks dialirkan lewat `onText`. */
 export async function completeWithClaude(input: CliCompletion): Promise<string> {
-  const path = findCli('claude')
-  if (!path) {
+  const cli = await findCli('claude')
+  if (!cli) {
     throw new Error(
       `Claude Code belum terpasang. Pasang dengan "${INSTALL_HINT.claude}", lalu jalankan "${LOGIN_HINT.claude}".`
     )
@@ -311,7 +326,7 @@ export async function completeWithClaude(input: CliCompletion): Promise<string> 
     let final = ''
     let failure = ''
     let model = input.model
-    const result = await run('claude', path, args, {
+    const result = await run(cli, args, {
       cwd,
       stdin,
       signal: input.signal,
@@ -382,8 +397,8 @@ interface CodexLine {
 
 /** Satu jawaban dari Codex (`codex exec`). Codex tidak punya flag system prompt, jadi digabung. */
 export async function completeWithCodex(input: CliCompletion): Promise<string> {
-  const path = findCli('codex')
-  if (!path) {
+  const cli = await findCli('codex')
+  if (!cli) {
     throw new Error(
       `Codex belum terpasang. Pasang dengan "${INSTALL_HINT.codex}", lalu jalankan "${LOGIN_HINT.codex}" dan pilih Sign in with ChatGPT.`
     )
@@ -421,7 +436,7 @@ export async function completeWithCodex(input: CliCompletion): Promise<string> {
     const prompt = `<instruksi_sistem>\n${input.system}\nJangan memakai shell atau tool bawaan Codex; pakai hanya tools Seasible.\n</instruksi_sistem>\n\n${input.prompt}${imageNote}`
     let text = ''
     let failure = ''
-    const result = await run('codex', path, args, {
+    const result = await run(cli, args, {
       cwd,
       stdin: prompt,
       signal: input.signal,
@@ -484,23 +499,32 @@ export interface CliStatus {
 
 /** Cek CLI terpasang dan sudah login. */
 export async function checkCli(kind: CliKind): Promise<CliStatus> {
-  const path = findCli(kind)
+  const cli = await findCli(kind)
   const label = CLI_LABEL[kind]
-  if (!path) {
+  if (!cli) {
     return {
       ok: false,
-      message: `${label} belum terpasang di komputer ini. Jalankan perintah ini di PowerShell, lalu login.`,
+      message: `${label} belum terpasang di komputer ini. Jalankan perintah ini di ${WIN ? 'PowerShell' : 'Terminal'}, lalu login.`,
       fix: INSTALL_HINT[kind]
     }
   }
   const cwd = tmpdir()
   try {
-    const version = await run(kind, path, ['--version'], { cwd, timeoutMs: 20_000 })
+    const version = await run(cli, ['--version'], { cwd, timeoutMs: 20_000 })
+    // Tidak bisa jalan sama sekali (node tidak ada, salah arsitektur): login tidak akan menolong.
+    // Di Windows tidak dipakai: kode keluar 1 juga berarti --version hanya lambat (antivirus).
+    if (!WIN && version.code !== 0) {
+      const reason = (version.stderr.trim() || version.stdout.trim()).split('\n').pop()?.trim()
+      return {
+        ok: false,
+        message: `${label} tidak bisa dijalankan: ${reason || (version.code === null ? 'prosesnya terhenti atau tidak menjawab' : `kode ${version.code}`)}`
+      }
+    }
     const ver = version.stdout.trim().split('\n')[0] || label
     const status =
       kind === 'claude'
-        ? await run(kind, path, ['auth', 'status'], { cwd, timeoutMs: 20_000 })
-        : await run(kind, path, ['login', 'status'], { cwd, timeoutMs: 20_000 })
+        ? await run(cli, ['auth', 'status'], { cwd, timeoutMs: 20_000 })
+        : await run(cli, ['login', 'status'], { cwd, timeoutMs: 20_000 })
     const out = `${status.stdout}\n${status.stderr}`
     if (kind === 'claude') {
       let info: { loggedIn?: boolean; authMethod?: string; email?: string } = {}

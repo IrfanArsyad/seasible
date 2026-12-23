@@ -6,6 +6,7 @@ import {
   type SelectionRange,
   type StateCommand
 } from '@codemirror/state'
+import { keymap, type KeyBinding } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import {
   duplicate,
@@ -19,6 +20,7 @@ import {
   sortLinesCaseSensitive,
   sortLinesIgnoreCase,
   splitIntoLines,
+  sublime,
   upperCase
 } from './sublime'
 
@@ -134,4 +136,24 @@ it('status menghitung kolom, kursor, dan karakter terpilih', () => {
     cell: null
   })
   expect(readStatus(parse('‹ab› ‹cd›'))).toMatchObject({ cursors: 2, selected: 4 })
+})
+
+describe('tombol di macOS', () => {
+  const bindings = EditorState.create({ extensions: sublime() })
+    .facet(keymap)
+    .flat() as KeyBinding[]
+  const onMac = bindings.map((b) => b.mac ?? b.key)
+
+  it('membiarkan pintasan bawaan sistem', () => {
+    for (const key of ['Mod-h', 'Mod-m', 'Mod-g', 'Mod-Shift-ArrowUp', 'Mod-Shift-ArrowDown']) {
+      expect(onMac).not.toContain(key)
+      expect(bindings.map((b) => b.key)).toContain(key)
+    }
+  })
+
+  it('tidak ada dua perintah di satu tombol', () => {
+    // Tab memang dua: terima saran, lalu indentasi.
+    const others = onMac.filter((key) => key !== 'Tab')
+    expect(new Set(others).size).toBe(others.length)
+  })
 })

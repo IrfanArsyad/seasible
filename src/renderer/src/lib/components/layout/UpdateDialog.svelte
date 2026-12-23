@@ -2,6 +2,7 @@
   import { i18n, t } from '../../i18n/index.svelte'
   import { updates } from '../../stores/update.svelte'
   import { attempt } from '../../utils/action'
+  import { isMac } from '../../utils/platform'
   import { Button, Icon, Modal } from '../ui'
 
   /** Konfirmasi update: tawarkan versi baru, unduh setelah disetujui, lalu restart untuk memasang. */
@@ -65,12 +66,34 @@
       </div>
     {/if}
 
+    {#if status?.manual && isMac}
+      <ol class="flex list-decimal flex-col gap-1 pl-5 text-zinc-300">
+        <li>{t('Unduh file .dmg: arm64 untuk Apple Silicon, x64 untuk Mac Intel.')}</li>
+        <li>
+          {t(
+            'Keluar dari Seasible (⌘Q), buka file .dmg, lalu seret Seasible ke Applications dan pilih Replace.'
+          )}
+        </li>
+        <li>
+          {t(
+            'Buka Seasible. Bila macOS menolaknya, buka System Settings > Privacy & Security lalu klik Open Anyway.'
+          )}
+        </li>
+      </ol>
+    {/if}
+
     <div class="flex gap-2.5 rounded-lg bg-emerald-500/[0.07] px-3 py-2.5 text-xs text-zinc-300">
       <Icon name="shieldCheck" size={15} class="mt-px shrink-0 text-emerald-400" />
       <span>
-        {t(
-          'Pengaturan tetap aman: server, password dan key, token Cloudflare, workflow, playbook, environment, dan riwayat chat disimpan terpisah dari aplikasi, jadi tidak ikut terhapus. Sebelum memasang, semuanya juga dicadangkan otomatis ke folder backups di data aplikasi.'
-        )}
+        {#if status?.manual}
+          {t(
+            'Pengaturan tetap aman: server, password dan key, token Cloudflare, workflow, playbook, environment, dan riwayat chat disimpan terpisah dari aplikasi, jadi tidak ikut terhapus.'
+          )}
+        {:else}
+          {t(
+            'Pengaturan tetap aman: server, password dan key, token Cloudflare, workflow, playbook, environment, dan riwayat chat disimpan terpisah dari aplikasi, jadi tidak ikut terhapus. Sebelum memasang, semuanya juga dicadangkan otomatis ke folder backups di data aplikasi.'
+          )}
+        {/if}
       </span>
     </div>
   </div>
@@ -92,7 +115,8 @@
         icon="external"
         onclick={() => {
           window.open(status.releaseUrl, '_blank')
-          updates.postpone()
+          // Di macOS langkah pemasangannya masih perlu dibaca.
+          if (!isMac) updates.postpone()
         }}
       >
         {t('Buka halaman unduhan')}

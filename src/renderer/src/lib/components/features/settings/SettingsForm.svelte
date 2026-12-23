@@ -2,6 +2,7 @@
   import { tk } from '@shared/i18n'
   import type { IconName } from '../../ui'
   import type { Hue } from '../../../utils/hues'
+  import { isMac } from '../../../utils/platform'
 
   export type SettingsTab = 'general' | 'executor' | 'ai' | 'alerts' | 'backup'
 
@@ -15,7 +16,7 @@
     {
       id: 'general',
       label: tk('Umum'),
-      caption: tk('Tema, bahasa, dan tray'),
+      caption: isMac ? tk('Tema, bahasa, dan menu bar') : tk('Tema, bahasa, dan tray'),
       icon: 'monitor',
       hue: 'sky'
     },
@@ -139,7 +140,11 @@
   async function copyFix(text?: string): Promise<void> {
     if (!text) return
     await navigator.clipboard.writeText(text)
-    toast.success(t('Perintah disalin. Tempel di PowerShell atau terminal.'))
+    toast.success(
+      isMac
+        ? t('Perintah disalin. Tempel di Terminal.')
+        : t('Perintah disalin. Tempel di PowerShell atau terminal.')
+    )
   }
 
   const modelOptions = $derived(
@@ -232,12 +237,15 @@
   let saving = $state(false)
 
   const isWindows = untrack(() => initial.platform === 'win32')
+  const tray = isMac ? 'menu bar' : 'tray'
 
   const executorOptions: { value: ExecutorKind; label: string; description: string }[] = $derived([
     {
       value: 'direct',
       label: t('Langsung ke server (disarankan)'),
-      description: t('Tanpa WSL dan tanpa control node. Cukup aplikasi ini.')
+      description: isMac
+        ? t('Tanpa control node. Cukup aplikasi ini.')
+        : t('Tanpa WSL dan tanpa control node. Cukup aplikasi ini.')
     },
     {
       value: 'wsl',
@@ -343,15 +351,22 @@
     >
       <div class="flex flex-col gap-4">
         <Switch
-          label={t('Tetap berjalan di tray saat jendela ditutup')}
-          description={t(
-            'Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, klik kanan ikon Seasible di tray lalu pilih Keluar.'
-          )}
+          label={t('Tetap berjalan di {tray} saat jendela ditutup', { tray })}
+          description={isMac
+            ? t(
+                'Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, tekan ⌘Q atau klik ikon Seasible di menu bar lalu pilih Keluar.'
+              )
+            : t(
+                'Tutup jendela hanya menyembunyikan Seasible. Untuk keluar sepenuhnya, klik kanan ikon Seasible di tray lalu pilih Keluar.'
+              )}
           bind:checked={form.background.runInBackground}
         />
         <Switch
-          label={t('Jalankan saat Windows menyala')}
-          description={t('Seasible langsung aktif di tray setelah login, tanpa membuka jendela.')}
+          label={t('Jalankan saat komputer menyala')}
+          description={t(
+            'Seasible langsung aktif di {tray} setelah login, tanpa membuka jendela.',
+            { tray }
+          )}
           disabled={!form.background.runInBackground}
           bind:checked={form.background.startAtLogin}
         />
@@ -410,7 +425,7 @@
               placeholder="~/.ssh/id_ed25519"
               bind:value={form.ssh.privateKeyPath}
               hint={t(
-                'Key di komputer ini untuk masuk ke control node. ~ berarti folder user Windows.'
+                'Key di komputer ini untuk masuk ke control node. ~ berarti folder user Anda.'
               )}
             />
           {/if}
@@ -443,8 +458,11 @@
         {:else}
           <p class="text-xs text-zinc-500">
             {t(
-              'Seasible terhubung lewat SSH dari komputer ini ke tiap server memakai key di Inventory, lalu menjalankan playbook di server itu sendiri. Ansible dipasang otomatis di server saat run pertama (sekali saja). Tidak perlu memasang WSL atau menyiapkan control node.'
+              'Seasible terhubung lewat SSH dari komputer ini ke tiap server memakai key di Inventory, lalu menjalankan playbook di server itu sendiri. Ansible dipasang otomatis di server saat run pertama (sekali saja).'
             )}
+            {isMac
+              ? t('Tidak perlu menyiapkan control node.')
+              : t('Tidak perlu memasang WSL atau menyiapkan control node.')}
           </p>
         {/if}
       </div>

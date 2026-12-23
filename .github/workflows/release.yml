@@ -3,6 +3,9 @@ name: Release
 # Push tag versi (misalnya v0.7.1) untuk membangun installer Windows dan menerbitkannya di
 # halaman Releases repo ini memakai token bawaan Actions, tanpa secret tambahan.
 #
+# Versi Mac dibangun terpisah lalu ditambahkan ke rilis yang sama. Bila gagal, rilis Windows
+# tetap terbit lengkap.
+#
 # Aplikasi membaca update otomatis dari Releases repo publik ini.
 #
 # Versi 0.8.0 ke bawah masih mencari update di IrfanArsyad/seasible-releases. Bila repo itu
@@ -117,3 +120,51 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           GH_REPO: IrfanArsyad/seasible-releases
         run: bash -c "$PUBLISH"
+
+  mac:
+    # Tag lama yang diterbitkan ulang (checks: false) belum mendukung Mac.
+    if: format('{0}', inputs.checks) != 'false'
+    uses: ./.github/workflows/mac.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
+
+  publish-mac:
+    # Menunggu rilisnya dibuat oleh job Windows, lalu hanya menambahkan file Mac.
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-dmg
+          path: dist
+
+      - name: Tambahkan ke rilis
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          arm="seasible-$version-mac-arm64.dmg"
+          intel="seasible-$version-mac-x64.dmg"
+          # latest-mac.yml terakhir: aplikasi Mac menawarkan versi ini begitu file itu ada.
+          gh release upload "$TAG" "dist/$arm" "dist/$intel" --clobber
+          gh release upload "$TAG" dist/latest-mac.yml --clobber
+          gh release view "$TAG" --json body --jq .body | tr -d '\r' > notes.md
+          if ! grep -q 'Unduh untuk Mac' notes.md; then
+            {
+              echo
+              echo "**Unduh untuk Mac (macOS 13 ke atas):**"
+              echo "- \`$arm\`: Mac dengan chip Apple (M1 dan seterusnya)."
+              echo "- \`$intel\`: Mac dengan prosesor Intel."
+              echo
+              echo "Pertama kali dibuka, macOS menolak karena aplikasi belum terdaftar di Apple. Geser Seasible ke Applications, buka sekali, lalu pilih **Open Anyway** di System Settings > Privacy & Security."
+            } >> notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          echo "$assets"
+          for file in "$arm" "$intel" latest-mac.yml; do
+            grep -qx -- "$file" <<< "$assets" || { echo "$file tidak ada di rilis"; exit 1; }
+          done

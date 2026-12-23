@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { Client, type ConnectConfig } from 'ssh2'
+import { Client, createAgent, type ConnectConfig } from 'ssh2'
 import type { Host, HostAuthMethod } from '@shared/types'
 import { pickDefaultKeys } from '@shared/ssh-keys'
 import { listPrivateKeys, PASSPHRASE_FIX_HOST, readPrivateKey } from './key-files'
@@ -16,6 +18,44 @@ export function defaultAgent(): string | undefined {
     return existsSync(WINDOWS_AGENT_PIPE) ? WINDOWS_AGENT_PIPE : undefined
   }
   return process.env.SSH_AUTH_SOCK || undefined
+}
+
+const AGENT_TIMEOUT_MS = 2000
+const AGENT_CACHE_MS = 5000
+const agentChecks = new Map<string, { at: number; hasKeys: Promise<boolean> }>()
+
+/** Diingat sebentar karena ikut ditanya setiap daftar host dibaca. */
+function agentHasKeys(socket: string): Promise<boolean> {
+  const now = Date.now()
+  const last = agentChecks.get(socket)
+  if (last && now - last.at < AGENT_CACHE_MS) return last.hasKeys
+  const hasKeys = new Promise<boolean>((resolve) => {
+    // Agent yang lambat menjawab mungkin sedang menunggu pengguna, jadi tetap dicoba.
+    const timer = setTimeout(() => resolve(true), AGENT_TIMEOUT_MS)
+    createAgent(socket).getIdentities((error, keys) => {
+      clearTimeout(timer)
+      resolve(!error && Boolean(keys?.length))
+    })
+  })
+  agentChecks.set(socket, { at: now, hasKeys })
+  return hasKeys
+}
+
+/**
+ * ssh-agent yang benar-benar memegang key. macOS selalu menjalankan ssh-agent, walau kosong.
+ * Agent 1Password di Mac tidak terdaftar di SSH_AUTH_SOCK, jadi dicari di lokasi bakunya.
+ */
+export async function usableAgent(): Promise<string | undefined> {
+  const agent = defaultAgent()
+  if (process.platform === 'win32') return agent
+  if (agent && (await agentHasKeys(agent))) return agent
+  if (process.platform !== 'darwin') return undefined
+  const onePassword = join(
+    homedir(),
+    'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock'
+  )
+  // File soketnya tertinggal saat 1Password ditutup; agent mati membuat login lain ikut gagal.
+  return existsSync(onePassword) && (await agentHasKeys(onePassword)) ? onePassword : undefined
 }
 
 /** Kode error jaringan: host mati, tidak terjangkau, atau port tertutup. */
@@ -50,7 +90,12 @@ export function describeSshError(
             : t(
                 'waktu habis. Biasanya sementara, coba lagi sebentar. Bila sering terjadi, host mati, port SSH diblokir firewall, atau IP Anda dibatasi sementara (ufw limit / fail2ban) karena terlalu banyak koneksi'
               )
-    return new SshNetworkError(`${target}: ${reason}.`, { cause: error })
+    // Sejak macOS 15, server di jaringan lokal baru bisa dihubungi setelah aplikasi diizinkan.
+    const hint =
+      process.platform === 'darwin' && code === 'EHOSTUNREACH'
+        ? ` ${t('Bila server ada di jaringan lokal, izinkan Seasible di System Settings > Privacy & Security > Local Network, lalu coba lagi.')}`
+        : ''
+    return new SshNetworkError(`${target}: ${reason}.${hint}`, { cause: error })
   }
   if (err?.level === 'client-authentication' || /authentication methods failed/i.test(message)) {
     const advice = {
@@ -184,7 +229,7 @@ async function keyConfig(
   if (host.privateKeyPath) {
     return { privateKey: await readPrivateKey(host.privateKeyPath, passphrase) }
   }
-  const agent = defaultAgent()
+  const agent = await usableAgent()
   const { plain: fallback, locked } = pickDefaultKeys(await listPrivateKeys())
   if (!agent && !fallback) {
     if (locked) throw lockedDefaultKey(locked.name)

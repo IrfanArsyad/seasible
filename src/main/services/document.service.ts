@@ -12,6 +12,9 @@ export const SHARE_TTL_MS = 10 * 60_000
 /** File yang tidak pernah dibagikan tetap dibersihkan setelah satu hari. */
 export const MAX_AGE_MS = 24 * 60 * 60_000
 const MAX_CONTENT = 1_000_000
+const MAC = process.platform === 'darwin'
+/** Tombol tempel di komputer ini, untuk petunjuk setelah file disalin. */
+export const PASTE_KEYS = MAC ? '⌘V' : 'Ctrl+V'
 const DELETE_MARK = '.delete-at'
 
 /** Kemampuan sistem operasi yang dipakai layanan dokumen. Implementasi Electron di documents/platform. */
@@ -110,7 +113,9 @@ export class DocumentService {
         await this.platform.openUrl('tg://')
         result = {
           method: 'clipboard',
-          message: t('File disalin. Di Telegram, buka chat tujuan lalu tekan Ctrl+V.')
+          message: t('File disalin. Di Telegram, buka chat tujuan lalu tekan {keys}.', {
+            keys: PASTE_KEYS
+          })
         }
       } else {
         throw new Error(
@@ -121,7 +126,8 @@ export class DocumentService {
       if (!(await this.platform.hasProtocol('whatsapp'))) {
         throw new Error(
           t(
-            'WhatsApp Desktop belum terpasang. Pasang dari Microsoft Store (cari "WhatsApp"), lalu coba lagi.'
+            'WhatsApp Desktop belum terpasang. Pasang dari {store} (cari "WhatsApp"), lalu coba lagi.',
+            { store: MAC ? 'App Store' : 'Microsoft Store' }
           )
         )
       }
@@ -129,7 +135,10 @@ export class DocumentService {
       await this.platform.openUrl('whatsapp://')
       result = {
         method: 'clipboard',
-        message: t('File disalin. Di WhatsApp, buka chat tujuan lalu tekan Ctrl+V, kemudian kirim.')
+        message: t(
+          'File disalin. Di WhatsApp, buka chat tujuan lalu tekan {keys}, kemudian kirim.',
+          { keys: PASTE_KEYS }
+        )
       }
     }
     const deleteAt = await this.scheduleRemoval(id, SHARE_TTL_MS)

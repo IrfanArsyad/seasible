@@ -1,8 +1,9 @@
-import { BrowserWindow, Notification } from 'electron'
+import { BrowserWindow } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type { AlertSettings, Host, HostMetrics, ServerAlert, TelegramSettings } from '@shared/types'
 import type { EventBus } from '../app/event-bus'
 import { t } from '../app/locale'
+import { showNotification } from '../app/notify'
 import { evaluateHost } from '../monitoring/alerts'
 import { notifyTelegram } from '../monitoring/telegram'
 import type { InventoryService } from './inventory.service'
@@ -164,23 +165,24 @@ export class AlertService {
   private notify(fresh: ServerAlert[]): void {
     // Di dalam aplikasi muncul sebagai toast dengan tombol diagnosa.
     this.deps.events.emit(IpcChannels.app.alert, fresh)
-    // Notifikasi Windows hanya bila aplikasi sedang tidak dilihat.
-    if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return
+    // Notifikasi sistem hanya bila aplikasi sedang tidak dilihat.
+    if (BrowserWindow.getFocusedWindow()) return
     const first = fresh[0]
-    const notification = new Notification({
-      title: fresh.length > 1 ? t('{n} masalah server baru', { n: fresh.length }) : first.title,
-      body:
-        fresh.length > 1
-          ? `${fresh
-              .slice(0, 4)
-              .map((a) => a.title)
-              .join('\n')}\n${t('Klik untuk diagnosa dengan AI.')}`
-          : `${first.detail} ${t('Klik untuk diagnosa dengan AI.')}`
-    })
-    notification.on('click', () => {
-      this.deps.focus()
-      this.deps.events.emit(IpcChannels.app.alertOpen, first)
-    })
-    notification.show()
+    showNotification(
+      {
+        title: fresh.length > 1 ? t('{n} masalah server baru', { n: fresh.length }) : first.title,
+        body:
+          fresh.length > 1
+            ? `${fresh
+                .slice(0, 4)
+                .map((a) => a.title)
+                .join('\n')}\n${t('Klik untuk diagnosa dengan AI.')}`
+            : `${first.detail} ${t('Klik untuk diagnosa dengan AI.')}`
+      },
+      () => {
+        this.deps.focus()
+        this.deps.events.emit(IpcChannels.app.alertOpen, first)
+      }
+    )
   }
 }

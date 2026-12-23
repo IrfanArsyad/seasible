@@ -4,6 +4,7 @@
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { toast } from '../../../stores/toast.svelte'
   import { formatBytes } from '../../../utils/format'
+  import { isMac } from '../../../utils/platform'
   import type { Extension } from '@codemirror/state'
   import { detectFormat, detectIndent } from '../../../editor/language'
   import { mariana } from '../../../editor/mariana'
@@ -125,6 +126,15 @@
     }
   }
 
+  /** ⌘W di luar area teks (kotak cari, tombol) akan menutup seluruh jendela lewat menu macOS. */
+  function onKeydown(event: KeyboardEvent): void {
+    if (!open || !isMac || event.defaultPrevented) return
+    if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    if (event.key.toLowerCase() !== 'w') return
+    event.preventDefault()
+    void close()
+  }
+
   async function close(): Promise<void> {
     if (
       dirty &&
@@ -139,6 +149,8 @@
     open = false
   }
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <Modal
   bind:open={() => open, (value) => (value ? (open = true) : void close())}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../../../i18n/index.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
+  import { isMac, keys } from '../../../utils/platform'
   import { Button } from '../../ui'
 
   /** Lewati pintasan saat pengguna sedang mengetik di form inspector atau editor. */
@@ -24,7 +25,13 @@
     } else if (mod && key === 'd' && !workflows.locked) {
       event.preventDefault()
       workflows.duplicateSelection()
-    } else if (event.shiftKey && event.altKey && key === 'f' && !workflows.locked) {
+    } else if (
+      event.shiftKey &&
+      event.altKey &&
+      // Di macOS ⌥⇧F menghasilkan huruf lain, jadi dicek lewat posisi tombolnya.
+      (isMac ? event.code === 'KeyF' : key === 'f') &&
+      !workflows.locked
+    ) {
       event.preventDefault()
       workflows.tidy()
     }
@@ -43,7 +50,7 @@
     size="icon-sm"
     variant="ghost"
     icon="undo"
-    tooltip={t('Urungkan (Ctrl+Z)')}
+    tooltip={t('Urungkan ({keys})', { keys: keys('Ctrl+Z') })}
     disabled={!workflows.past.length}
     onclick={() => workflows.undo()}
   />
@@ -51,7 +58,7 @@
     size="icon-sm"
     variant="ghost"
     icon="redo"
-    tooltip={t('Ulangi (Ctrl+Y)')}
+    tooltip={t('Ulangi ({keys})', { keys: keys('Ctrl+Y', 'Ctrl+Shift+Z') })}
     disabled={!workflows.future.length}
     onclick={() => workflows.redo()}
   />
@@ -60,7 +67,7 @@
     size="sm"
     variant="ghost"
     icon="wand"
-    tooltip={t('Susun node otomatis mengikuti sambungan (Shift+Alt+F)')}
+    tooltip={t('Susun node otomatis mengikuti sambungan ({keys})', { keys: keys('Shift+Alt+F') })}
     disabled={workflows.locked || workflows.nodes.length < 2}
     onclick={() => workflows.tidy()}
   >
@@ -70,7 +77,7 @@
     size="icon-sm"
     variant="ghost"
     icon="copy"
-    tooltip={t('Gandakan node terpilih (Ctrl+D)')}
+    tooltip={t('Gandakan node terpilih ({keys})', { keys: keys('Ctrl+D') })}
     disabled={workflows.locked || !workflows.hasSelection}
     onclick={() => workflows.duplicateSelection()}
   />

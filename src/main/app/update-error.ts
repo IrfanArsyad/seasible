@@ -6,7 +6,7 @@ import { t } from './locale'
  */
 export function isNoRelease(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
-  return /\b404\b|Unable to find latest version|Cannot find latest\.yml/i.test(message)
+  return /\b404\b|Unable to find latest version|Cannot find latest(-mac)?\.yml/i.test(message)
 }
 
 /** Error electron-updater (sering berupa dump HTTP panjang) jadi kalimat yang bisa ditindaklanjuti. */

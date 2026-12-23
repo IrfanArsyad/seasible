@@ -7,7 +7,7 @@ export const FILES: Record<string, string> = {
     'Browse server files, upload from this computer, and download to it.',
   'Tambahkan server di Inventory dulu, lalu kelola filenya di sini.':
     'Add a server in Inventory first, then manage its files here.',
-  'Folder induk (Backspace)': 'Parent folder (Backspace)',
+  'Folder induk ({keys})': 'Parent folder ({keys})',
   'Saring folder ini': 'Filter this folder',
   'Folder baru': 'New folder',
   Unggah: 'Upload',
@@ -37,8 +37,8 @@ export const FILES: Record<string, string> = {
     'Choose a server at the top right, then press Connect to open its files.',
   'Folder kosong': 'Empty folder',
   'Tidak ada item yang namanya mengandung “{query}”.': 'No items with “{query}” in their name.',
-  'Seret file atau folder dari Explorer ke sini untuk mengunggah.':
-    'Drag files or folders here from Explorer to upload them.',
+  'Seret file atau folder dari {app} ke sini untuk mengunggah.':
+    'Drag files or folders here from {app} to upload them.',
   '{n} item': 'Items: {n}',
   'Sebagai {user}': 'As {user}',
   'Lepas untuk mengunggah ke {path}': 'Drop to upload to {path}',
@@ -210,6 +210,6 @@ export const FILES: Record<string, string> = {
   'Arsip folder kosong.': 'The folder archive is empty.',
   'Sebagian isi dilewati: {error}': 'Some items were skipped: {error}',
   'membuka folder': 'unpacking folder',
-  'Sebagian isi tidak bisa dibuat di Windows: {error}':
-    'Some items could not be created on Windows: {error}'
+  'Sebagian isi tidak bisa dibuat di komputer ini: {error}':
+    'Some items could not be created on this computer: {error}'
 }

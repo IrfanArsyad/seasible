@@ -1,5 +1,6 @@
 import { safeStorage } from 'electron'
 import { t } from '../app/locale'
+import { SshIssueError } from '../ssh/issue'
 import { JsonStore } from '../storage/json-store'
 
 export interface SecretStore {
@@ -25,7 +26,18 @@ export class SafeSecretStore implements SecretStore {
     if (!encrypted) return null
     try {
       return safeStorage.decryptString(Buffer.from(encrypted, 'base64'))
-    } catch {
+    } catch (error) {
+      // macOS: akses Keychain ditolak atau Keychain terkunci. Rahasianya masih utuh, jadi jangan
+      // dihapus; penolakan berlaku sampai aplikasi dibuka ulang. Jenis `auth` supaya
+      // pemantauan tidak menganggap servernya mati.
+      if (!safeStorage.isEncryptionAvailable())
+        throw new SshIssueError(
+          'auth',
+          t(
+            'Password dan token tersimpan tidak bisa dibuka karena akses ke Keychain ditolak. Buka ulang Seasible, lalu pilih Selalu Izinkan (Always Allow).'
+          ),
+          { cause: error }
+        )
       // Kunci enkripsi berubah (misalnya profil Windows lain atau data hasil salinan).
       // Anggap rahasia belum diisi agar pengguna cukup memasukkannya lagi.
       await this.delete(key)

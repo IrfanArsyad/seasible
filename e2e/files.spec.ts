@@ -10,6 +10,9 @@ import {
 import type { Locator, Page } from '@playwright/test'
 import { expect, openPage, test } from './fixtures'
 
+/** Beberapa shortcut editor di Mac memakai tombol lain karena bentrok dengan milik sistem. */
+const isMac = process.platform === 'darwin'
+
 const PHP = [
   '<?php',
   '$port = 80;',
@@ -190,7 +193,7 @@ test.describe('File Manager', () => {
     // Sunting: baris CRLF tetap CRLF.
     await row(page, 'site.conf').dblclick()
     await page.locator('[role=dialog] .cm-content').click()
-    await page.keyboard.press('Control+Home')
+    await page.keyboard.press('ControlOrMeta+Home')
     await page.keyboard.type('# uji ')
     await page.getByRole('button', { name: 'Simpan ke server' }).click()
     await expect
@@ -237,7 +240,7 @@ test.describe('File Manager', () => {
     // Ctrl+D berulang: tiga dari empat `port` diganti sekaligus.
     await press('Control+g')
     await page.keyboard.type('2')
-    await press('Enter', 'ArrowRight', 'Control+d', 'Control+d', 'Control+d')
+    await press('Enter', 'ArrowRight', 'ControlOrMeta+d', 'ControlOrMeta+d', 'ControlOrMeta+d')
     await expect(dialog.getByText('3 kursor')).toBeVisible()
     await page.keyboard.type('p')
     await expect(lines.nth(1)).toHaveText('$p = 80;')
@@ -251,24 +254,28 @@ test.describe('File Manager', () => {
     await expect(dialog).toBeVisible()
 
     // Ctrl+J dan Ctrl+K milik editor, bukan panel AI atau palet perintah.
-    await press('Control+Home', 'ArrowDown', 'Control+j')
+    await press('ControlOrMeta+Home', 'ArrowDown', 'ControlOrMeta+j')
     await expect(lines.nth(1)).toHaveText('$p = 80; $cek = $p;')
-    await press('ArrowRight', 'Control+k', 'Control+u')
+    await press('ArrowRight', 'ControlOrMeta+k', 'ControlOrMeta+u')
     await expect(lines.nth(1)).toHaveText('$P = 80; $cek = $p;')
     await expect(page.getByRole('dialog')).toHaveCount(1)
 
-    await press('Control+z', 'Control+z', 'Control+Shift+ArrowDown')
+    await press(
+      'ControlOrMeta+z',
+      'ControlOrMeta+z',
+      isMac ? 'Control+Meta+ArrowDown' : 'Control+Shift+ArrowDown'
+    )
     await expect(lines.nth(2)).toHaveText('$p = 80;')
-    await press('Control+/')
+    await press('ControlOrMeta+/')
     await expect(lines.nth(2)).toHaveText('// $p = 80;')
     // Huruf kapital: begitulah keyboard asli mengirimnya saat Shift ditekan.
-    await press('Control+Shift+D')
+    await press('ControlOrMeta+Shift+D')
     await expect(lines).toHaveCount(8)
-    await press('Control+Shift+K')
+    await press('ControlOrMeta+Shift+K')
     await expect(lines).toHaveCount(7)
 
     // Panel cari terbuka dengan Ctrl+H dan ditutup Esc; dialognya tetap terbuka.
-    await press('Control+h')
+    await press(isMac ? 'Meta+Alt+f' : 'Control+h')
     await expect(dialog.getByRole('textbox', { name: 'Ganti dengan' })).toBeFocused()
     await press('Escape')
     await expect(dialog.locator('.cm-search')).toHaveCount(0)
@@ -279,12 +286,14 @@ test.describe('File Manager', () => {
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
 
     await dialog.locator('.cm-content').focus()
-    await press('Control+s')
+    await press('ControlOrMeta+s')
     await expect
       .poll(() => readFileSync(join(dir, 'www', 'app.php'), 'utf8'))
       .toBe('<?php\n$cek = $p;\n// $p = 80;\nfunction url($p) {\n    return $port;\n}\n')
     await expect(dialog.getByText('Tersimpan', { exact: true })).toBeVisible()
-    await press('Control+w')
+    // Di Mac ⌘W dari kotak cari pun harus menutup file, bukan jendela aplikasinya.
+    if (isMac) await press('Meta+f')
+    await press('ControlOrMeta+w')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(errors).toEqual([])
   })
@@ -300,7 +309,7 @@ test.describe('File Manager', () => {
     }
     const close = async (name: string): Promise<void> => {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
-      await page.keyboard.press('Control+w')
+      await page.keyboard.press('ControlOrMeta+w')
       await expect(dialog).toHaveCount(0)
     }
     /** Warna huruf pertama dari `text` di sebuah baris. */
@@ -336,7 +345,7 @@ test.describe('File Manager', () => {
     expect(await color(line(9), 'main')).toBe(text)
     expect(await color(line(9), ':')).toBe(gray)
     // Hasil cari yang sedang dipilih terbaca: teks gelap di atas jingga.
-    await page.keyboard.press('Control+f')
+    await page.keyboard.press('ControlOrMeta+f')
     await page.keyboard.type('resolve')
     await page.keyboard.press('Enter')
     const match = dialog.locator('.cm-searchMatch-selected')
@@ -352,7 +361,7 @@ test.describe('File Manager', () => {
     await page.keyboard.press('Delete')
     await expect(line(2)).toHaveText('function f(...: string[]) {}')
     expect(await color(line(1), "'")).toBe(teal)
-    await page.keyboard.press('Control+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await close('rest')
 
     await open('layout.edge', 'HTML')
@@ -363,11 +372,14 @@ test.describe('File Manager', () => {
 
     // Kolom TSV sejajar, tetapi isi filenya tetap memakai tab.
     await open('server.tsv', 'TSV')
+    // Layar Retina membulatkan posisi teks per setengah piksel, jadi beda di bawah 1 masih rata.
     const left = async (n: number, value: string): Promise<number> =>
-      Math.round((await line(n).getByText(value, { exact: true }).boundingBox())!.x)
-    expect(await left(2, 'DB_PORT')).toBe(await left(1, 'Kunci'))
-    expect(await left(3, 'REDIS_HOST')).toBe(await left(1, 'Kunci'))
-    expect(await left(4, '/srv/pantau/.env')).toBe(await left(1, 'Sumber'))
+      (await line(n).getByText(value, { exact: true }).boundingBox())!.x
+    const aligned = async (a: [number, string], b: [number, string]): Promise<void> =>
+      expect(Math.abs((await left(...a)) - (await left(...b)))).toBeLessThan(1)
+    await aligned([2, 'DB_PORT'], [1, 'Kunci'])
+    await aligned([3, 'REDIS_HOST'], [1, 'Kunci'])
+    await aligned([4, '/srv/pantau/.env'], [1, 'Sumber'])
     // Alt+seret memilih kolom seperti yang terlihat, tanpa merusak kolom lain atau tab-nya.
     const start = (await line(2).getByText('DB_PORT', { exact: true }).boundingBox())!
     const end = (await line(4).getByText('MONITOR_USER', { exact: true }).boundingBox())!
@@ -379,17 +391,17 @@ test.describe('File Manager', () => {
     await page.keyboard.up('Alt')
     await expect(dialog.getByText('3 kursor')).toBeVisible()
     await page.keyboard.type('K')
-    await page.keyboard.press('Control+s')
+    await page.keyboard.press('ControlOrMeta+s')
     await expect
       .poll(() => readFileSync(join(dir, 'www', 'server.tsv'), 'utf8'))
       .toBe(TSV.replace(/DB_PORT|REDIS_HOST|MONITOR_USER/g, 'K'))
     await expect(dialog.getByText('Tersimpan', { exact: true })).toBeVisible()
-    await page.keyboard.press('Control+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await line(3).getByText('REDIS_HOST').click()
     await expect(dialog.getByText('Kolom 3: Kunci')).toBeVisible()
     await page.keyboard.press('End')
     await page.keyboard.type('.bak')
-    await page.keyboard.press('Control+s')
+    await page.keyboard.press('ControlOrMeta+s')
     await expect
       .poll(() => readFileSync(join(dir, 'www', 'server.tsv'), 'utf8'))
       .toBe(TSV.replace('compose.yml', 'compose.yml.bak'))

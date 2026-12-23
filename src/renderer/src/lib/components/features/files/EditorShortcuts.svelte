@@ -1,13 +1,11 @@
 <script lang="ts">
   import { t } from '../../../i18n/index.svelte'
   import { SHORTCUTS } from '../../../editor/sublime'
+  import { keys } from '../../../utils/platform'
   import { Button, Icon, Kbd } from '../../ui'
 
   /** Panel daftar shortcut di samping editor file, bisa tetap terbuka sambil mengetik. */
   let { onclose }: { onclose: () => void } = $props()
-
-  const isMac = navigator.userAgent.includes('Mac')
-  const label = (keys: string): string => (isMac ? keys.replaceAll('Ctrl', '⌘') : keys)
 </script>
 
 <aside class="flex min-h-0 w-80 shrink-0 flex-col border-l border-border bg-card">
@@ -26,7 +24,7 @@
           {#each group.items as item (item.keys)}
             <div class="flex items-start justify-between gap-3">
               <dt class="min-w-0 text-zinc-300">{t(item.info)}</dt>
-              <dd class="shrink-0 whitespace-nowrap"><Kbd>{label(item.keys)}</Kbd></dd>
+              <dd class="shrink-0 whitespace-nowrap"><Kbd>{keys(item.keys, item.mac)}</Kbd></dd>
             </div>
           {/each}
         </dl>

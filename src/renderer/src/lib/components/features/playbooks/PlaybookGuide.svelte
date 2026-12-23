@@ -2,6 +2,7 @@
   import { tk } from '@shared/i18n'
   import { t } from '../../../i18n/index.svelte'
   import { GUIDE, PLAYBOOK_SKELETON, type AnsibleSnippet } from '../../../editor/ansible'
+  import { keys } from '../../../utils/platform'
   import { Button, Icon } from '../../ui'
 
   /**
@@ -176,7 +177,12 @@
         <code class="text-[11px]"> changed_when: false </code>.
       </p>
       <p>• {t('Coba dulu dengan Check mode di halaman Runs sebelum menjalankan sungguhan.')}</p>
-      <p>• {t('Simpan cepat dengan Ctrl+S; cari dengan Ctrl+F.')}</p>
+      <p>
+        • {t('Simpan cepat dengan {save}; cari dengan {find}.', {
+          save: keys('Ctrl+S'),
+          find: keys('Ctrl+F')
+        })}
+      </p>
     </section>
   </div>
 </aside>

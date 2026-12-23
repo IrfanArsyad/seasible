@@ -3,6 +3,7 @@
   import { commands } from '../../../stores/commands.svelte'
   import { confirmDialog } from '../../../stores/confirm.svelte'
   import { attempt } from '../../../utils/action'
+  import { keys } from '../../../utils/platform'
   import { dangerReason } from '@shared/dangerous-command'
   import { Button, Card, Kbd, Switch, Textarea } from '../../ui'
   import TargetSelect from '../inventory/TargetSelect.svelte'
@@ -83,7 +84,7 @@
     </div>
 
     <p class="flex items-center gap-1.5 text-xs text-zinc-500">
-      <Kbd>Ctrl</Kbd><Kbd>Enter</Kbd>
+      <Kbd>{keys('Ctrl')}</Kbd><Kbd>Enter</Kbd>
       {t(
         'untuk menjalankan. Perintah interaktif (nano, htop, top) tidak didukung; pakai versi non-interaktif, misalnya'
       )}

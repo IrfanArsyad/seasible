@@ -81,10 +81,9 @@ export async function findHost(inventory: InventoryService, raw: unknown): Promi
 }
 
 export async function open(ctx: ServerToolContext, host: Host): Promise<Side> {
-  const [client, password] = await Promise.all([
-    ctx.connector.connect(host),
-    ctx.inventory.sudoPasswordFor(host.id)
-  ])
+  // Password dulu: bila gagal dibaca, jangan sampai ada koneksi terbuka tanpa pemilik.
+  const password = await ctx.inventory.sudoPasswordFor(host.id)
+  const client = await ctx.connector.connect(host)
   return { host, client, password }
 }
 

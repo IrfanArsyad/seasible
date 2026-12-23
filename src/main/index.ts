@@ -1,8 +1,10 @@
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, dialog } from 'electron'
 import { electronApp } from '@electron-toolkit/utils'
 import { toMessage } from '@shared/errors'
+import { IpcChannels } from '@shared/ipc'
 import { createContainer } from './app/container'
 import { installCrashGuard } from './app/crash-guard'
+import { windowEventBus } from './app/event-bus'
 import { migrateLegacyData } from './app/migrate'
 import { updater } from './app/updater'
 import { t } from './app/locale'
@@ -42,7 +44,8 @@ function start(): void {
       await installBackground({
         settings: container.settings,
         alerts: container.alerts,
-        focus: focusMainWindow
+        focus: focusMainWindow,
+        warn: (message) => windowEventBus.emit(IpcChannels.app.error, message)
       })
       app.on('before-quit', () => {
         container.runs.cancelAll()
@@ -60,12 +63,10 @@ function start(): void {
     keepAliveOnClose(createMainWindow({ hidden: shouldStartHidden() }))
     updater.start()
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) keepAliveOnClose(createMainWindow())
-    })
+    // macOS: ikon di Dock diklik. Jendela yang "ditutup" hanya tersembunyi.
+    app.on('activate', focusMainWindow)
   })
 
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
-  })
+  // Juga di macOS: bila pengguna memilih tetap berjalan di latar, jendela hanya disembunyikan.
+  app.on('window-all-closed', () => app.quit())
 }

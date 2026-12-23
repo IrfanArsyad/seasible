@@ -1,6 +1,8 @@
 <script lang="ts">
   import '@xterm/xterm/css/xterm.css'
   import { terminals, type TerminalTab } from '../../../stores/terminal.svelte'
+  import { isMac } from '../../../utils/platform'
+  import { wheelZoom } from '../../../utils/wheel'
 
   let { tab }: { tab: TerminalTab } = $props()
 
@@ -32,18 +34,29 @@
       event.preventDefault()
       terminals.contextAction(current.term)
     }
+    // Ctrl+klik di Mac adalah klik kanan, tetapi klik kirinya terkirim lebih dulu. Tanpa ini xterm
+    // melepas pilihan teks, lalu menu klik kanan menempel clipboard alih-alih menyalin.
+    const onMouseDown = (event: MouseEvent): void => {
+      if (!isMac || event.button !== 0 || !event.ctrlKey) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const zoomStep = wheelZoom()
     // Ctrl+scroll mengubah ukuran huruf; ditangkap lebih dulu supaya xterm tidak ikut menggulir.
     const onWheel = (event: WheelEvent): void => {
       if (!event.ctrlKey || event.deltaY === 0) return
       event.preventDefault()
       event.stopPropagation()
-      terminals.zoom(event.deltaY < 0 ? 1 : -1)
+      const step = zoomStep(event)
+      if (step) terminals.zoom(step)
     }
     el.addEventListener('contextmenu', onContextMenu)
+    el.addEventListener('mousedown', onMouseDown, { capture: true })
     el.addEventListener('wheel', onWheel, { capture: true, passive: false })
     return () => {
       observer.disconnect()
       el.removeEventListener('contextmenu', onContextMenu)
+      el.removeEventListener('mousedown', onMouseDown, { capture: true })
       el.removeEventListener('wheel', onWheel, { capture: true })
     }
   })

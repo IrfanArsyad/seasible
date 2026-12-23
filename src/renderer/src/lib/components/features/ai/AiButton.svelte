@@ -2,13 +2,14 @@
   import { t } from '../../../i18n/index.svelte'
   import { ai } from '../../../stores/ai.svelte'
   import { router } from '../../../stores/router.svelte'
+  import { keys } from '../../../utils/platform'
   import Icon from '../../ui/Icon.svelte'
   import Tooltip from '../../ui/Tooltip.svelte'
 </script>
 
 <!-- Tombol panel Asisten AI di bilah judul. Disembunyikan di halaman Asisten sendiri. -->
 {#if router.current !== 'assistant'}
-  <Tooltip content={t('Asisten AI (Ctrl+J)')}>
+  <Tooltip content={t('Asisten AI ({keys})', { keys: keys('Ctrl+J') })}>
     {#snippet trigger(props)}
       <button
         {...props}

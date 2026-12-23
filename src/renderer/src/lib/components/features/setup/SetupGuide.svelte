@@ -210,7 +210,7 @@
   {#if id === 'hosts'}
     {@render note(
       t(
-        'Seasible membaca ~/.ssh/config di Windows, jadi server yang biasa Anda buka lewat ssh bisa diimport sekaligus beserta key-nya.'
+        'Seasible membaca ~/.ssh/config di komputer ini, jadi server yang biasa Anda buka lewat ssh bisa diimport sekaligus beserta key-nya.'
       )
     )}
     <div class="flex flex-wrap gap-2">
@@ -226,7 +226,7 @@
       {@const first = locked[0]}
       {@render note(
         t(
-          'Key {key} dikunci passphrase, jadi Seasible belum bisa login ke {hosts}. Isi sekali: passphrase disimpan terenkripsi oleh Windows, tidak pernah ditampilkan lagi, dan otomatis dipakai host lain dengan key yang sama.',
+          'Key {key} dikunci passphrase, jadi Seasible belum bisa login ke {hosts}. Isi sekali: passphrase disimpan terenkripsi oleh sistem operasi, tidak pernah ditampilkan lagi, dan otomatis dipakai host lain dengan key yang sama.',
           {
             key: keyName(first.privateKeyPath || first.defaultKeyPath || ''),
             hosts: locked.map((h) => h.name).join(', ')

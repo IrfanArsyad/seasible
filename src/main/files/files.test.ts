@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { Header } from 'tar'
+import { Header, list } from 'tar'
 import { runRoot, sq } from '../clone/remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CHUNK_SIZE, stageName, type Session } from './chunks'
@@ -503,6 +503,51 @@ describe('kemas dan buka folder', () => {
         mkdirSync(out)
         expect(await unpackArchive(archive, out, signal)).toContain('nul')
         expect(readdirSync(join(out, 'x')).sort()).toEqual(['Foo', '_nul', 'foo_'])
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.runIf(process.platform === 'darwin')(
+    'di Mac: file Finder tidak ikut, dan nama beraksen dikirim dalam bentuk biasa',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'archive-test-'))
+      try {
+        const source = join(dir, 'proyek')
+        mkdirSync(source)
+        for (const name of ['.DS_Store', '._gambar.png', '.env', 'cafe\u0301.txt'])
+          writeFileSync(join(source, name), 'x')
+        const archive = join(dir, 'a.tar.gz')
+        expect(await packFolder(source, archive, signal)).toBeNull()
+        const names: string[] = []
+        await list({ file: archive, onReadEntry: (entry) => names.push(entry.path) })
+        expect(names.sort()).toEqual(['./proyek/', './proyek/.env', './proyek/caf\u00e9.txt'])
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.runIf(process.platform === 'darwin')(
+    'di Mac: dua nama yang hanya beda huruf besar/kecil tidak saling menimpa',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'archive-test-'))
+      try {
+        const add = (path: string): Buffer => {
+          const header = new Header({ path, mode: 0o644, size: 0, type: 'File' })
+          header.encode()
+          return header.block!
+        }
+        const archive = join(dir, 'a.tar.gz')
+        writeFileSync(
+          archive,
+          gzipSync(Buffer.concat([add('README'), add('readme'), Buffer.alloc(1024)]))
+        )
+        const out = join(dir, 'hasil')
+        mkdirSync(out)
+        expect(await unpackArchive(archive, out, signal)).toContain('readme = README')
+        expect(readdirSync(out)).toEqual(['README'])
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

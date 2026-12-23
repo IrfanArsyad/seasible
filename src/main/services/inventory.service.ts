@@ -13,7 +13,7 @@ import { ANSIBLE_IDENTIFIER, HOST_ALIAS, RESERVED_GROUPS } from '@shared/validat
 import { renderInventoryIni, type InventorySnapshot } from '../ansible/inventory-ini'
 import type { SecretStore } from '../security/secret-store'
 import { pickDefaultKeys } from '@shared/ssh-keys'
-import { defaultAgent } from '../ssh/connect'
+import { usableAgent } from '../ssh/connect'
 import { keyIsEncrypted, listPrivateKeys, verifyPassphrase } from '../ssh/key-files'
 import type { JsonStore } from '../storage/json-store'
 import { t } from '../app/locale'
@@ -129,7 +129,7 @@ export class InventoryService {
       ? pickDefaultKeys(await listPrivateKeys())
       : {}
     const defaultKeyPath = !plain && locked ? locked.path : undefined
-    const agent = Boolean(defaultAgent())
+    const agent = Boolean(defaultKeyPath && (await usableAgent()))
     return Promise.all(
       hosts.map(async (host) => {
         // Login password saja tidak menyentuh key. Bila password tersimpan sebagai cadangan,

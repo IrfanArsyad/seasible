@@ -42,6 +42,7 @@ import {
   type Command
 } from '@codemirror/view'
 import { tk } from '@shared/i18n'
+import { wheelZoom } from '../utils/wheel'
 import { currentColumn, isColumnDrag } from './table'
 
 /**
@@ -284,10 +285,12 @@ const zoom =
 
 const mouseAndFont = ViewPlugin.define((view) => {
   applyFont(view, readFont())
+  const zoomStep = wheelZoom()
   const onWheel = (event: WheelEvent): void => {
     if (!event.ctrlKey || !event.deltaY) return
     event.preventDefault()
-    zoom(event.deltaY < 0 ? 1 : -1)(view)
+    const step = zoomStep(event)
+    if (step) zoom(step)(view)
   }
   // Tombol tengah dipakai memilih kolom; cegah gulir otomatis bawaan Chromium.
   const onMouseDown = (event: MouseEvent): void => {
@@ -317,6 +320,8 @@ export function sublime({ onclose }: SublimeOptions = {}): Extension {
     shift,
     preventDefault: true
   })
+  // Di macOS ⌘H, ⌘M, ⌘G, dan ⇧⌘↑/↓ milik sistem; tombolnya mengikuti Sublime Text versi Mac.
+  const bindMac = (key: string, mac: string, run: Command): object => ({ ...bind(key, run), mac })
   return [
     EditorState.allowMultipleSelections.of(true),
     // Seperti Sublime, `$` dan `-` memisahkan kata: Ctrl+D di `$port` memilih `port` saja.
@@ -330,18 +335,18 @@ export function sublime({ onclose }: SublimeOptions = {}): Extension {
         // Pilihan dan banyak kursor
         bind('Mod-d', selectNextOccurrence),
         bind('Mod-k Mod-d', skipOccurrence),
-        bind('Alt-F3', selectAllOccurrences),
+        bindMac('Alt-F3', 'Ctrl-Cmd-g', selectAllOccurrences),
         bind('Mod-l', selectLine),
         bind('Mod-Shift-l', splitIntoLines),
         bind('Mod-Alt-ArrowUp', addCursorAbove),
         bind('Mod-Alt-ArrowDown', addCursorBelow),
         bind('Mod-Shift-a', selectParentSyntax),
-        bind('Mod-m', cursorMatchingBracket),
+        bindMac('Mod-m', 'Ctrl-m', cursorMatchingBracket),
         // Baris
         bind('Mod-Shift-d', duplicate),
         bind('Mod-Shift-k', deleteLine),
-        bind('Mod-Shift-ArrowUp', moveLineUp),
-        bind('Mod-Shift-ArrowDown', moveLineDown),
+        bindMac('Mod-Shift-ArrowUp', 'Ctrl-Cmd-ArrowUp', moveLineUp),
+        bindMac('Mod-Shift-ArrowDown', 'Ctrl-Cmd-ArrowDown', moveLineDown),
         bind('Mod-j', joinLines),
         bind('Mod-Enter', insertBlankLine),
         bind('Mod-Shift-Enter', insertLineAbove),
@@ -359,8 +364,8 @@ export function sublime({ onclose }: SublimeOptions = {}): Extension {
         { key: 'Tab', run: acceptCompletion },
         bind('Tab', insertIndent, indentLess),
         // Cari dan pindah
-        bind('Mod-h', openReplace),
-        bind('Mod-g', gotoLine),
+        bindMac('Mod-h', 'Mod-Alt-f', openReplace),
+        bindMac('Mod-g', 'Ctrl-g', gotoLine),
         // Lipat blok
         bind('Mod-Shift-[', foldCode),
         bind('Mod-Shift-]', unfoldCode),
@@ -416,7 +421,8 @@ export const editorStatus = (onchange: (status: EditorStatus) => void): Extensio
 
 export interface ShortcutGroup {
   title: string
-  items: { keys: string; info: string }[]
+  /** `mac` diisi bila tombolnya di macOS bukan sekadar Ctrl jadi ⌘. */
+  items: { keys: string; mac?: string; info: string }[]
 }
 
 export const SHORTCUTS: ShortcutGroup[] = [
@@ -425,7 +431,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     items: [
       { keys: 'Ctrl+D', info: tk('Pilih kata, lalu kemunculan berikutnya') },
       { keys: 'Ctrl+K, Ctrl+D', info: tk('Lewati kemunculan ini') },
-      { keys: 'Alt+F3', info: tk('Pilih semua kemunculan') },
+      { keys: 'Alt+F3', mac: '⌃⌘G', info: tk('Pilih semua kemunculan') },
       { keys: 'Ctrl+Shift+L', info: tk('Satu kursor per baris terpilih') },
       { keys: 'Ctrl+Alt+↑ / ↓', info: tk('Tambah kursor di atas / bawah') },
       { keys: 'Ctrl+Klik', info: tk('Tambah kursor di posisi klik') },
@@ -440,7 +446,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Ctrl+X / Ctrl+C', info: tk('Tanpa pilihan: potong / salin satu baris') },
       { keys: 'Ctrl+Shift+D', info: tk('Gandakan baris atau pilihan') },
       { keys: 'Ctrl+Shift+K', info: tk('Hapus baris') },
-      { keys: 'Ctrl+Shift+↑ / ↓', info: tk('Pindahkan baris') },
+      { keys: 'Ctrl+Shift+↑ / ↓', mac: '⌃⌘↑ / ↓', info: tk('Pindahkan baris') },
       { keys: 'Ctrl+J', info: tk('Gabungkan dengan baris berikutnya') },
       { keys: 'Ctrl+Enter', info: tk('Baris baru di bawah') },
       { keys: 'Ctrl+Shift+Enter', info: tk('Baris baru di atas') },
@@ -455,17 +461,17 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: 'Ctrl+K, Ctrl+U', info: tk('Huruf besar') },
       { keys: 'Ctrl+K, Ctrl+L', info: tk('Huruf kecil') },
       { keys: 'Ctrl+K, Ctrl+K', info: tk('Hapus sampai akhir baris') },
-      { keys: 'Ctrl+Z / Ctrl+Y', info: tk('Urungkan / ulangi') }
+      { keys: 'Ctrl+Z / Ctrl+Y', mac: '⌘Z / ⇧⌘Z', info: tk('Urungkan / ulangi') }
     ]
   },
   {
     title: tk('Cari & pindah'),
     items: [
       { keys: 'Ctrl+F', info: tk('Cari') },
-      { keys: 'Ctrl+H', info: tk('Cari dan ganti') },
-      { keys: 'F3 / Shift+F3', info: tk('Hasil berikutnya / sebelumnya') },
-      { keys: 'Ctrl+G', info: tk('Ke nomor baris') },
-      { keys: 'Ctrl+M', info: tk('Ke kurung pasangannya') },
+      { keys: 'Ctrl+H', mac: '⌥⌘F', info: tk('Cari dan ganti') },
+      { keys: 'F3 / Shift+F3', mac: '⌘G / ⇧⌘G', info: tk('Hasil berikutnya / sebelumnya') },
+      { keys: 'Ctrl+G', mac: '⌃G', info: tk('Ke nomor baris') },
+      { keys: 'Ctrl+M', mac: '⌃M', info: tk('Ke kurung pasangannya') },
       { keys: 'Ctrl+Shift+A', info: tk('Perluas pilihan') },
       { keys: 'Ctrl+Shift+[ / ]', info: tk('Lipat / buka blok') },
       { keys: 'Ctrl+K, Ctrl+1', info: tk('Lipat semua') },

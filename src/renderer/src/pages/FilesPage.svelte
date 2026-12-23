@@ -31,6 +31,7 @@
   import { attempt } from '../lib/utils/action'
   import { isDirLike, isEditable } from '../lib/utils/file-kinds'
   import { forgetHostKey } from '../lib/utils/fixes'
+  import { isMac, keys } from '../lib/utils/platform'
 
   let showTransfers = $state(files.transfers.length > 0)
   let newFolderOpen = $state(false)
@@ -213,7 +214,7 @@
         label: t('Hapus'),
         icon: 'trash',
         danger: true,
-        shortcut: 'Del',
+        shortcut: keys('Del', '⌘⌫'),
         onselect: () => void remove([file])
       }
     ]
@@ -248,7 +249,10 @@
     if (event.target instanceof HTMLInputElement) return
     // Enter di tombol (nama, urutan kolom, menu) adalah klik tombol itu.
     if (event.key === 'Enter' && (event.target as HTMLElement).closest('button')) return
-    if (event.key === 'Delete' && selectedFiles.length) {
+    // Tombol delete di keyboard Mac adalah Backspace; menghapus memakai ⌘⌫ seperti di Finder.
+    const deleteKey =
+      event.key === 'Delete' || (isMac && event.metaKey && event.key === 'Backspace')
+    if (deleteKey && selectedFiles.length) {
       event.preventDefault()
       void remove(selectedFiles)
     } else if (event.key === 'F2' && selectedFiles.length === 1) {
@@ -258,6 +262,7 @@
       event.preventDefault()
       open(selectedFiles[0])
     } else if (event.key === 'Backspace') {
+      if (isMac && (event.metaKey || event.ctrlKey || event.altKey)) return
       event.preventDefault()
       void attempt(() => files.up())
     } else if (event.key === 'a' && (event.ctrlKey || event.metaKey)) {
@@ -394,7 +399,7 @@
                 size="icon-sm"
                 variant="ghost"
                 icon="arrowUp"
-                tooltip={t('Folder induk (Backspace)')}
+                tooltip={t('Folder induk ({keys})', { keys: keys('Backspace', '⌫') })}
                 disabled={!files.path || files.path === '/' || files.loading}
                 onclick={() => attempt(() => files.up())}
               />
@@ -545,7 +550,9 @@
                       ? t('Tidak ada item yang namanya mengandung “{query}”.', {
                           query: files.filter
                         })
-                      : t('Seret file atau folder dari Explorer ke sini untuk mengunggah.')}
+                      : t('Seret file atau folder dari {app} ke sini untuk mengunggah.', {
+                          app: isMac ? 'Finder' : 'Explorer'
+                        })}
                   />
                 </div>
               {/if}

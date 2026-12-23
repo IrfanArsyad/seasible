@@ -53,7 +53,11 @@ export const defaultSettings = (): Settings => ({
 function withDefaults(stored: Partial<Settings>): Settings {
   const d = defaultSettings()
   return {
-    executor: stored.executor ?? d.executor,
+    // Setelan yang diimpor dari Windows bisa memakai WSL, yang tidak ada di sistem lain.
+    executor:
+      stored.executor === 'wsl' && process.platform !== 'win32'
+        ? d.executor
+        : (stored.executor ?? d.executor),
     ssh: { ...d.ssh, ...stored.ssh },
     wsl: { ...d.wsl, ...stored.wsl },
     ansible: { ...d.ansible, ...stored.ansible },

@@ -3,7 +3,7 @@ export const AUTOMATION: Record<string, string> = {
   /* ---------- Umum ---------- */
   Hapus: 'Delete',
   Simpan: 'Save',
-  'Simpan (Ctrl+S)': 'Save (Ctrl+S)',
+  'Simpan ({keys})': 'Save ({keys})',
   Jalankan: 'Run',
   Berjalan: 'Running',
   Buang: 'Discard',
@@ -70,12 +70,12 @@ export const AUTOMATION: Record<string, string> = {
 
   /* ---------- Workflow: canvas ---------- */
   'Alat canvas': 'Canvas tools',
-  'Urungkan (Ctrl+Z)': 'Undo (Ctrl+Z)',
-  'Ulangi (Ctrl+Y)': 'Redo (Ctrl+Y)',
-  'Susun node otomatis mengikuti sambungan (Shift+Alt+F)':
-    'Arrange nodes automatically along their connections (Shift+Alt+F)',
+  'Urungkan ({keys})': 'Undo ({keys})',
+  'Ulangi ({keys})': 'Redo ({keys})',
+  'Susun node otomatis mengikuti sambungan ({keys})':
+    'Arrange nodes automatically along their connections ({keys})',
   Rapikan: 'Tidy up',
-  'Gandakan node terpilih (Ctrl+D)': 'Duplicate selected nodes (Ctrl+D)',
+  'Gandakan node terpilih ({keys})': 'Duplicate selected nodes ({keys})',
   'Hapus yang dipilih (Delete). Klik garis sambungan untuk memilihnya.':
     'Delete selection (Delete). Click a connection line to select it.',
   'Canvas terkunci. Klik untuk membuka.': 'Canvas is locked. Click to unlock.',
@@ -97,7 +97,7 @@ export const AUTOMATION: Record<string, string> = {
   'Resep tidak dikenal': 'Unknown recipe',
   Resep: 'Recipe',
   'Hapus langkah': 'Remove step',
-  'Hapus (Ctrl+Z untuk batal)': 'Remove (Ctrl+Z to undo)',
+  'Hapus ({keys} untuk batal)': 'Remove ({keys} to undo)',
   'Server (titik awal)': 'Server (starting point)',
   'Nama node': 'Node name',
   'Jalankan di': 'Run on',
@@ -208,8 +208,8 @@ export const AUTOMATION: Record<string, string> = {
   'Perintah yang hanya membaca: tambahkan': 'For read-only commands, add',
   'Coba dulu dengan Check mode di halaman Runs sebelum menjalankan sungguhan.':
     'Try it first with Check mode on the Runs page before running it for real.',
-  'Simpan cepat dengan Ctrl+S; cari dengan Ctrl+F.':
-    'Save quickly with Ctrl+S; search with Ctrl+F.',
+  'Simpan cepat dengan {save}; cari dengan {find}.':
+    'Save quickly with {save}; search with {find}.',
 
   /* ---------- Playbooks: environment ---------- */
   'Variabel untuk playbook, misalnya production dan staging. Pakai di playbook sebagai {{ nama_variabel }} lalu pilih environment saat menjalankan.':

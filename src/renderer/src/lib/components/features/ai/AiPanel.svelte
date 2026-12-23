@@ -7,6 +7,7 @@
   import { router } from '../../../stores/router.svelte'
   import { settings } from '../../../stores/settings.svelte'
   import { AI_PROVIDER_LABEL } from '../../../utils/ai-providers'
+  import { keys } from '../../../utils/platform'
   import { Button, Icon, Kbd } from '../../ui'
   import AiChatSafe from './AiChatSafe.svelte'
   import AiHistory from './AiHistory.svelte'
@@ -183,7 +184,7 @@
       size="icon-sm"
       variant="ghost"
       icon="x"
-      tooltip={t('Tutup (Ctrl+J)')}
+      tooltip={t('Tutup ({keys})', { keys: keys('Ctrl+J') })}
       onclick={() => (ai.panelOpen = false)}
     />
   </header>
@@ -196,7 +197,7 @@
     {/if}
   </div>
   <p class="border-t border-border px-3 py-1.5 text-[11px] text-zinc-500">
-    <Kbd>Ctrl</Kbd>
+    <Kbd>{keys('Ctrl')}</Kbd>
     <Kbd>J</Kbd>
     {t('buka/tutup panel')}
   </p>

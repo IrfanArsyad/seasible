@@ -4,6 +4,7 @@
   import type { FlowNode } from '../../../stores/workflows.svelte'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
+  import { keys } from '../../../utils/platform'
   import { CATEGORY_LABELS, recipeVisual, TARGET_VISUAL } from '../../../utils/recipe-visuals'
   import { Icon, Spinner } from '../../ui'
 
@@ -59,7 +60,7 @@
     <button
       type="button"
       aria-label={t('Hapus langkah')}
-      title={t('Hapus (Ctrl+Z untuk batal)')}
+      title={t('Hapus ({keys} untuk batal)', { keys: keys('Ctrl+Z') })}
       class={[
         'nodrag nopan absolute -top-2.5 -right-2.5 z-10 flex size-5 items-center justify-center rounded-full border border-red-500/40 bg-card text-red-400 shadow-popover transition-[opacity,background-color,color]',
         'hover:border-red-500/60 hover:bg-red-500 hover:text-solid-white',

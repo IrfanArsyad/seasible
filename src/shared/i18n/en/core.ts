@@ -38,8 +38,8 @@ export const CORE: Record<string, string> = {
   Executor: 'Executor',
 
   /* ---------- Judul dan deskripsi halaman ---------- */
-  'Agen sysadmin dan DevOps: diagnosa masalah server dan aplikasi, pasang dan konfigurasi layanan, lalu verifikasi hasilnya. Juga bisa dibuka dari halaman mana pun lewat tombol Tanya AI (Ctrl+J).':
-    'A sysadmin and DevOps agent: diagnoses server and app problems, installs and configures services, then verifies the result. Also available from any page with the Ask AI button (Ctrl+J).',
+  'Agen sysadmin dan DevOps: diagnosa masalah server dan aplikasi, pasang dan konfigurasi layanan, lalu verifikasi hasilnya. Juga bisa dibuka dari halaman mana pun lewat tombol Tanya AI ({keys}).':
+    'A sysadmin and DevOps agent: diagnoses server and app problems, installs and configures services, then verifies the result. Also available from any page with the Ask AI button ({keys}).',
   'Salin isi server lama ke server baru: paket, user, konfigurasi, aplikasi, database, dan Docker.':
     'Copy an old server to a new one: packages, users, configuration, apps, databases, and Docker.',
   'Kelola domain dan DNS di Cloudflare, atur SSL, dan online-kan aplikasi di server lewat Cloudflare Tunnel tanpa membuka port.':
@@ -58,14 +58,16 @@ export const CORE: Record<string, string> = {
   'Jalankan playbook dan pantau output-nya secara langsung.':
     'Run playbooks and watch their output live.',
   'Atur cara Seasible menjalankan Ansible.': 'Configure how Seasible runs Ansible.',
+  'SSH langsung ke server dari komputer ini. Tidak butuh Ansible.':
+    'SSH straight to your servers from this computer. No Ansible needed.',
   'SSH langsung ke server dari komputer ini. Tidak butuh WSL maupun Ansible.':
     'SSH straight to your servers from this computer. No WSL or Ansible needed.',
 
   /* ---------- Bilah judul, status, dan command palette ---------- */
-  'Asisten AI (Ctrl+J)': 'AI assistant (Ctrl+J)',
+  'Asisten AI ({keys})': 'AI assistant ({keys})',
   'Tanya AI': 'Ask AI',
-  'Lebarkan sidebar (Ctrl+B)': 'Expand sidebar (Ctrl+B)',
-  'Ciutkan sidebar (Ctrl+B)': 'Collapse sidebar (Ctrl+B)',
+  'Lebarkan sidebar ({keys})': 'Expand sidebar ({keys})',
+  'Ciutkan sidebar ({keys})': 'Collapse sidebar ({keys})',
   'Lebarkan sidebar': 'Expand sidebar',
   'Ciutkan sidebar': 'Collapse sidebar',
   Cari: 'Search',
@@ -119,6 +121,14 @@ export const CORE: Record<string, string> = {
     'You can keep using the app while it downloads. This dialog can be closed.',
   'Pengaturan tetap aman: server, password dan key, token Cloudflare, workflow, playbook, environment, dan riwayat chat disimpan terpisah dari aplikasi, jadi tidak ikut terhapus. Sebelum memasang, semuanya juga dicadangkan otomatis ke folder backups di data aplikasi.':
     'Your setup stays safe: servers, passwords and keys, Cloudflare token, workflows, playbooks, environments, and chat history are stored separately from the app, so nothing is removed. Before installing, everything is also backed up automatically to the backups folder in the app data.',
+  'Pengaturan tetap aman: server, password dan key, token Cloudflare, workflow, playbook, environment, dan riwayat chat disimpan terpisah dari aplikasi, jadi tidak ikut terhapus.':
+    'Your setup stays safe: servers, passwords and keys, Cloudflare token, workflows, playbooks, environments, and chat history are stored separately from the app, so nothing is removed.',
+  'Unduh file .dmg: arm64 untuk Apple Silicon, x64 untuk Mac Intel.':
+    'Download the .dmg file: arm64 for Apple Silicon, x64 for Intel Macs.',
+  'Keluar dari Seasible (⌘Q), buka file .dmg, lalu seret Seasible ke Applications dan pilih Replace.':
+    'Quit Seasible (⌘Q), open the .dmg file, then drag Seasible to Applications and choose Replace.',
+  'Buka Seasible. Bila macOS menolaknya, buka System Settings > Privacy & Security lalu klik Open Anyway.':
+    'Open Seasible. If macOS blocks it, open System Settings > Privacy & Security and click Open Anyway.',
   'Nanti, pasang saat aplikasi ditutup': 'Later, install when the app closes',
   'Restart & pasang': 'Restart & install',
   Nanti: 'Later',
@@ -129,6 +139,7 @@ export const CORE: Record<string, string> = {
   'Bagian Settings': 'Settings sections',
   Umum: 'General',
   'Tema, bahasa, dan tray': 'Theme, language, and tray',
+  'Tema, bahasa, dan menu bar': 'Theme, language, and menu bar',
   'Tempat Ansible berjalan': 'Where Ansible runs',
   'Claude, Codex, 9router': 'Claude, Codex, 9router',
   Notifikasi: 'Alerts',

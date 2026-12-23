@@ -9,7 +9,7 @@ test('setelan Telegram dan latar belakang tersimpan, isian tetap ada saat pindah
   await expect(page.getByLabel('Token bot')).toBeVisible()
   await page.getByLabel('Chat ID').fill('123456789')
   await page.getByRole('tab', { name: 'Umum' }).click()
-  await page.getByText('Jalankan saat Windows menyala', { exact: true }).click()
+  await page.getByText('Jalankan saat komputer menyala', { exact: true }).click()
   await expect(page.getByText('Ada perubahan yang belum disimpan')).toBeVisible()
   await page.getByRole('button', { name: 'Simpan pengaturan' }).click()
   await expect(page.getByText('Pengaturan disimpan.')).toBeVisible()

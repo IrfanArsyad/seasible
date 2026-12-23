@@ -2,14 +2,13 @@
   import { t } from '../../i18n/index.svelte'
   import logoMark from '../../../assets/logo-mark.png'
   import { layout } from '../../stores/layout.svelte'
+  import { isMac, keys } from '../../utils/platform'
   import AiButton from '../features/ai/AiButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import Tooltip from '../ui/Tooltip.svelte'
   import LanguageToggle from './LanguageToggle.svelte'
   import ThemeToggle from './ThemeToggle.svelte'
-
-  const isMac = navigator.userAgent.includes('Mac')
 </script>
 
 <!--
@@ -34,7 +33,9 @@
     <span class="text-[13px] font-semibold tracking-tight text-zinc-50">Seasible</span>
   </div>
   <Tooltip
-    content={layout.collapsed ? t('Lebarkan sidebar (Ctrl+B)') : t('Ciutkan sidebar (Ctrl+B)')}
+    content={layout.collapsed
+      ? t('Lebarkan sidebar ({keys})', { keys: keys('Ctrl+B') })
+      : t('Ciutkan sidebar ({keys})', { keys: keys('Ctrl+B') })}
   >
     {#snippet trigger(props)}
       <button
@@ -57,7 +58,7 @@
   >
     <Icon name="search" size={14} />
     <span class="flex-1 truncate text-left">{t('Cari halaman, server, dan perintah…')}</span>
-    <Kbd>Ctrl K</Kbd>
+    <Kbd>{keys('Ctrl K')}</Kbd>
   </button>
 
   <div class="ml-auto flex items-center gap-0.5 [-webkit-app-region:no-drag]">

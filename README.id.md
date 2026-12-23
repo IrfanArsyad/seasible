@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="Platform Windows 10 dan 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
+  <img alt="Platform Windows dan macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6">
   <img alt="Ansible GUI" src="https://img.shields.io/badge/Ansible-GUI-EE0000">
   <img alt="Server Linux lewat SSH" src="https://img.shields.io/badge/server-Linux%20via%20SSH-01193A">
   <img alt="Electron dan Svelte" src="https://img.shields.io/badge/Electron-Svelte%205-00DEB7">
@@ -24,16 +24,25 @@
   <img src="docs/hero.svg" alt="Animasi Seasible: notifikasi disk server penuh, Asisten AI mengecek penyebabnya, perintah disetujui, lalu server kembali normal" width="100%">
 </p>
 
-**Seasible** adalah aplikasi desktop Windows untuk mengelola server Linux (VPS maupun server kantor) dengan [Ansible](https://www.ansible.com/) lewat tampilan grafis. Seasible menambahkan server dari `~/.ssh/config`, memantau CPU, RAM, dan disk langsung lewat SSH, memasang paket dan firewall dengan sekali centang, mengelola database PostgreSQL dan MySQL, serta menyusun workflow otomasi di canvas. Asisten AI-nya bisa mengecek dan memperbaiki server dengan bahasa biasa, dan setiap perubahan menunggu persetujuan Anda. Dibuat oleh [studiolab.id](https://studiolab.id).
+**Seasible** adalah aplikasi desktop untuk Windows dan macOS yang dipakai untuk mengelola server Linux (VPS maupun server kantor) dengan [Ansible](https://www.ansible.com/) lewat tampilan grafis. Seasible menambahkan server dari `~/.ssh/config`, memantau CPU, RAM, dan disk langsung lewat SSH, memasang paket dan firewall dengan sekali centang, mengelola database PostgreSQL dan MySQL, serta menyusun workflow otomasi di canvas. Asisten AI-nya bisa mengecek dan memperbaiki server dengan bahasa biasa, dan setiap perubahan menunggu persetujuan Anda. Dibuat oleh [studiolab.id](https://studiolab.id).
 
 ## Unduh
 
-Ambil installer Windows terbaru di [halaman Releases](../../releases/latest):
+Ambil versi terbaru di [halaman Releases](../../releases/latest).
+
+**Windows 10 dan 11**
 
 - `seasible-<versi>-setup.exe`: installer. Versi baru diberitahukan lewat notifikasi dan dipasang setelah Anda setuju.
 - `seasible-<versi>-portable.exe`: langsung jalan tanpa instalasi.
 
 Windows SmartScreen mungkin memperingatkan karena installer belum bertanda tangan digital. Klik **More info**, lalu **Run anyway**.
+
+**macOS 13 ke atas**
+
+- `seasible-<versi>-mac-arm64.dmg`: Mac dengan chip Apple (M1 dan seterusnya).
+- `seasible-<versi>-mac-x64.dmg`: Mac dengan prosesor Intel.
+
+Versi Mac belum terdaftar di Apple, jadi macOS menolaknya saat pertama kali dibuka. Geser Seasible ke Applications, buka sekali, lalu pilih **Open Anyway** di **System Settings > Privacy & Security**. Versi baru diberitahukan di aplikasi dan dipasang dengan cara yang sama. Setelah itu macOS bisa meminta password login supaya Seasible boleh membaca password tersimpan dari Keychain: pilih **Selalu Izinkan (Always Allow)**.
 
 ## Untuk siapa
 
@@ -79,16 +88,16 @@ Server Linux apa pun yang bisa diakses lewat SSH untuk monitoring, terminal, per
 Ya. Key PuTTY versi 2 dan 3 (RSA, ECDSA, Ed25519, DSA), dengan atau tanpa passphrase, diubah ke format OpenSSH di memori saat dipakai. Tidak perlu konversi lewat PuTTYgen, dan file aslinya tidak diubah.
 
 **Apa bedanya dengan AWX, Ansible Tower, atau Semaphore?**
-AWX, Ansible Tower, dan Semaphore adalah aplikasi web yang perlu dipasang di server. Seasible adalah aplikasi desktop: cukup dipasang di Windows, langsung terhubung ke server lewat SSH, dan juga memantau server, mengirim notifikasi, serta punya Asisten AI.
+AWX, Ansible Tower, dan Semaphore adalah aplikasi web yang perlu dipasang di server. Seasible adalah aplikasi desktop: cukup dipasang di komputer Anda, langsung terhubung ke server lewat SSH, dan juga memantau server, mengirim notifikasi, serta punya Asisten AI.
 
 **Adakah aplikasi gratis untuk kelola dan monitoring VPS dari Windows?**
-Seasible bisa diunduh gratis dari GitHub Releases dan berjalan di Windows 10 dan 11.
+Seasible bisa diunduh gratis dari GitHub Releases dan berjalan di Windows 10 dan 11. Ada juga versi untuk macOS 13 ke atas.
 
 **Amankah AI mengelola server Linux saya?**
 Di Seasible, setiap perintah yang mengubah server menunggu persetujuan Anda lewat kartu izin. Ada mode Manual (setiap perintah disetujui) dan mode Otomatis (pengecekan rutin langsung jalan, perubahan berisiko tetap menunggu). Password, key, dan token disamarkan sebelum keluaran apa pun sampai ke AI.
 
 **Apakah password dan private key aman?**
-Password, passphrase, dan token disimpan terenkripsi oleh Windows (DPAPI) dan tidak pernah ditampilkan lagi. Saat run, key dibuka di komputer ini dan salinan sementaranya dihapus setelah selesai. Passphrase tidak pernah dikirim ke server.
+Password, passphrase, dan token disimpan terenkripsi oleh sistem operasi (DPAPI di Windows, Keychain di macOS) dan tidak pernah ditampilkan lagi. Saat run, key dibuka di komputer ini dan salinan sementaranya dihapus setelah selesai. Passphrase tidak pernah dikirim ke server.
 
 **Apakah Asisten AI wajib?**
 Tidak. Semua fitur lain berjalan tanpa AI. Asisten AI aktif bila Anda menghubungkan Claude Code, Codex, atau API yang kompatibel OpenAI di Settings.
@@ -279,7 +288,7 @@ src/
 
 ## Lokasi data
 
-Semua data disimpan di folder data aplikasi. Di Windows lokasinya `%APPDATA%\Seasible`. Saat pertama dibuka, data dari nama lama (`%APPDATA%\gosible`) disalin otomatis ke sini. Folder lama tidak dihapus.
+Semua data disimpan di folder data aplikasi. Di Windows lokasinya `%APPDATA%\Seasible`, di macOS `~/Library/Application Support/Seasible`. Saat pertama dibuka, data dari nama lama (`%APPDATA%\gosible`) disalin otomatis ke sini. Folder lama tidak dihapus.
 
 | Path                    | Isi                                           |
 | ----------------------- | --------------------------------------------- |
