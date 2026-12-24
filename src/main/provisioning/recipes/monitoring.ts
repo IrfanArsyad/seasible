@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import { allowFromError } from '@shared/validation'
 import {
@@ -69,7 +70,7 @@ export const zabbixAgentRecipe: Recipe = {
   },
   tasks(v) {
     const servers = v.list('server')
-    if (servers.length === 0) throw new Error('Zabbix Agent: alamat Zabbix server wajib diisi.')
+    if (servers.length === 0) throw new Error(t('Zabbix Agent: alamat Zabbix server wajib diisi.'))
     const hostname = v.text('hostname') || '{{ inventory_hostname }}'
     // Agent aktif menghubungi server ke host:port, jadi CIDR tidak dipakai di ServerActive.
     const active = servers.filter((s) => !s.includes('/'))

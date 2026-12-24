@@ -24,10 +24,8 @@ test('semua halaman terbuka tanpa error', async ({ page, errors }) => {
     await expect(
       page.locator('nav').getByRole('button', { name: label, exact: true })
     ).toHaveAttribute('aria-current', 'page')
-    // Halaman dimuat terpisah (lazy), jadi tunggu sampai isinya tampil.
-    // Halaman Workflow berupa kanvas tanpa judul; halaman lain punya judul h1.
-    const ready = label === 'Workflow' ? 'main .svelte-flow' : 'main h1'
-    await expect(page.locator(ready).first(), `halaman ${label} tampil`).toBeVisible()
+    // Halaman dimuat terpisah (lazy), jadi tunggu sampai judulnya tampil.
+    await expect(page.locator('main h1').first(), `halaman ${label} tampil`).toBeVisible()
   }
   expect(errors).toEqual([])
 })

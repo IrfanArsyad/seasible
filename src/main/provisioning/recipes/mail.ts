@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import { accessInfo, ensureDocker, HOST_ADDRESS, type AnsibleTask, type Recipe } from '../recipe'
 
@@ -123,7 +124,7 @@ export const stalwartRecipe: Recipe = {
     const domain = v.text('domain').toLowerCase()
     const password = v.text('adminPassword')
     if (password && password.length < 12) {
-      throw new Error('Mail server: password admin minimal 12 karakter.')
+      throw new Error(t('Mail server: password admin minimal 12 karakter.'))
     }
     const webPort = v.text('webPort') ? String(v.port('webPort', 443, 'Port HTTPS web')) : ''
     const mailHost = domain ? `mail.${domain}` : HOST_ADDRESS

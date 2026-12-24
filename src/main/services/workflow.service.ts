@@ -9,7 +9,7 @@ import type {
   WorkflowSummary
 } from '@shared/types'
 import type { JsonStore } from '../storage/json-store'
-import { compileWorkflow } from '../workflow/compiler'
+import { compileWorkflow, findStepProblems, targetPatterns } from '../workflow/compiler'
 import type { RunService } from './run.service'
 import { t } from '../app/locale'
 
@@ -18,6 +18,9 @@ export interface WorkflowData {
 }
 
 export const emptyWorkflows = (): WorkflowData => ({ workflows: [] })
+
+/** Pengganti `hosts` di pratinjau YAML bila server belum dipilih. */
+const UNSET_HOSTS = 'pilih-server'
 
 const NODE_ID = /^[A-Za-z0-9_-]{1,32}$/
 
@@ -71,7 +74,7 @@ export class WorkflowService {
         id,
         name,
         description,
-        nodeCount: nodes.length,
+        stepCount: nodes.filter((n) => n.data.kind === 'recipe').length,
         updatedAt
       }))
   }
@@ -116,16 +119,35 @@ export class WorkflowService {
   }
 
   preview(input: WorkflowInput): string {
-    return compileWorkflow(cleanGraph(input))
+    const graph = cleanGraph(input)
+    if (!targetPatterns(graph).includes('')) return compileWorkflow(graph)
+    // Server dipilih saat dijalankan: tulis pengganti yang tidak cocok dengan host mana pun, supaya
+    // salinan YAML ini tidak bisa berjalan di semua server.
+    const nodes = graph.nodes.map((n) =>
+      n.data.kind === 'target' && !n.data.limit
+        ? { ...n, data: { ...n.data, limit: UNSET_HOSTS } }
+        : n
+    )
+    return `# ${t('{name} = server belum dipilih; Seasible menanyakannya saat dijalankan.', { name: UNSET_HOSTS })}\n${compileWorkflow({ ...graph, nodes })}`
   }
 
-  run({ workflow, checkMode, targets }: WorkflowRunRequest): Promise<RunSummary> {
+  /** Langkah yang belum siap dijalankan: ID node ke pesan masalahnya. */
+  check(input: WorkflowInput): Record<string, string> {
+    return findStepProblems(cleanGraph(input))
+  }
+
+  async run({ workflow, checkMode, targets }: WorkflowRunRequest): Promise<RunSummary> {
     const only = Array.isArray(targets) ? targets.filter((t) => typeof t === 'string') : undefined
-    const content = compileWorkflow(cleanGraph(workflow), only)
+    const graph = cleanGraph(workflow)
+    const patterns = targetPatterns(graph, only)
+    // Server kosong berarti belum dipilih. Jangan diam-diam menjalankannya di semua server.
+    if (patterns.includes('')) throw new Error(t('Pilih dulu server tujuan workflow ini.'))
+    const content = compileWorkflow(graph, only)
     const name = `workflow-${slug(workflow.name || 'tanpa-nama')}.yml`
     return this.runs.startWithPlaybook(
       { name, content },
-      { playbook: name, limit: '', checkMode, verbosity: 0, extraVars: '' }
+      { playbook: name, limit: '', checkMode, verbosity: 0, extraVars: '' },
+      { patterns }
     )
   }
 }

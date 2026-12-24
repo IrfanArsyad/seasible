@@ -26,7 +26,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'node-web',
     title: tk('Web Node.js + SSL'),
-    description: tk('Nginx, Node.js, PM2, domain ke aplikasi, dan HTTPS. Isi domain di node-nya.'),
+    description: tk('Nginx, Node.js, PM2, domain ke aplikasi, dan HTTPS.'),
     icon: 'globe',
     hue: 'emerald',
     steps: ['base', 'firewall', 'nginx', 'nodejs', 'pm2', 'nginx-site', 'certbot']

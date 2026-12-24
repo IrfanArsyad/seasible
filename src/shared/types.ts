@@ -838,7 +838,7 @@ export interface WorkflowSummary {
   id: string
   name: string
   description: string
-  nodeCount: number
+  stepCount: number
   updatedAt: string
 }
 

@@ -422,5 +422,45 @@ export const PROVISIONING: Record<string, string> = {
     'Restart the server and wait until it is reachable again.',
   'Hanya bila diperlukan': 'Only when required',
   'Reboot hanya bila ada /var/run/reboot-required, misalnya setelah update kernel.':
-    'Reboot only if /var/run/reboot-required exists, for example after a kernel update.'
+    'Reboot only if /var/run/reboot-required exists, for example after a kernel update.',
+
+  /* ---------- Pemeriksaan isian resep ---------- */
+  '{field} tidak boleh berisi {{, {% atau {#.': '{field} cannot contain {{, {% or {#.',
+  '{field}: pilihan "{value}" tidak tersedia.': '{field}: option "{value}" is not available.',
+  '{field} tidak valid.': '{field} is not valid.',
+  'Command: perintah wajib diisi.': 'Command: enter a command.',
+  'Paket apt: nama paket wajib diisi.': 'Apt packages: enter a package name.',
+  'Git: repository wajib diisi.': 'Git: enter a repository.',
+  'User admin: nama user wajib diisi.': 'Admin user: enter a user name.',
+  'User admin: "{key}..." bukan public key SSH yang valid.':
+    'Admin user: "{key}..." is not a valid SSH public key.',
+  'Situs Nginx: domain wajib diisi.': 'Nginx site: enter a domain.',
+  '{label}: isi "Izinkan dari" dengan IP/CIDR server aplikasi, atau any.':
+    '{label}: set "Allow from" to the app server IP/CIDR, or any.',
+  'PostgreSQL: password wajib diisi bila user database diisi.':
+    'PostgreSQL: a password is required when a database user is set.',
+  'Redis: bila dibuka ke jaringan, isi password minimal 12 karakter.':
+    'Redis: when open to the network, set a password of at least 12 characters.',
+  'RabbitMQ: port 5672 dipakai koneksi aplikasi (AMQP).':
+    'RabbitMQ: port 5672 is used for app connections (AMQP).',
+  'Mail server: password admin minimal 12 karakter.':
+    'Mail server: the admin password needs at least 12 characters.',
+  'Zabbix Agent: alamat Zabbix server wajib diisi.':
+    'Zabbix Agent: enter the Zabbix server address.',
+  'Firewall: aturan "{line}" tidak valid. Contoh: 80/tcp atau 5432/tcp from 10.0.0.0/8':
+    'Firewall: rule "{line}" is not valid. Example: 80/tcp or 5432/tcp from 10.0.0.0/8',
+  'Gitea: port web dan port SSH tidak boleh sama.': 'Gitea: the web port and SSH port must differ.',
+  'Supervisor: nama program tidak valid.': 'Supervisor: the program name is not valid.',
+  'Supervisor: perintah wajib diisi bila nama program diisi.':
+    'Supervisor: a command is required when a program name is set.',
+  'Supervisor: perintah harus satu baris dan tidak boleh berisi {{ atau {%.':
+    'Supervisor: the command must be one line and cannot contain {{ or {%.',
+  '{label}: port harus di antara 1 dan 65535.': '{label}: the port must be between 1 and 65535.',
+  'WireGuard: isi minimal satu nama perangkat klien.':
+    'WireGuard: enter at least one client device name.',
+  'WireGuard: nama klien "{name}" tidak valid.': 'WireGuard: client name "{name}" is not valid.',
+  'wg-easy: port WireGuard dan port panel harus berbeda.':
+    'wg-easy: the WireGuard port and panel port must differ.',
+  'Certbot: email wajib diisi bila domain diisi.':
+    'Certbot: an email is required when a domain is set.'
 }

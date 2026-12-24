@@ -49,7 +49,7 @@
     {
       icon: 'workflow',
       title: tk('Buat workflow'),
-      description: tk('Susun langkah di canvas lalu jalankan.'),
+      description: tk('Susun langkah, pilih server, lalu jalankan.'),
       tile: HUE_TILE.mint,
       page: 'workflow',
       before: () => workflows.newWorkflow()

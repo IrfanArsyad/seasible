@@ -65,7 +65,7 @@ The Mac app is not registered with Apple yet, so macOS blocks it the first time.
 | **Inventory** | Import `~/.ssh/config`. OpenSSH and PuTTY `.ppk` private keys, key passphrases, and per-host sudo passwords, all stored encrypted. **Test connection** checks login and root access before you save a host. |
 | **Packages & firewall** | Install Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban, and more with one checkbox. |
 | **Databases** | Create, drop, and grant access to PostgreSQL and MySQL/MariaDB users and databases. |
-| **Workflows** | Build automation steps on an n8n-style canvas and run them on many servers at once. |
+| **Workflows** | Build automation steps as a list or on an n8n-style canvas, then run them on the servers you tick. |
 | **Playbooks & runs** | Write your own playbooks, run them with realtime logs, and keep the history. |
 | **Terminal & commands** | SSH terminal and ad-hoc commands to several servers at once. |
 | **Clone server** | Copy configuration, applications, and databases from one server to another. |
@@ -162,21 +162,28 @@ The Packages & Firewall recipes use the `community.general` and `community.postg
 sudo apt update && sudo apt install -y ansible
 ```
 
-## Workflows (canvas)
+## Workflows
 
-The Workflow page is an n8n-style node editor. Each step is a node, and the connections between nodes set the execution order.
+A workflow is a set of steps that run in order on a server. Build it once, use it again and again.
 
-- **Server** is the starting point. Set _Target_ to a host name, group, or Ansible pattern. Leave it empty for all hosts.
-- **Steps** come from the left panel: every Packages & Firewall recipe plus _Action_ nodes (Command, Write file, Git clone/pull, Service, apt package, Reboot).
-- Click a panel item to add it. New nodes connect automatically from the selected node. Items can also be dragged onto the canvas.
-- Click a node to edit its options in the right panel. Press `Delete` or `Backspace` to remove a node or connection.
-- _YAML_ shows the compiled playbook. _Run_ executes it. While running, each node shows its status: running, success, failed, or skipped.
+1. **Choose the steps.** Open a saved workflow, take a ready-made example, build your own, or ask AI. Steps come from every Packages & Firewall recipe plus _Actions_ (Command, Write file, Git clone/pull, Service, apt package, Reboot).
+2. **Fill in what is marked yellow**, such as a domain name. The rest is already filled in.
+3. **Click _Run_, then tick the servers**: one, several, a group, or all of them. Turn on _Simulate first_ to see what would change without changing the server.
+
+_Target servers_ can be left empty; Seasible then asks every time you run it. Only the servers you tick are contacted.
+
+The same workflow has two views:
+
+- **Steps** (default): a list from top to bottom. Click a step to edit it, use the arrows to move it, and the `…` menu to insert, duplicate, or remove it.
+- **Canvas**: an n8n-style node editor for flows with branches. Click or drag steps from the left panel. New steps connect automatically from the selected one. `Delete` removes a node or connection, and the steps before and after a removed node are reconnected.
+
+While running, each step shows its status: running, success, failed, or skipped. The `…` menu at the top right has the guide, the compiled playbook (YAML), and delete.
 
 **Compilation rules** (`src/main/workflow/compiler.ts`):
 
-1. Each Server node becomes one play with `hosts` set to its target.
-2. Nodes reachable from that Server become tasks, ordered topologically. Parallel branches are ordered top to bottom.
-3. Nodes not connected to a Server, cycles, and connections into a Server node are rejected with a clear message.
+1. Each Server node becomes one play with `hosts` set to the chosen servers, and `--limit` is the union of all of them.
+2. Nodes reachable from that Server become tasks, ordered topologically. Parallel branches are ordered by their position on the canvas.
+3. Cycles and connections into a Server node are rejected with a clear message. Steps that are not connected do not run and are listed in the Run dialog; the YAML preview rejects them. A workflow cannot run while its server is not chosen, and the YAML preview writes `pilih-server` in its place.
 4. Play and task names are prefixed with `[node-id]`. The renderer reads that prefix from Ansible output to set each node's status.
 
 ## Monitoring
@@ -209,7 +216,7 @@ Security notes:
 - Styled after shadcn/ui: a neutral zinc palette with accessible primitives from [bits-ui](https://bits-ui.com) (dialog, select, dropdown, tooltip, command).
 - Open/close animations use `tw-animate-css` and toasts use `svelte-sonner`. Animations are disabled when Windows is set to reduce motion.
 - The sidebar collapses to icons when the window is narrower than 1180 px. `Ctrl+B` toggles it and `Ctrl+K` opens the command palette.
-- On the Workflow page, the node panel and settings panel float over the canvas. On narrow screens only one panel is shown.
+- In the Workflow page's Canvas view, the steps panel and settings panel float over the canvas. On narrow screens only one panel is shown.
 
 ## Running locally
 

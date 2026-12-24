@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import '@xyflow/svelte/dist/style.css'
   import {
     Background,
@@ -32,26 +33,61 @@
   let { paletteOpen = false, inspectorOpen = false, onnodeselect }: Props = $props()
 
   let width = $state(0)
+  let height = $state(0)
 
-  const { screenToFlowPosition, fitView } = useSvelteFlow()
+  const { screenToFlowPosition, fitView, getNodesBounds, setViewport } = useSvelteFlow()
 
-  // Workflow baru dimuat atau dirapikan: tunggu node terukur, lalu zoom supaya semuanya terlihat.
+  // Workflow baru dimuat atau dirapikan: tunggu node terukur, lalu atur tampilannya.
   $effect(() => {
-    if (workflows.loadVersion + workflows.fitRequest === 0) return
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => void fitView({ ...fitViewOptions, duration: 250 }))
+    void workflows.loadVersion
+    void workflows.fitRequest
+    const frame = requestAnimationFrame(() => requestAnimationFrame(showGraph))
+    return () => cancelAnimationFrame(frame)
+  })
+
+  // Langkah yang diminta dilengkapi digeser ke tengah, karena bisa berada di luar layar.
+  let revealed = workflows.revealRequest
+  $effect(() => {
+    if (workflows.revealRequest === revealed) return
+    revealed = workflows.revealRequest
+    const id = untrack(() => workflows.selectedId)
+    if (!id) return
+    const frame = requestAnimationFrame(
+      () => void fitView({ ...fitViewOptions, nodes: [{ id }], duration: 250 })
     )
     return () => cancelAnimationFrame(frame)
   })
 
-  // Catat riwayat undo setelah perubahan graf berhenti sejenak (geser node menghasilkan banyak
-  // perubahan kecil; yang dicatat cukup posisi akhirnya).
-  $effect(() => {
-    void workflows.nodes
-    void workflows.edges
-    const timer = setTimeout(() => workflows.commitHistory(), 300)
-    return () => clearTimeout(timer)
-  })
+  /** Di bawah zoom ini tulisan di node sulit dibaca. */
+  const READABLE_ZOOM = 0.7
+
+  /**
+   * Tampilkan seluruh alur bila muat. Bila tidak, mulai dari node Server di kiri dengan tulisan
+   * yang tetap terbaca; sisanya digeser ke kanan.
+   */
+  function showGraph(): void {
+    if (!workflows.nodes.length || !width) return
+    const bounds = getNodesBounds(workflows.nodes.map((n) => n.id))
+    const { left, right, top, bottom } = fitViewOptions.padding
+    const room = {
+      x: width - parseInt(left) - parseInt(right),
+      y: height - parseInt(top) - parseInt(bottom)
+    }
+    if (Math.min(room.x / bounds.width, room.y / bounds.height) >= READABLE_ZOOM) {
+      void fitView({ ...fitViewOptions, duration: 250 })
+      return
+    }
+    const zoom = 0.85
+    const free = room.y - bounds.height * zoom
+    void setViewport(
+      {
+        x: parseInt(left) - bounds.x * zoom,
+        y: parseInt(top) + Math.max(0, free / 2) - bounds.y * zoom,
+        zoom
+      },
+      { duration: 250 }
+    )
+  }
 
   function isValidConnection(connection: Connection | Edge): boolean {
     const { source, target } = connection
@@ -89,7 +125,7 @@
    */
   const fitViewOptions = $derived({
     padding: {
-      top: '48px',
+      top: '64px',
       bottom: '48px',
       left: paletteOpen ? '300px' : '48px',
       right: inspectorOpen ? '370px' : '48px'
@@ -104,6 +140,7 @@
 
 <div
   bind:clientWidth={width}
+  bind:clientHeight={height}
   class={[
     'seasible-flow relative h-full w-full',
     workflows.running && 'is-running',
@@ -136,8 +173,14 @@
       onnodeselect?.(node.id)
     }}
     onpaneclick={() => (workflows.selectedId = null)}
-    ondelete={({ nodes }) => {
-      if (nodes.some((n) => n.id === workflows.selectedId)) workflows.selectedId = null
+    onedgeclick={() => (workflows.selectedId = null)}
+    onbeforedelete={async ({ nodes, edges }) => {
+      // Dihapus lewat store supaya langkah sebelum dan sesudahnya tersambung kembali.
+      workflows.removeElements(
+        nodes.map((n) => n.id),
+        edges.map((e) => e.id)
+      )
+      return false
     }}
   >
     <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} />
@@ -163,7 +206,7 @@
         class="flex items-center gap-2 rounded-full border border-border bg-card/90 px-4 py-2 text-center text-xs text-zinc-400 shadow-lg backdrop-blur"
       >
         <Icon name="sparkle" size={14} class="text-primary-400" />
-        {t('Pilih node Server, lalu klik langkah di panel kiri. Node baru otomatis tersambung.')}
+        {t('Klik langkah di panel kiri untuk menambahkannya. Langkah baru otomatis tersambung.')}
       </div>
     </div>
   {/if}

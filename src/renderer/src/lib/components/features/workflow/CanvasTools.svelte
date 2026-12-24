@@ -2,27 +2,14 @@
   import { t } from '../../../i18n/index.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import { isMac, keys } from '../../../utils/platform'
+  import { isTyping } from '../../../utils/typing'
   import { Button } from '../../ui'
 
-  /** Lewati pintasan saat pengguna sedang mengetik di form inspector atau editor. */
-  function typing(target: EventTarget | null): boolean {
-    const el = target as HTMLElement | null
-    return Boolean(
-      el?.closest('input, textarea, select, [contenteditable="true"], .cm-editor, [role="dialog"]')
-    )
-  }
-
   function onKeydown(event: KeyboardEvent): void {
-    if (typing(event.target)) return
+    if (isTyping(event.target)) return
     const mod = event.ctrlKey || event.metaKey
     const key = event.key.toLowerCase()
-    if (mod && key === 'z' && !event.shiftKey) {
-      event.preventDefault()
-      workflows.undo()
-    } else if (mod && (key === 'y' || (key === 'z' && event.shiftKey))) {
-      event.preventDefault()
-      workflows.redo()
-    } else if (mod && key === 'd' && !workflows.locked) {
+    if (mod && key === 'd' && !workflows.locked) {
       event.preventDefault()
       workflows.duplicateSelection()
     } else if (
@@ -40,7 +27,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<!-- Toolbar melayang di atas canvas: riwayat, rapikan, gandakan, hapus, kunci. -->
+<!-- Toolbar melayang di atas canvas: riwayat, rapikan, gandakan, hapus, kunci. Ctrl+Z/Y ada di WorkflowPage karena berlaku juga di daftar langkah. -->
 <div
   class="flex items-center gap-0.5 rounded-lg border border-border bg-popover/95 p-1 shadow-popover backdrop-blur"
   role="toolbar"
@@ -67,7 +54,9 @@
     size="sm"
     variant="ghost"
     icon="wand"
-    tooltip={t('Susun node otomatis mengikuti sambungan ({keys})', { keys: keys('Shift+Alt+F') })}
+    tooltip={t('Susun langkah otomatis mengikuti sambungan ({keys})', {
+      keys: keys('Shift+Alt+F')
+    })}
     disabled={workflows.locked || workflows.nodes.length < 2}
     onclick={() => workflows.tidy()}
   >
@@ -77,7 +66,7 @@
     size="icon-sm"
     variant="ghost"
     icon="copy"
-    tooltip={t('Gandakan node terpilih ({keys})', { keys: keys('Ctrl+D') })}
+    tooltip={t('Gandakan yang dipilih ({keys})', { keys: keys('Ctrl+D') })}
     disabled={workflows.locked || !workflows.hasSelection}
     onclick={() => workflows.duplicateSelection()}
   />
@@ -96,7 +85,7 @@
     icon={workflows.locked ? 'lock' : 'unlock'}
     tooltip={workflows.locked
       ? t('Canvas terkunci. Klik untuk membuka.')
-      : t('Kunci canvas supaya node tidak tergeser')}
+      : t('Kunci canvas supaya langkah tidak tergeser')}
     aria-pressed={workflows.locked}
     onclick={() => (workflows.locked = !workflows.locked)}
   />

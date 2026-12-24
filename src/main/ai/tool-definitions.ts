@@ -84,7 +84,7 @@ const BASE_TOOLS = [
     function: {
       name: 'save_workflow',
       description:
-        'Buat workflow baru, atau ganti isi workflow yang ada bila workflow_id diisi. Tidak mengubah server; pengguna bisa membukanya di canvas.',
+        'Buat workflow baru, atau ganti isi workflow yang ada bila workflow_id diisi. Tidak mengubah server; pengguna bisa membukanya di halaman Workflow.',
       parameters: {
         type: 'object',
         properties: {
@@ -99,7 +99,8 @@ const BASE_TOOLS = [
               properties: {
                 target: {
                   type: 'string',
-                  description: 'Nama host atau group. Kosong berarti semua server.'
+                  description:
+                    'Nama host atau group, boleh beberapa dipisah koma. "all" untuk semua server. Kosong berarti pengguna memilih server sendiri saat menjalankan.'
                 },
                 steps: {
                   type: 'array',
@@ -134,7 +135,12 @@ const BASE_TOOLS = [
         type: 'object',
         properties: {
           workflow_id: { type: 'string' },
-          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' }
+          check_mode: { type: 'boolean', description: 'Simulasi tanpa mengubah server.' },
+          target: {
+            type: 'string',
+            description:
+              'Server untuk alur yang targetnya masih kosong: nama host atau group, boleh beberapa dipisah koma, atau "all". Hanya dipakai untuk run ini; workflow tidak berubah.'
+          }
         },
         required: ['workflow_id', 'check_mode']
       }

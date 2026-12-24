@@ -1,5 +1,7 @@
+import { toMessage } from '@shared/errors'
+import { ALL_HOSTS } from '@shared/host-pattern'
 import type { WorkflowGraph, WorkflowNode } from '@shared/types'
-import { reachableFrom } from '@shared/workflow-chains'
+import { executionOrder } from '@shared/workflow-chains'
 import { t } from '../app/locale'
 import { buildRecipeTasks, renderPlaybook } from '../provisioning/composer'
 
@@ -39,41 +41,16 @@ export function compileWorkflow({ nodes, edges }: WorkflowGraph, only?: readonly
       throw new Error(t('Node Server tidak boleh menerima sambungan masuk.'))
   }
 
-  const outgoing = new Map<string, string[]>()
-  for (const edge of edges)
-    outgoing.set(edge.source, [...(outgoing.get(edge.source) ?? []), edge.target])
-
   const reachedByAny = new Set<string>()
 
   const plays = targets.map((target) => {
-    const reachable = reachableFrom(target.id, edges)
-    if (reachable.size === 0)
+    const ordered = executionOrder(target.id, nodes, edges)
+    if (!ordered) throw new Error(t('Workflow memiliki sambungan melingkar.'))
+    if (ordered.length === 0)
       throw new Error(
         t('Server "{name}" belum tersambung ke langkah apa pun.', { name: nodeName(target) })
       )
-    reachable.forEach((id) => reachedByAny.add(id))
-
-    // Urutan topologis (algoritma Kahn), seri diputus berdasarkan posisi di canvas.
-    const indegree = new Map<string, number>([...reachable].map((id) => [id, 0]))
-    for (const edge of edges) {
-      if (reachable.has(edge.source) && reachable.has(edge.target)) {
-        indegree.set(edge.target, indegree.get(edge.target)! + 1)
-      }
-    }
-    const ordered: WorkflowNode[] = []
-    const ready = [...reachable].filter((id) => indegree.get(id) === 0).map((id) => byId.get(id)!)
-    while (ready.length > 0) {
-      ready.sort(byPosition)
-      const node = ready.shift()!
-      ordered.push(node)
-      for (const next of outgoing.get(node.id) ?? []) {
-        if (!reachable.has(next)) continue
-        indegree.set(next, indegree.get(next)! - 1)
-        if (indegree.get(next) === 0) ready.push(byId.get(next)!)
-      }
-    }
-    if (ordered.length !== reachable.size)
-      throw new Error(t('Workflow memiliki sambungan melingkar.'))
+    ordered.forEach((node) => reachedByAny.add(node.id))
 
     const built = ordered.map((node) => {
       if (node.data.kind !== 'recipe' || !node.data.recipeId)
@@ -87,7 +64,7 @@ export function compileWorkflow({ nodes, edges }: WorkflowGraph, only?: readonly
 
     return {
       name: `${nodeTag(target)} ${nodeName(target)}`,
-      hosts: target.data.limit?.trim() || 'all',
+      hosts: target.data.limit?.trim() || ALL_HOSTS,
       become: true,
       gather_facts: built.some((b) => b.needsFacts),
       tasks: built.flatMap((b) => b.tasks)
@@ -101,4 +78,33 @@ export function compileWorkflow({ nodes, edges }: WorkflowGraph, only?: readonly
     throw new Error(t('Node "{name}" belum tersambung ke node Server.', { name: nodeName(orphan) }))
 
   return renderPlaybook(plays)
+}
+
+/**
+ * Pola host dari jalur yang dijalankan. RunService mengubahnya menjadi `--limit`; tanpa itu mode
+ * langsung masuk (dan memasang Ansible) ke semua server di Inventory, walaupun workflow hanya
+ * untuk satu server.
+ */
+export function targetPatterns({ nodes }: WorkflowGraph, only?: readonly string[]): string[] {
+  const chosen = only?.length ? new Set(only) : null
+  return nodes
+    .filter((n) => n.data.kind === 'target' && (!chosen || chosen.has(n.id)))
+    .map((n) => n.data.limit?.trim() ?? '')
+}
+
+/**
+ * Langkah yang isiannya belum lengkap atau salah, dengan pesan dari resepnya sendiri. Dipakai
+ * untuk menandai langkah sebelum workflow dijalankan.
+ */
+export function findStepProblems({ nodes }: WorkflowGraph): Record<string, string> {
+  const problems: Record<string, string> = {}
+  for (const node of nodes) {
+    if (node.data.kind !== 'recipe') continue
+    try {
+      buildRecipeTasks(node.data.recipeId ?? '', node.data.options ?? {})
+    } catch (error) {
+      problems[node.id] = toMessage(error)
+    }
+  }
+  return problems
 }

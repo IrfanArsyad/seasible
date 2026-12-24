@@ -202,5 +202,9 @@ export const CORE: Record<string, string> = {
   'Semua server normal': 'All servers healthy',
   'Buka Seasible': 'Open Seasible',
   'Cek server sekarang': 'Check servers now',
-  Keluar: 'Quit'
+  Keluar: 'Quit',
+
+  /* ---------- Workflow di menu dan Dashboard ---------- */
+  'Urutan langkah otomatis': 'Automated step sequence',
+  'Susun langkah, pilih server, lalu jalankan.': 'Arrange steps, choose servers, then run.'
 }

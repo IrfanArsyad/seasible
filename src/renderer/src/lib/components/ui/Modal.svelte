@@ -67,6 +67,8 @@
       onOpenAutoFocus={focusFirstField}
       class={[
         topmost ? 'z-[60]' : 'z-50',
+        // Penanda Svelte Flow: Delete/Backspace di dialog tidak menghapus node di canvas di baliknya.
+        'nokey',
         'fixed top-[calc(50%+20px)] left-1/2 flex max-h-[calc(100dvh-6rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col',
         'rounded-xl border border-border bg-card shadow-popover outline-none',
         'state-open:animate-in state-open:fade-in-0 state-open:zoom-in-95 state-open:slide-in-from-bottom-2',

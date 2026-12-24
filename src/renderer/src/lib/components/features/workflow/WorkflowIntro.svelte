@@ -4,43 +4,52 @@
   import { ai } from '../../../stores/ai.svelte'
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
-  import { HUE_TEXT, HUE_TILE } from '../../../utils/hues'
+  import { attempt } from '../../../utils/action'
+  import { formatDateTime } from '../../../utils/format'
+  import { HUE_TILE } from '../../../utils/hues'
   import { WORKFLOW_TEMPLATES } from '../../../utils/workflow-templates'
-  import { Button, Icon } from '../../ui'
+  import { Button, Card, Icon } from '../../ui'
 
-  /** `onclose`: mulai dari canvas kosong (atau tutup panduan). */
-  let { onclose }: { onclose: () => void } = $props()
+  interface Props {
+    /** Mulai dari workflow kosong, atau tutup halaman awal ini. */
+    onclose: () => void
+    /** Tanya dulu bila ada perubahan yang belum disimpan. */
+    confirmLeave: () => Promise<boolean>
+  }
 
-  const FLOW = [
-    { icon: 'server', label: 'Server', hint: tk('tujuan'), hue: 'mint' },
-    { icon: 'refresh', label: 'Update', hint: tk('langkah 1'), hue: 'sky' },
-    { icon: 'globe', label: 'Nginx', hint: tk('langkah 2'), hue: 'emerald' },
-    { icon: 'lock', label: 'SSL', hint: tk('langkah 3'), hue: 'lime' }
-  ] as const
+  let { onclose, confirmLeave }: Props = $props()
 
-  const POINTS = [
+  const STEPS = [
     {
-      title: tk('Node Server = tujuan'),
-      text: tk(
-        'Pilih satu host, group, atau semua server. Satu workflow boleh punya beberapa node Server untuk server yang berbeda.'
-      )
+      title: tk('Pilih langkahnya'),
+      text: tk('Ambil contoh di bawah, susun sendiri, atau minta AI.')
     },
     {
-      title: tk('Langkah berurutan mengikuti panah'),
-      text: tk(
-        'Paket (Nginx, Docker, database, VPN...) atau aksi sendiri: perintah bash, tulis file, git clone, restart service.'
-      )
+      title: tk('Isi yang ditandai kuning'),
+      text: tk('Misalnya nama domain. Sisanya sudah terisi.')
     },
     {
-      title: tk('Simpan, lalu jalankan kapan saja'),
-      text: tk(
-        'Nyalakan Check mode untuk simulasi dulu. Saat berjalan, status tiap node menyala hijau atau merah.'
-      )
+      title: tk('Jalankan, lalu pilih servernya'),
+      text: tk('Bisa simulasi dulu tanpa mengubah server.')
     }
   ]
 
-  function useTemplate(index: number): void {
+  async function useTemplate(index: number): Promise<void> {
+    if (!(await confirmLeave())) return
     workflows.useTemplate(WORKFLOW_TEMPLATES[index], provisioning.catalog)
+    onclose()
+  }
+
+  async function open(id: string): Promise<void> {
+    if (id === workflows.currentId) return onclose()
+    if (await confirmLeave()) await attempt(() => workflows.open(id))
+  }
+
+  async function blank(): Promise<void> {
+    if (!workflows.isEmpty) {
+      if (!(await confirmLeave())) return
+      workflows.newWorkflow()
+    }
     onclose()
   }
 
@@ -50,72 +59,73 @@
   }
 </script>
 
-<div class="absolute inset-0 z-20 overflow-y-auto bg-base/85 backdrop-blur-sm">
-  <div class="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-8">
-    <div class="rounded-xl border border-border bg-card p-6 shadow-popover">
-      <div class="flex items-start justify-between gap-4">
-        <div>
-          <h2 class="text-base font-semibold text-zinc-50">
-            {t('Workflow: urutan langkah yang bisa dipakai ulang')}
-          </h2>
-          <p class="mt-1 text-[13px] text-zinc-500">
-            {t(
-              'Susun sekali, jalankan berulang kali ke server mana pun. Bedanya dengan Paket & Firewall: workflow disimpan, bisa mencampur paket dengan perintah sendiri, dan bisa menyasar beberapa server dalam satu alur.'
-            )}
-          </p>
-        </div>
+<div class="absolute inset-0 z-20 overflow-y-auto bg-base">
+  <div class="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-6">
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight text-zinc-50">Workflow</h1>
+        <p class="mt-1 text-[13px] text-zinc-500">
+          {t(
+            'Beberapa langkah yang dijalankan berurutan di server. Susun sekali, pakai berulang kali.'
+          )}
+        </p>
+      </div>
+      {#if !workflows.isEmpty}
         <Button size="icon-sm" variant="ghost" icon="x" tooltip={t('Tutup')} onclick={onclose} />
-      </div>
-
-      <!-- Contoh alur -->
-      <div class="mt-5 flex flex-wrap items-center gap-2">
-        {#each FLOW as node, i (node.label)}
-          {#if i > 0}<Icon name="chevronRight" size={14} class="text-zinc-600" />{/if}
-          <div
-            class={[
-              'flex items-center gap-2 rounded-lg border px-3 py-2',
-              i === 0 ? 'border-primary-500/30 bg-primary-500/10' : 'border-border bg-white/[0.03]'
-            ]}
-          >
-            <Icon name={node.icon} size={14} class={HUE_TEXT[node.hue]} />
-            <span class="text-xs font-medium text-zinc-100">{node.label}</span>
-            <span class="text-[11px] text-zinc-500">{t(node.hint)}</span>
-          </div>
-        {/each}
-      </div>
-
-      <ol class="mt-5 grid gap-3 sm:grid-cols-3">
-        {#each POINTS as point, i (point.title)}
-          <li class="flex gap-2.5">
-            <span
-              class="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[11px] font-semibold text-zinc-300"
-            >
-              {i + 1}
-            </span>
-            <div>
-              <p class="text-[13px] font-medium text-zinc-100">{t(point.title)}</p>
-              <p class="mt-0.5 text-xs leading-relaxed text-zinc-500">{t(point.text)}</p>
-            </div>
-          </li>
-        {/each}
-      </ol>
+      {/if}
     </div>
 
-    <div class="rounded-xl border border-border bg-card shadow-popover">
-      <div class="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <p class="text-sm font-semibold text-zinc-100">{t('Mulai dari contoh')}</p>
-        <div class="flex gap-2">
-          <Button size="sm" icon="bot" onclick={askAi}>{t('Minta AI buatkan')}</Button>
-          <Button size="sm" variant="ghost" icon="plus" onclick={onclose}>
-            {t('Canvas kosong')}
-          </Button>
-        </div>
-      </div>
+    <ol class="grid gap-3 sm:grid-cols-3">
+      {#each STEPS as step, i (step.title)}
+        <li class="flex gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-card">
+          <span
+            class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-500 text-[11px] font-semibold text-on-primary"
+          >
+            {i + 1}
+          </span>
+          <div>
+            <p class="text-[13px] font-medium text-zinc-100">{t(step.title)}</p>
+            <p class="mt-0.5 text-xs leading-relaxed text-zinc-500">{t(step.text)}</p>
+          </div>
+        </li>
+      {/each}
+    </ol>
+
+    {#if workflows.list.length}
+      <Card title={t('Workflow tersimpan')} padded={false}>
+        <ul class="max-h-64 divide-y divide-border overflow-y-auto">
+          {#each workflows.list as item (item.id)}
+            <li>
+              <button
+                type="button"
+                class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
+                onclick={() => open(item.id)}
+              >
+                <Icon name="workflow" size={15} class="shrink-0 text-primary-400" />
+                <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-100">
+                  {item.name}
+                </span>
+                <span class="shrink-0 text-[11px] text-zinc-500">
+                  {formatDateTime(item.updatedAt)}
+                </span>
+                <Icon name="chevronRight" size={14} class="shrink-0 text-zinc-500" />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </Card>
+    {/if}
+
+    <Card title={t('Buat baru dari contoh')} padded={false}>
+      {#snippet actions()}
+        <Button size="sm" icon="bot" onclick={askAi}>{t('Minta AI buatkan')}</Button>
+        <Button size="sm" icon="plus" onclick={blank}>{t('Mulai kosong')}</Button>
+      {/snippet}
       <div class="divide-y divide-border">
         {#each WORKFLOW_TEMPLATES as template, i (template.id)}
           <button
             type="button"
-            class="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-white/[0.03]"
+            class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
             onclick={() => useTemplate(i)}
           >
             <span
@@ -137,6 +147,6 @@
           </button>
         {/each}
       </div>
-    </div>
+    </Card>
   </div>
 </div>

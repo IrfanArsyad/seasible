@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import { dangerReason } from '@shared/dangerous-command'
+import { ALL_HOSTS } from '@shared/host-pattern'
 import { findHardcodedSecrets, redactHardcodedSecrets } from '@shared/env-vars'
 import { PLAYBOOK_FILENAME } from '@shared/validation'
 import { toMessage } from '@shared/errors'
@@ -17,7 +18,12 @@ import type {
   RecipeOptionValue,
   WorkflowInput
 } from '@shared/types'
-import { describeWorkflow, layoutWorkflow, type WorkflowPlan } from '@shared/workflow-layout'
+import {
+  describeWorkflow,
+  layoutWorkflow,
+  withTarget,
+  type WorkflowPlan
+} from '@shared/workflow-layout'
 import { checkCli, completeWithClaude, completeWithCodex, SessionLostError } from '../ai/cli'
 import { cleanMessages, numberImages } from '../ai/images'
 import { CLAUDE_MODELS, codexModels } from '../ai/models'
@@ -754,7 +760,8 @@ export class AiService {
             name: workflow.name,
             description: workflow.description,
             flows: describeWorkflow(workflow).map((plan) => ({
-              target: plan.target || 'semua server',
+              // Kosong = dipilih saat dijalankan. Dikirim apa adanya supaya tidak berubah saat disimpan lagi.
+              target: plan.target,
               steps: plan.steps.map((s) => ({ package: s.recipeId, options: s.options }))
             }))
           })
@@ -1114,7 +1121,10 @@ export class AiService {
       workflow_id: saved.id,
       saved: true,
       ready_to_run: !problem,
-      ...(problem ? { needs_attention: problem } : {})
+      ...(problem ? { needs_attention: problem } : {}),
+      ...(plans.some((p) => !p.target)
+        ? { server: 'belum dipilih; pengguna memilihnya saat menjalankan' }
+        : {})
     })
   }
 
@@ -1124,11 +1134,25 @@ export class AiService {
     args: Record<string, unknown>,
     signal: AbortSignal
   ): Promise<string> {
-    const workflow = await this.deps.workflows.get(String(args.workflow_id ?? ''))
+    const saved = await this.deps.workflows.get(String(args.workflow_id ?? ''))
+    const target = String(args.target ?? '').trim()
+    // Salinan untuk run ini saja; workflow yang tersimpan tetap menanyakan server.
+    const workflow = {
+      ...saved,
+      nodes: saved.nodes.map((n) =>
+        n.data.kind === 'target' && !n.data.limit && target
+          ? { ...n, data: withTarget(n.data, target) }
+          : n
+      )
+    }
     const checkMode = Boolean(args.check_mode)
     const plans = describeWorkflow(workflow)
     const base = { chatId, type: 'tool' as const, callId: call.id, name: 'run_workflow' }
     const summary = `Workflow ${workflow.name}${checkMode ? ' (check mode)' : ''}`
+    if (plans.some((plan) => !plan.target)) {
+      this.emit({ ...base, summary, status: 'error', workflowId: workflow.id })
+      return 'Server tujuan workflow ini belum dipilih. Tanyakan ke pengguna server mana yang dituju, lalu panggil run_workflow lagi dengan target terisi (nama host, group, atau "all" bila pengguna memang meminta semua server). Jangan mengubah workflow-nya.'
+    }
     this.deps.workflows.preview(workflow)
 
     const allowed = await this.askApproval(chatId, signal, {
@@ -1138,11 +1162,13 @@ export class AiService {
       command: [
         `Workflow: ${workflow.name}${checkMode ? ` ${t('(check mode, tidak mengubah server)')}` : ''}`,
         ...plans.flatMap((plan) => [
-          `${plan.target || t('Semua server')}:`,
+          `${plan.target === ALL_HOSTS ? t('Semua server') : plan.target}:`,
           ...plan.steps.map((step, i) => `  ${i + 1}. ${step.label}`)
         ])
       ].join('\n'),
-      target: [...new Set(plans.map((p) => p.target || t('semua server')))].join(', '),
+      target: [
+        ...new Set(plans.map((p) => (p.target === ALL_HOSTS ? t('semua server') : p.target)))
+      ].join(', '),
       asRoot: true,
       reason: ''
     })

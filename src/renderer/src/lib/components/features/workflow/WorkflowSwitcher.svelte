@@ -19,7 +19,7 @@
   )
 
   async function choose(id: string): Promise<void> {
-    if (id === (workflows.currentId ?? '')) {
+    if (id && id === workflows.currentId) {
       open = false
       return
     }
@@ -110,7 +110,7 @@
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13px] text-zinc-100">{item.name}</span>
                 <span class="block truncate text-[11px] text-zinc-500">
-                  {t('{n} node', { n: item.nodeCount })} · {formatDateTime(item.updatedAt)}
+                  {t('{n} langkah', { n: item.stepCount })} · {formatDateTime(item.updatedAt)}
                 </span>
               </span>
             </button>

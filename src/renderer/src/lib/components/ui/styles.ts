@@ -11,8 +11,12 @@ export const controlBorder = (invalid: boolean): string =>
     ? 'border-red-500/70 focus-visible:border-red-500 focus-visible:ring-red-500/25'
     : 'border-input hover:border-white/15'
 
-/** Panel melayang: select, dropdown, popover. Beranimasi saat buka dan tutup. */
+/**
+ * Panel melayang: select, dropdown, popover. Beranimasi saat buka dan tutup. `nokey` menandai
+ * untuk Svelte Flow bahwa Delete/Backspace di sini bukan untuk node di canvas.
+ */
 export const popoverClass = [
+  'nokey',
   'z-50 rounded-lg border border-border bg-popover p-1 text-zinc-200 shadow-popover outline-none',
   'state-open:animate-in state-open:fade-in-0 state-open:zoom-in-95',
   'state-closed:animate-out state-closed:fade-out-0 state-closed:zoom-out-95',

@@ -395,5 +395,15 @@ export const HOSTS: Record<string, string> = {
   'Sertifikat SSL (certbot)': 'SSL certificates (certbot)',
   Web: 'Web',
   'Tes config Nginx': 'Test Nginx config',
-  'Domain di Nginx': 'Domains in Nginx'
+  'Domain di Nginx': 'Domains in Nginx',
+
+  /* ---------- Pilih server ---------- */
+  'Tambahkan server di Inventory dulu, lalu pilih di sini.':
+    'Add a server in Inventory first, then choose it here.',
+  'Cari server': 'Search servers',
+  'Pola khusus, atau server yang sudah dihapus atau dinonaktifkan':
+    'A custom pattern, or a server that was deleted or disabled',
+  'Batalkan pilihan {name}': 'Deselect {name}',
+  'Semua server ({n})': 'All servers ({n})',
+  '{address} · lewat group {group}': '{address} · via group {group}'
 }

@@ -5,6 +5,7 @@
   import { provisioning } from '../../../stores/provisioning.svelte'
   import { workflows } from '../../../stores/workflows.svelte'
   import { keys } from '../../../utils/platform'
+  import { targetHosts, targetText } from '../../../utils/host-target'
   import { CATEGORY_LABELS, recipeVisual, TARGET_VISUAL } from '../../../utils/recipe-visuals'
   import { Icon, Spinner } from '../../ui'
 
@@ -16,11 +17,12 @@
     isTarget ? TARGET_VISUAL : recipeVisual(data.recipeId ?? '', recipe?.category ?? 'actions')
   )
   const status = $derived(workflows.statuses[id] ?? 'idle')
+  const problem = $derived(isTarget ? undefined : workflows.problems[id])
   const subtitle = $derived(
     isTarget
       ? data.limit
-        ? `Target: ${data.limit}`
-        : t('Target: semua host')
+        ? `${targetText(data.limit)} · ${t('{n} server', { n: targetHosts(data.limit).length })}`
+        : targetText('')
       : recipe
         ? data.label !== recipe.label
           ? t(recipe.label)
@@ -36,6 +38,7 @@
       ? 'border-primary-400/80 ring-2 ring-primary-500/30'
       : 'border-input hover:border-white/15',
     status === 'running' && 'ring-2 ring-sky-400/50',
+    problem && status === 'idle' && !selected && 'border-amber-500/60',
     status === 'failed' && 'border-red-500/70',
     status === 'success' && 'border-emerald-500/60'
   ]}
@@ -52,7 +55,12 @@
     <p class="truncate text-[13px] font-semibold text-zinc-50">
       {t(data.label) || t('Tanpa nama')}
     </p>
-    <p class="truncate text-[11px] text-zinc-500">{subtitle}</p>
+    <p
+      class={['truncate text-[11px]', problem ? 'text-amber-400' : 'text-zinc-500']}
+      title={problem}
+    >
+      {problem ? t('Perlu diisi') : subtitle}
+    </p>
   </div>
 
   {#if status === 'idle' && !workflows.locked && !workflows.running}

@@ -1,15 +1,36 @@
+import { ALL_HOSTS } from './host-pattern'
 import { tk } from './i18n'
-import type { RecipeOptionValue, WorkflowGraph, WorkflowNode } from './types'
+import type { RecipeOptionValue, WorkflowGraph, WorkflowNode, WorkflowNodeData } from './types'
+import { executionOrder, reachableFrom } from './workflow-chains'
 
 /** Satu alur: node Server lalu langkah-langkah berurutan. */
 export interface WorkflowPlan {
-  /** Pola host: nama host, group, atau kosong untuk semua server. */
+  /** Pola host: nama host, group, atau `all`. Kosong berarti dipilih saat dijalankan. */
   target: string
   steps: { recipeId: string; label: string; options: Record<string, RecipeOptionValue> }[]
 }
 
 /** Ukuran kartu node dan jarak antar node di canvas. */
 export const WORKFLOW_LAYOUT = { width: 240, height: 64, gapX: 80, rowGap: 140 } as const
+
+/** Nama bawaan node Server, mengikuti server yang dipilih. */
+export function serverLabel(target: string): string {
+  if (!target) return 'Server'
+  return target === ALL_HOSTS ? tk('Semua server') : `Server: ${target}`
+}
+
+/**
+ * Isi node Server dengan server lain. Nama bawaannya ikut berubah supaya canvas dan log tidak
+ * menyebut server yang salah; nama buatan pengguna dibiarkan.
+ */
+export function withTarget<D extends WorkflowNodeData>(data: D, limit: string): D {
+  const automatic = ['', 'Server', 'Semua server', serverLabel(data.limit ?? '')]
+  return {
+    ...data,
+    limit,
+    label: automatic.includes(data.label) ? serverLabel(limit) : data.label
+  }
+}
 
 /**
  * Susun alur menjadi graf canvas: setiap alur satu baris, node Server di kiri lalu langkahnya
@@ -31,7 +52,7 @@ export function layoutWorkflow(plans: WorkflowPlan[]): WorkflowGraph {
       position: { x: 0, y },
       data: {
         kind: 'target',
-        label: target ? `Server: ${target}` : tk('Semua server'),
+        label: serverLabel(target),
         limit: target
       }
     })
@@ -56,26 +77,16 @@ export function layoutWorkflow(plans: WorkflowPlan[]): WorkflowGraph {
   return { nodes, edges }
 }
 
-/** Ringkas graf menjadi alur per node Server, mengikuti arah sambungan. */
+/** Ringkas graf menjadi alur per node Server, dengan langkah dalam urutan dijalankannya. */
 export function describeWorkflow({ nodes, edges }: WorkflowGraph): WorkflowPlan[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const outgoing = new Map<string, string[]>()
-  for (const e of edges) outgoing.set(e.source, [...(outgoing.get(e.source) ?? []), e.target])
 
   return nodes
     .filter((n) => n.data.kind === 'target')
     .map((target) => {
-      const seen = new Set<string>()
-      const order: WorkflowNode[] = []
-      const queue = [...(outgoing.get(target.id) ?? [])]
-      while (queue.length) {
-        const id = queue.shift()!
-        if (seen.has(id)) continue
-        seen.add(id)
-        const node = byId.get(id)
-        if (node) order.push(node)
-        queue.push(...(outgoing.get(id) ?? []))
-      }
+      const order =
+        executionOrder(target.id, nodes, edges) ??
+        [...reachableFrom(target.id, edges)].flatMap((id) => byId.get(id) ?? [])
       return {
         target: target.data.limit ?? '',
         steps: order.map((n) => ({

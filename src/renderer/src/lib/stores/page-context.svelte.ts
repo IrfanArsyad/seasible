@@ -298,11 +298,11 @@ const STORE_DETAILS: Partial<Record<PageId, () => string[]>> = {
     const input = workflows.toInput()
     const flows = describeWorkflow(input).map(
       (flow) =>
-        `- ${flow.target || 'semua server'}: ${flow.steps.map((s) => `${s.label} [${s.recipeId}]`).join(' -> ') || '(belum ada langkah)'}`
+        `- ${flow.target === 'all' ? 'semua server' : flow.target || '(server dipilih saat dijalankan)'}: ${flow.steps.map((s) => `${s.label} [${s.recipeId}]`).join(' -> ') || '(belum ada langkah)'}`
     )
     return [
       `Workflow terbuka: "${input.name}"${input.id ? ` (workflow_id ${input.id})` : ' (belum disimpan)'}${workflows.dirty ? ', ada perubahan yang belum disimpan' : ''}`,
-      ...(flows.length ? flows : ['- (canvas kosong)'])
+      ...(flows.length ? flows : ['- (belum ada langkah)'])
     ]
   },
   provisioning: () => {

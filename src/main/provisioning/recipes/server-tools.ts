@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import {
   aptInstall,
@@ -119,11 +120,11 @@ export const supervisorRecipe: Recipe = {
     ]
     const name = v.text('name')
     if (!name) return tasks
-    if (!PROGRAM_NAME.test(name)) throw new Error('Supervisor: nama program tidak valid.')
+    if (!PROGRAM_NAME.test(name)) throw new Error(t('Supervisor: nama program tidak valid.'))
     const command = v.text('command')
-    if (!command) throw new Error('Supervisor: perintah wajib diisi bila nama program diisi.')
+    if (!command) throw new Error(t('Supervisor: perintah wajib diisi bila nama program diisi.'))
     if (/[\r\n]|\{\{|\{%/.test(command))
-      throw new Error('Supervisor: perintah harus satu baris dan tidak boleh berisi {{ atau {%.')
+      throw new Error(t('Supervisor: perintah harus satu baris dan tidak boleh berisi {{ atau {%.'))
     const numprocs = ['1', '2', '3', '4', '8'].includes(v.text('numprocs'))
       ? v.text('numprocs')
       : '1'

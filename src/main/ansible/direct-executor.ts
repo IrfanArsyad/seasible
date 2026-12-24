@@ -16,7 +16,7 @@ import {
   type ShellSession
 } from './executor'
 import { renderInventoryIni, type InventorySnapshot } from './inventory-ini'
-import { resolveLimit } from './limit'
+import { resolveLimit } from '@shared/host-pattern'
 import { SshSession } from './ssh-executor'
 import { envAssignments, joinArgs, loginShell, shQuote } from './shell'
 

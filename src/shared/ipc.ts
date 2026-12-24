@@ -143,6 +143,7 @@ export const IpcChannels = {
     save: 'workflows:save',
     remove: 'workflows:remove',
     preview: 'workflows:preview',
+    check: 'workflows:check',
     run: 'workflows:run'
   },
   database: {
@@ -391,6 +392,8 @@ export interface SeasibleApi {
     remove(id: string): Promise<void>
     /** Hasilkan playbook dari isi canvas tanpa menjalankannya. */
     preview(input: WorkflowInput): Promise<string>
+    /** Langkah yang isiannya belum lengkap atau salah: ID node ke pesan masalahnya. */
+    check(input: WorkflowInput): Promise<Record<string, string>>
     run(request: WorkflowRunRequest): Promise<RunSummary>
   }
   database: {

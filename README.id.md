@@ -63,7 +63,7 @@ Versi Mac belum terdaftar di Apple, jadi macOS menolaknya saat pertama kali dibu
 | **Inventory** | Import `~/.ssh/config`, private key OpenSSH maupun PuTTY `.ppk`, passphrase, dan password sudo per host, semua tersimpan terenkripsi. Tombol **Test koneksi** mengecek login dan akses root sebelum host disimpan. |
 | **Paket & Firewall** | Pasang Nginx, Node.js, PHP, PostgreSQL, MySQL, Docker, UFW, Fail2ban, dan lainnya dengan sekali centang. |
 | **Database** | Buat, hapus, dan atur hak akses user serta database PostgreSQL dan MySQL/MariaDB. |
-| **Workflow** | Susun langkah otomasi di canvas bergaya n8n, lalu jalankan ke banyak server sekaligus. |
+| **Workflow** | Susun langkah otomasi sebagai daftar atau di canvas bergaya n8n, lalu jalankan di server yang dicentang. |
 | **Playbooks & Runs** | Tulis playbook sendiri, jalankan dengan log realtime, dan simpan riwayatnya. |
 | **Terminal & Perintah** | Terminal SSH dan perintah ad-hoc ke beberapa server sekaligus. |
 | **Clone server** | Salin konfigurasi, aplikasi, dan database dari satu server ke server lain. |
@@ -160,21 +160,28 @@ Resep di menu Paket & Firewall memakai koleksi `community.general` dan `communit
 sudo apt update && sudo apt install -y ansible
 ```
 
-## Workflow (canvas)
+## Workflow
 
-Halaman Workflow adalah editor node bergaya n8n. Setiap langkah adalah node, dan sambungan antar-node menentukan urutan eksekusi.
+Workflow adalah beberapa langkah yang dijalankan berurutan di server. Disusun sekali, bisa dipakai berulang kali.
 
-- **Server** adalah titik awal. Isi kolom _Target_ dengan nama host, group, atau pola Ansible. Kosongkan untuk semua host.
-- **Langkah** diambil dari panel kiri: semua resep Paket & Firewall ditambah node _Aksi_ (Command, Tulis file, Git clone/pull, Service, Paket apt, Reboot).
-- Klik item di panel untuk menambahkannya. Node baru otomatis tersambung dari node yang sedang dipilih. Item juga bisa diseret ke posisi tertentu di canvas.
-- Klik node untuk mengubah opsinya di panel kanan. Tekan `Delete` atau `Backspace` untuk menghapus node atau sambungan.
-- Tombol _YAML_ menampilkan playbook hasil kompilasi. _Jalankan_ mengeksekusinya. Selama berjalan, setiap node menampilkan status: berjalan, sukses, gagal, atau dilewati.
+1. **Pilih langkahnya.** Buka workflow tersimpan, ambil contoh siap pakai, susun sendiri, atau minta AI. Langkahnya berasal dari semua resep Paket & Firewall ditambah _Aksi_ (Command, Tulis file, Git clone/pull, Service, Paket apt, Reboot).
+2. **Isi yang ditandai kuning**, misalnya nama domain. Sisanya sudah terisi.
+3. **Klik _Jalankan_, lalu centang servernya**: satu, beberapa, per group, atau semua. Nyalakan _Simulasi dulu_ untuk melihat perubahannya tanpa mengubah server.
+
+Server di kolom _Server tujuan_ boleh dikosongkan; Seasible akan bertanya setiap kali dijalankan. Hanya server yang dicentang yang dihubungi.
+
+Ada dua tampilan untuk workflow yang sama:
+
+- **Langkah** (bawaan): daftar dari atas ke bawah. Klik langkah untuk mengubah isinya, pakai panah untuk memindahkan, dan menu `…` untuk menyisipkan, menggandakan, atau menghapus.
+- **Canvas**: editor node bergaya n8n untuk alur bercabang. Klik atau seret langkah dari panel kiri. Langkah baru otomatis tersambung dari yang sedang dipilih. `Delete` menghapus node atau sambungan, dan langkah sebelum dan sesudahnya disambung kembali.
+
+Selama berjalan, setiap langkah menampilkan status: berjalan, sukses, gagal, atau dilewati. Menu `…` di kanan atas berisi panduan, playbook hasil kompilasi (YAML), dan hapus workflow.
 
 **Aturan kompilasi** (`src/main/workflow/compiler.ts`):
 
-1. Setiap node Server menjadi satu play dengan `hosts` sesuai target.
-2. Node yang terjangkau dari Server tersebut menjadi task, diurutkan secara topologis. Cabang yang sejajar diurutkan dari posisi atas ke bawah.
-3. Node yang tidak tersambung ke Server, sambungan melingkar, dan sambungan yang masuk ke node Server ditolak dengan pesan yang jelas.
+1. Setiap node Server menjadi satu play dengan `hosts` sesuai server yang dipilih, dan `--limit` berisi gabungan semua server itu.
+2. Node yang terjangkau dari Server tersebut menjadi task, diurutkan secara topologis. Cabang yang sejajar diurutkan dari posisinya di canvas.
+3. Sambungan melingkar dan sambungan yang masuk ke node Server ditolak dengan pesan yang jelas. Langkah yang belum tersambung tidak dijalankan dan disebutkan di dialog Jalankan; pratinjau YAML menolaknya. Workflow tidak bisa dijalankan selama servernya belum dipilih, dan pratinjau YAML menulis `pilih-server` di tempatnya.
 4. Nama play dan task diberi awalan `[id-node]`. Renderer membaca awalan itu dari output Ansible untuk menentukan status tiap node.
 
 ## Monitoring
@@ -207,7 +214,7 @@ Catatan keamanan:
 - Gaya mengikuti shadcn/ui: palet netral zinc dengan primitif aksesibel dari [bits-ui](https://bits-ui.com) (dialog, select, dropdown, tooltip, command).
 - Animasi buka-tutup memakai `tw-animate-css`, dan notifikasi memakai `svelte-sonner`. Animasi dimatikan bila Windows diatur untuk mengurangi gerakan.
 - Sidebar otomatis menciut menjadi ikon bila jendela lebih sempit dari 1180 px. `Ctrl+B` menciutkan atau melebarkannya, dan `Ctrl+K` membuka pencarian perintah.
-- Di halaman Workflow, panel node dan panel pengaturan melayang di atas canvas. Di layar sempit hanya satu panel yang tampil.
+- Di Workflow tampilan Canvas, panel langkah dan panel pengaturan melayang di atas canvas. Di layar sempit hanya satu panel yang tampil.
 
 ## Menjalankan
 

@@ -80,7 +80,7 @@ class MentionsStore {
         kind: 'workflow',
         token: mentionToken(wf.name),
         name: wf.name,
-        detail: t('{n} langkah', { n: wf.nodeCount }),
+        detail: t('{n} langkah', { n: wf.stepCount }),
         context: `workflow "${wf.name}" (workflow_id ${wf.id}${wf.description ? `, ${wf.description}` : ''})`
       })
     }

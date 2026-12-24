@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import {
   accessInfo,
@@ -91,7 +92,7 @@ export const rabbitmqRecipe: Recipe = {
     const network = v.text('access') === 'network'
     const publicPanel = v.text('panel') === 'public'
     const port = v.port('port', 15672, 'Port panel')
-    if (port === 5672) throw new Error('RabbitMQ: port 5672 dipakai koneksi aplikasi (AMQP).')
+    if (port === 5672) throw new Error(t('RabbitMQ: port 5672 dipakai koneksi aplikasi (AMQP).'))
     const password = secretValue('rabbitmq-admin')
     return [
       ...ensureDocker(),

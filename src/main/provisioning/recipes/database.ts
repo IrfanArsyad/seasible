@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import type { RecipeOption } from '@shared/types'
 import { allowFromError } from '@shared/validation'
@@ -61,7 +62,9 @@ function networkSettings(
   const allowFrom = v.text('allowFrom') || (access === 'network' ? '' : 'any')
   if (access === 'network') {
     if (!allowFrom) {
-      throw new Error(`${label}: isi "Izinkan dari" dengan IP/CIDR server aplikasi, atau any.`)
+      throw new Error(
+        t('{label}: isi "Izinkan dari" dengan IP/CIDR server aplikasi, atau any.', { label })
+      )
     }
     const error = allowFromError(allowFrom)
     if (error) throw new Error(`${label}: ${error}`)
@@ -136,7 +139,8 @@ export const postgresqlRecipe: Recipe = {
     const pgLogin = { login_port: PG_PORT }
 
     if (dbUser) {
-      if (!password) throw new Error('PostgreSQL: password wajib diisi bila user database diisi.')
+      if (!password)
+        throw new Error(t('PostgreSQL: password wajib diisi bila user database diisi.'))
       tasks.push({
         name: `Buat user database ${dbUser}`,
         ...asPostgres,
@@ -228,7 +232,7 @@ export const redisRecipe: Recipe = {
     const password = v.text('password')
     const network = networkSettings(v, 6379, 'Redis')
     if (network?.access === 'network' && password.length < 12) {
-      throw new Error('Redis: bila dibuka ke jaringan, isi password minimal 12 karakter.')
+      throw new Error(t('Redis: bila dibuka ke jaringan, isi password minimal 12 karakter.'))
     }
     const settings =
       network ?? (password ? { port: 6379, access: 'local', allowFrom: 'any' } : null)

@@ -138,6 +138,7 @@ const api: SeasibleApi = {
     save: (input) => invoke(workflows.save, input),
     remove: (id) => invoke(workflows.remove, id),
     preview: (input) => invoke(workflows.preview, input),
+    check: (input) => invoke(workflows.check, input),
     run: (request) => invoke(workflows.run, request)
   },
   database: {

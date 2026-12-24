@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import { accessInfo, aptInstall, ensureDocker, type AnsibleTask, type Recipe } from '../recipe'
 
@@ -18,7 +19,7 @@ const PUBLIC_ADDRESS = '{{ ansible_host | default(inventory_hostname) }}'
 function portOf(value: string, label: string): number {
   const port = Number(value)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`${label}: port harus di antara 1 dan 65535.`)
+    throw new Error(t('{label}: port harus di antara 1 dan 65535.', { label }))
   }
   return port
 }
@@ -202,9 +203,9 @@ export const wireguardRecipe: Recipe = {
     const subnet = v.text('subnet') || '10.8.0.0/24'
     const prefix = subnet.replace(/\.0\/24$/, '')
     const clients = [...new Set(v.list('clients'))]
-    if (!clients.length) throw new Error('WireGuard: isi minimal satu nama perangkat klien.')
+    if (!clients.length) throw new Error(t('WireGuard: isi minimal satu nama perangkat klien.'))
     const bad = clients.find((name) => !/^[A-Za-z0-9_-]{1,32}$/.test(name))
-    if (bad) throw new Error(`WireGuard: nama klien "${bad}" tidak valid.`)
+    if (bad) throw new Error(t('WireGuard: nama klien "{name}" tidak valid.', { name: bad }))
     const dns = v.list('dns').join(', ') || '1.1.1.1'
 
     const tasks: AnsibleTask[] = [
@@ -316,7 +317,8 @@ export const wgEasyRecipe: Recipe = {
   tasks(v) {
     const wgPort = portOf(v.text('wgPort'), 'wg-easy WireGuard')
     const uiPort = portOf(v.text('uiPort'), 'wg-easy panel')
-    if (wgPort === uiPort) throw new Error('wg-easy: port WireGuard dan port panel harus berbeda.')
+    if (wgPort === uiPort)
+      throw new Error(t('wg-easy: port WireGuard dan port panel harus berbeda.'))
     const host = v.text('host') || PUBLIC_ADDRESS
     const username = v.text('username') || 'admin'
     const publicPanel = v.text('panel') === 'public'

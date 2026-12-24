@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import { aptInstall, serviceRunning, type AnsibleTask, type Recipe } from '../recipe'
 
@@ -15,7 +16,9 @@ function parseRules(lines: string[]): FirewallRule[] {
     const match = RULE.exec(line.trim())
     if (!match) {
       throw new Error(
-        `Firewall: aturan "${line}" tidak valid. Contoh: 80/tcp atau 5432/tcp from 10.0.0.0/8`
+        t('Firewall: aturan "{line}" tidak valid. Contoh: 80/tcp atau 5432/tcp from 10.0.0.0/8', {
+          line
+        })
       )
     }
     return { port: match[1], proto: match[2] as FirewallRule['proto'], from: match[3] }

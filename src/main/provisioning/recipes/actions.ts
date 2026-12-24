@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import { aptInstall, PATTERNS, type AnsibleTask, type Recipe } from '../recipe'
 
@@ -36,7 +37,7 @@ export const commandRecipe: Recipe = {
   },
   tasks(v) {
     const command = v.text('command')
-    if (!command) throw new Error('Command: perintah wajib diisi.')
+    if (!command) throw new Error(t('Command: perintah wajib diisi.'))
     const user = v.text('user')
     return [
       {
@@ -127,7 +128,7 @@ export const packagesRecipe: Recipe = {
   },
   tasks(v) {
     const names = v.list('names')
-    if (names.length === 0) throw new Error('Paket apt: nama paket wajib diisi.')
+    if (names.length === 0) throw new Error(t('Paket apt: nama paket wajib diisi.'))
     const state = v.text('state')
     if (state === 'present') return [aptInstall(`Pasang ${names.join(', ')}`, names)]
     return [
@@ -231,7 +232,7 @@ export const gitRecipe: Recipe = {
     ]
   },
   tasks(v) {
-    if (!v.text('repo')) throw new Error('Git: repository wajib diisi.')
+    if (!v.text('repo')) throw new Error(t('Git: repository wajib diisi.'))
     const user = v.text('user')
     const tasks: AnsibleTask[] = [aptInstall('Pasang git', 'git')]
     tasks.push({

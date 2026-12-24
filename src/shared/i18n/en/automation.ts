@@ -41,7 +41,6 @@ export const AUTOMATION: Record<string, string> = {
   'Kelola workflow': 'Manage workflows',
   'Cari workflow': 'Search workflows',
   'Belum ada workflow tersimpan.': 'No saved workflows yet.',
-  '{n} node': '{n} nodes',
   'Hapus workflow': 'Delete workflow',
   'Hapus workflow {name}': 'Delete workflow {name}',
   'Hapus workflow?': 'Delete workflow?',
@@ -52,86 +51,42 @@ export const AUTOMATION: Record<string, string> = {
   'Workflow dihapus.': 'Workflow deleted.',
   'Workflow disimpan.': 'Workflow saved.',
   'Workflow ini punya perubahan yang belum disimpan.': 'This workflow has unsaved changes.',
-  'Jalankan workflow?': 'Run workflow?',
-  'Workflow "{name}" akan dijalankan.': 'Workflow "{name}" will run.',
-  'Workflow "{name}" akan dijalankan dalam check mode (simulasi).':
-    'Workflow "{name}" will run in check mode (simulation).',
   'Workflow dijalankan.': 'Workflow started.',
-  '{n} jalur dijalankan.': '{n} paths started.',
   'Panduan dan contoh workflow': 'Workflow guide and examples',
   'Lihat YAML hasil kompilasi': 'View compiled YAML',
 
   /* ---------- Workflow: jalur ---------- */
-  'Jalankan jalur mana?': 'Which paths to run?',
-  'Workflow "{name}" punya {n} jalur.': 'Workflow "{name}" has {n} paths.',
   '{n} langkah: {steps}': '{n} steps: {steps}',
-  'Check mode aktif: hanya simulasi, server tidak diubah.':
-    'Check mode is on: simulation only, servers are not changed.',
 
   /* ---------- Workflow: canvas ---------- */
   'Alat canvas': 'Canvas tools',
   'Urungkan ({keys})': 'Undo ({keys})',
   'Ulangi ({keys})': 'Redo ({keys})',
-  'Susun node otomatis mengikuti sambungan ({keys})':
-    'Arrange nodes automatically along their connections ({keys})',
   Rapikan: 'Tidy up',
-  'Gandakan node terpilih ({keys})': 'Duplicate selected nodes ({keys})',
   'Hapus yang dipilih (Delete). Klik garis sambungan untuk memilihnya.':
     'Delete selection (Delete). Click a connection line to select it.',
   'Canvas terkunci. Klik untuk membuka.': 'Canvas is locked. Click to unlock.',
-  'Kunci canvas supaya node tidak tergeser': 'Lock the canvas so nodes do not move',
-  'Pilih node Server, lalu klik langkah di panel kiri. Node baru otomatis tersambung.':
-    'Select a Server node, then click a step in the left panel. New nodes connect automatically.',
   'Tutup info akses': 'Close access info',
 
   /* ---------- Workflow: node ---------- */
   'Tambah node': 'Add node',
-  'Cari node...': 'Search nodes...',
-  'Cari node': 'Search nodes',
   'Sembunyikan panel': 'Hide panel',
-  'Sembunyikan panel node': 'Hide node panel',
   'Klik untuk menambah, atau seret ke canvas': 'Click to add, or drag onto the canvas',
   'Titik awal': 'Starting point',
-  'Pilih host atau group tujuan': 'Choose the target host or group',
-  'Target: semua host': 'Target: all hosts',
   'Resep tidak dikenal': 'Unknown recipe',
   Resep: 'Recipe',
   'Hapus langkah': 'Remove step',
   'Hapus ({keys} untuk batal)': 'Remove ({keys} to undo)',
   'Server (titik awal)': 'Server (starting point)',
-  'Nama node': 'Node name',
   'Jalankan di': 'Run on',
-  'Semua langkah yang tersambung dari node ini akan dijalankan di host yang dipilih, berurutan mengikuti arah panah.':
-    'All steps connected from this node run on the selected hosts, in order, following the arrows.',
   'Langkah ini tidak punya pengaturan.': 'This step has no settings.',
-  'Hapus node': 'Delete node',
 
   /* ---------- Workflow: panduan dan contoh ---------- */
-  'Workflow: urutan langkah yang bisa dipakai ulang': 'Workflow: a reusable sequence of steps',
-  'Susun sekali, jalankan berulang kali ke server mana pun. Bedanya dengan Paket & Firewall: workflow disimpan, bisa mencampur paket dengan perintah sendiri, dan bisa menyasar beberapa server dalam satu alur.':
-    'Build it once, run it again and again on any server. Unlike Packages & Firewall, a workflow is saved, can mix packages with your own commands, and can target several servers in one flow.',
-  tujuan: 'target',
-  'langkah 1': 'step 1',
-  'langkah 2': 'step 2',
-  'langkah 3': 'step 3',
-  'Node Server = tujuan': 'Server node = target',
-  'Pilih satu host, group, atau semua server. Satu workflow boleh punya beberapa node Server untuk server yang berbeda.':
-    'Choose one host, a group, or all servers. A workflow can have several Server nodes for different servers.',
-  'Langkah berurutan mengikuti panah': 'Steps run in order along the arrows',
-  'Paket (Nginx, Docker, database, VPN...) atau aksi sendiri: perintah bash, tulis file, git clone, restart service.':
-    'Packages (Nginx, Docker, databases, VPN...) or your own actions: bash commands, write a file, git clone, restart a service.',
-  'Simpan, lalu jalankan kapan saja': 'Save it, then run it anytime',
-  'Nyalakan Check mode untuk simulasi dulu. Saat berjalan, status tiap node menyala hijau atau merah.':
-    'Turn on Check mode to simulate first. While running, each node lights up green or red.',
-  'Mulai dari contoh': 'Start from an example',
   'Minta AI buatkan': 'Ask AI to build one',
-  'Canvas kosong': 'Blank canvas',
   'Server baru yang aman': 'Secure new server',
   'Update, swap, patch otomatis, firewall, dan Fail2ban.':
     'Updates, swap, automatic patches, firewall, and Fail2ban.',
   'Web Node.js + SSL': 'Node.js web app + SSL',
-  'Nginx, Node.js, PM2, domain ke aplikasi, dan HTTPS. Isi domain di node-nya.':
-    'Nginx, Node.js, PM2, a domain for the app, and HTTPS. Fill in the domain in its node.',
   'PHP / Laravel': 'PHP / Laravel',
   'Nginx, PHP-FPM, MariaDB, situs PHP (folder public), dan HTTPS.':
     'Nginx, PHP-FPM, MariaDB, a PHP site (public folder), and HTTPS.',
@@ -147,6 +102,102 @@ export const AUTOMATION: Record<string, string> = {
   'VPN WireGuard': 'WireGuard VPN',
   'wg-easy: VPN dengan panel web untuk membuat akun klien.':
     'wg-easy: a VPN with a web panel for creating client accounts.',
+
+  /* ---------- Workflow: langkah ---------- */
+  'Pilih dulu server tujuan workflow ini.': 'Choose the target servers for this workflow first.',
+  'Buang perubahan workflow?': 'Discard workflow changes?',
+  'Buka workflow': 'Open workflow',
+  'Susun langkah otomatis mengikuti sambungan ({keys})':
+    'Arrange steps automatically along their connections ({keys})',
+  'Gandakan yang dipilih ({keys})': 'Duplicate selection ({keys})',
+  'Kunci canvas supaya langkah tidak tergeser': 'Lock the canvas so steps do not move',
+  'Klik langkah di panel kiri untuk menambahkannya. Langkah baru otomatis tersambung.':
+    'Click a step in the left panel to add it. New steps connect automatically.',
+  'Hapus server ini': 'Remove this server',
+  'Tambah langkah': 'Add step',
+  'Sembunyikan panel langkah': 'Hide steps panel',
+  'Alur baru untuk server lain': 'A new flow for other servers',
+  'Cari langkah': 'Search steps',
+  'Cari langkah...': 'Search steps...',
+  'Nama langkah': 'Step name',
+  Dilewati: 'Skipped',
+  'Sisipkan langkah di bawahnya': 'Insert a step below',
+  Gandakan: 'Duplicate',
+  'Perlu diisi': 'Needs input',
+  'Masukkan ke alur': 'Add to flow',
+  Naikkan: 'Move up',
+  Turunkan: 'Move down',
+  'Menu langkah {name}': 'Menu for step {name}',
+  'Menu workflow': 'Workflow menu',
+
+  /* ---------- Workflow: daftar langkah ---------- */
+  'Server tujuan': 'Target servers',
+  'Server tujuan, alur {n}': 'Target servers, flow {n}',
+  'Boleh dikosongkan: Seasible akan bertanya setiap kali dijalankan.':
+    'You can leave this empty: Seasible asks every time you run it.',
+  'Dipilih saat dijalankan': 'Chosen when you run it',
+  'Hapus alur ini': 'Delete this flow',
+  'Belum ada langkah. Tambahkan yang mau dikerjakan di server.':
+    'No steps yet. Add what you want done on the server.',
+  'Dijalankan dari atas ke bawah. Klik langkah untuk mengubah isinya.':
+    'Runs from top to bottom. Click a step to edit it.',
+  'Alur ini bercabang, jadi urutannya diatur di Canvas.':
+    'This flow has branches, so its order is set on the Canvas.',
+  'Buka Canvas': 'Open Canvas',
+  'Belum tersambung': 'Not connected',
+  'Langkah ini tidak akan dijalankan sampai dimasukkan ke alur.':
+    'This step will not run until it is added to a flow.',
+  'Tambah alur untuk server lain (langkah berbeda)':
+    'Add a flow for other servers (different steps)',
+  'Pilih yang mau dikerjakan di server.': 'Choose what to do on the server.',
+  '{n} langkah perlu diisi dulu': '{n} steps need input first',
+  'Isi bagian yang ditandai kuning, lalu workflow siap dijalankan.':
+    'Fill in the parts marked yellow, then the workflow is ready to run.',
+  Lengkapi: 'Fill in',
+  'Langkah "{name}" dihapus.': 'Step "{name}" removed.',
+  'Alur "{name}" dihapus.': 'Flow "{name}" removed.',
+
+  /* ---------- Workflow: pilih server lalu jalankan ---------- */
+  'Jalankan di server mana?': 'Which servers should it run on?',
+  '"{name}" punya {n} alur. Centang yang mau dijalankan, lalu pilih servernya.':
+    '"{name}" has {n} flows. Tick the ones to run, then choose their servers.',
+  'Tidak ikut dijalankan karena belum tersambung: {steps}':
+    'Not included because they are not connected: {steps}',
+  'Ini akan berjalan di semua server aktif ({n}).': 'This will run on all active servers ({n}).',
+  'Simulasi dulu (check mode)': 'Simulate first (check mode)',
+  'Hanya melihat apa yang akan berubah. Server tidak diubah.':
+    'Only shows what would change. Servers are not changed.',
+  'Pilih server dulu': 'Choose servers first',
+  'Pilih alur dulu': 'Choose a flow first',
+  'Tidak ada server aktif yang cocok dengan {target}.': 'No active server matches {target}.',
+  '{name} = server belum dipilih; Seasible menanyakannya saat dijalankan.':
+    '{name} = no server chosen yet; Seasible asks when you run it.',
+  'Alur {n}: {name}': 'Flow {n}: {name}',
+  'Langkah sebelumnya juga dipakai alur lain, jadi langkah baru ikut berjalan di: {names}. Untuk cabang terpisah, pakai Canvas.':
+    'The previous step is shared with other flows, so the new step also runs on: {names}. Use Canvas for a separate branch.',
+  'Simulasikan di {n} server': 'Simulate on {n} servers',
+  'Jalankan di {n} server': 'Run on {n} servers',
+  'Simulasi dimulai.': 'Simulation started.',
+  'Tambahkan minimal satu langkah dulu.': 'Add at least one step first.',
+  'Lengkapi dulu langkah "{name}".': 'Fill in the step "{name}" first.',
+
+  /* ---------- Workflow: halaman awal ---------- */
+  'Beberapa langkah yang dijalankan berurutan di server. Susun sekali, pakai berulang kali.':
+    'Several steps that run in order on a server. Build it once, use it again and again.',
+  'Pilih langkahnya': 'Choose the steps',
+  'Ambil contoh di bawah, susun sendiri, atau minta AI.':
+    'Take an example below, build your own, or ask AI.',
+  'Isi yang ditandai kuning': 'Fill in what is marked yellow',
+  'Misalnya nama domain. Sisanya sudah terisi.':
+    'Such as a domain name. The rest is already filled in.',
+  'Jalankan, lalu pilih servernya': 'Run it, then choose the servers',
+  'Bisa simulasi dulu tanpa mengubah server.':
+    'You can simulate first without changing the server.',
+  'Workflow tersimpan': 'Saved workflows',
+  'Buat baru dari contoh': 'Create new from an example',
+  'Mulai kosong': 'Start blank',
+  'Nginx, Node.js, PM2, domain ke aplikasi, dan HTTPS.':
+    'Nginx, Node.js, PM2, a domain for the app, and HTTPS.',
 
   /* ---------- Playbooks ---------- */
   'Buka folder': 'Open folder',

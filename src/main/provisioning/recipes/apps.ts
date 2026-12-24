@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import {
   accessInfo,
@@ -78,7 +79,7 @@ export const sudoUserRecipe: Recipe = {
   },
   tasks(v) {
     const user = v.text('username')
-    if (!user) throw new Error('User admin: nama user wajib diisi.')
+    if (!user) throw new Error(t('User admin: nama user wajib diisi.'))
     const keys = v
       .text('publicKeys')
       .split('\n')
@@ -86,7 +87,9 @@ export const sudoUserRecipe: Recipe = {
       .filter(Boolean)
     const bad = keys.find((k) => !SSH_KEY_LINE.test(k))
     if (bad)
-      throw new Error(`User admin: "${bad.slice(0, 40)}..." bukan public key SSH yang valid.`)
+      throw new Error(
+        t('User admin: "{key}..." bukan public key SSH yang valid.', { key: bad.slice(0, 40) })
+      )
 
     const source = keys.length
       ? `KEYS=$(cat <<'SEASIBLE_KEYS'\n${keys.join('\n')}\nSEASIBLE_KEYS\n)`
@@ -594,7 +597,7 @@ export const nginxSiteRecipe: Recipe = {
   },
   tasks(v) {
     const domain = v.text('domain')
-    if (!domain) throw new Error('Situs Nginx: domain wajib diisi.')
+    if (!domain) throw new Error(t('Situs Nginx: domain wajib diisi.'))
     const kind = (v.text('mode') || 'proxy') as SiteKind
     const root = v.text('root') || `/var/www/${domain}`
     const names = v.bool('www') ? `${domain} www.${domain}` : domain

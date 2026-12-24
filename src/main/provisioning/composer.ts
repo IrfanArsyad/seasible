@@ -21,7 +21,7 @@ function resolveValues(meta: RecipeMeta, input: Record<string, RecipeOptionValue
 
   for (const option of meta.options) {
     const raw = input[option.key] ?? option.default
-    const where = `${meta.label}: ${option.label}`
+    const where = `${t(meta.label)}: ${t(option.label)}`
 
     if (option.type === 'boolean') {
       values[option.key] = raw === true
@@ -29,13 +29,18 @@ function resolveValues(meta: RecipeMeta, input: Record<string, RecipeOptionValue
     }
 
     const text = String(raw).trim()
-    if (JINJA.test(text)) throw new Error(`${where} tidak boleh berisi {{, {% atau {#.`)
+    if (JINJA.test(text))
+      throw new Error(t('{field} tidak boleh berisi {{, {% atau {#.', { field: where }))
 
     if (option.type === 'select' && !option.choices?.some((c) => c.value === text)) {
-      throw new Error(`${where}: pilihan "${text}" tidak tersedia.`)
+      throw new Error(
+        t('{field}: pilihan "{value}" tidak tersedia.', { field: where, value: text })
+      )
     }
     if (option.pattern && !new RegExp(option.pattern).test(text)) {
-      throw new Error(`${where} tidak valid. ${option.patternMessage ?? ''}`.trim())
+      throw new Error(
+        `${t('{field} tidak valid.', { field: where })} ${t(option.patternMessage ?? '')}`.trim()
+      )
     }
     values[option.key] = text
   }

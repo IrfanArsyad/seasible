@@ -22,6 +22,14 @@ export const toast = {
   info(message: string, description?: string): void {
     sonner.info(message, { description, id: idOf('info', message, description) })
   },
+  /** Kabar untuk aksi yang bisa langsung dibatalkan. Hanya yang terbaru yang tampil. */
+  undoable(message: string, label: string, onUndo: () => void): void {
+    sonner.info(message, { id: 'undoable', duration: 7000, action: { label, onClick: onUndo } })
+  },
+  /** Tutup tawaran membatalkan yang sudah tidak berlaku. */
+  dismissUndoable(): void {
+    sonner.dismiss('undoable')
+  },
   /** Peringatan yang bertahan lebih lama, bisa dengan satu tombol aksi. */
   warning(
     message: string,

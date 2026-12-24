@@ -1,3 +1,6 @@
-- Aplikasi tidak lagi macet saat membuka Dashboard, Monitoring, Terminal, atau File. Ini terjadi bila server memakai SSH key ber-passphrase: passphrase dihitung ulang di setiap koneksi, sekitar setengah detik per server. Sekarang cukup sekali selama aplikasi terbuka.
-- Titik "Online" berdenyut setiap data baru masuk, tidak lagi terus-menerus, sehingga kartu grafis dan baterai lebih hemat.
-- Tidak ada fungsi yang dihapus. Pemantauan, notifikasi, dan koneksi ke server bekerja seperti sebelumnya.
+- Workflow: tombol Jalankan sekarang selalu menanyakan server mana yang dituju. Centang satu, beberapa, per group, atau semua. Tidak ada lagi workflow yang diam-diam berjalan di semua server.
+- Perbaikan penting: di mode langsung (bawaan), workflow untuk satu server sebelumnya tetap masuk ke semua server di Inventory dan memasang Ansible di sana. Sekarang hanya server yang dipilih yang dihubungi.
+- Workflow tampil sebagai daftar langkah dari atas ke bawah: klik untuk mengisi, panah untuk memindahkan. Tampilan Canvas tetap ada, tinggal pindah lewat tombol di atas.
+- Langkah yang masih perlu diisi (misalnya domain) ditandai kuning sebelum dijalankan.
+- Halaman awal Workflow menampilkan workflow tersimpan dan contoh siap pakai. Check mode sekarang ada di dialog Jalankan dengan nama "Simulasi dulu".
+- Canvas: node Server tidak lagi tertutup panel, dan menghapus langkah di tengah tidak memutus alurnya.

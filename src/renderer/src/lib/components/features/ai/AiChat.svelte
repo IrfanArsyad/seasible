@@ -337,7 +337,7 @@
   async function openWorkflow(id: string): Promise<void> {
     if (workflows.currentId !== id && workflows.dirty) {
       const ok = await confirmDialog.ask({
-        title: t('Buang perubahan di canvas?'),
+        title: t('Buang perubahan workflow?'),
         message: t('Workflow yang sedang terbuka punya perubahan yang belum disimpan.'),
         confirmLabel: t('Buang dan buka'),
         danger: true
@@ -585,7 +585,7 @@
                     class="shrink-0 font-medium text-primary-400 hover:underline"
                     onclick={() => openWorkflow(entry.workflowId!)}
                   >
-                    {t('Buka di canvas')}
+                    {t('Buka workflow')}
                   </button>
                 {/if}
                 {#if entry.playbook && entry.name === 'save_playbook' && entry.status === 'done'}

@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 import { maskSecrets } from '@shared/env-vars'
 import { toMessage } from '@shared/errors'
+import { ALL_HOSTS, limitFor } from '@shared/host-pattern'
 import { IpcChannels } from '@shared/ipc'
 import type { Host, PlaybookFile, RunRequest, RunSummary } from '@shared/types'
 import { PLAYBOOK_FILENAME } from '@shared/validation'
@@ -35,6 +37,26 @@ export interface StartOptions {
   files?: JobFile[]
   /** Nama yang ditampilkan di riwayat, misalnya perintah yang dijalankan. */
   label?: string
+  /**
+   * Pola `hosts` tiap play. Bila diisi, `limit` dihitung dari sini: hanya server aktif yang
+   * dicakup pola itu yang dihubungi.
+   */
+  patterns?: string[]
+}
+
+/** Tag `[id-node]` di awal nama play hasil kompilasi workflow. */
+const WORKFLOW_PLAY = /^\[[\w-]+\]/
+
+/** Pola `hosts` dari playbook hasil kompilasi workflow; `undefined` untuk playbook lain. */
+function workflowHosts(content: string): string[] | undefined {
+  try {
+    const plays = parse(content) as { name?: unknown; hosts?: unknown }[]
+    if (!plays.length || !plays.every((play) => WORKFLOW_PLAY.test(String(play.name))))
+      return undefined
+    return plays.map((play) => String(play.hosts ?? ALL_HOSTS))
+  } catch {
+    return undefined
+  }
 }
 
 export interface RunServiceDeps {
@@ -108,12 +130,25 @@ export class RunService {
     return run
   }
 
+  /** `--limit` untuk pola-pola play, memakai server yang aktif saat ini. */
+  private async limitOf(patterns: string[]): Promise<string> {
+    const limit = limitFor(patterns, await this.deps.inventory.snapshot())
+    if (limit === null)
+      throw new Error(
+        t('Tidak ada server aktif yang cocok dengan {target}.', { target: patterns.join(', ') })
+      )
+    return limit
+  }
+
   private async launch(
     playbook: PlaybookFile,
-    request: RunRequest,
+    input: RunRequest,
     options: StartOptions = {}
   ): Promise<RunSummary> {
     await this.deps.executors.ensureReady()
+    const request = options.patterns
+      ? { ...input, limit: await this.limitOf(options.patterns) }
+      : input
     const off = await this.deps.inventory.disabledHostNames()
     const named = (request.limit ?? '')
       .split(/[,:]/)
@@ -255,7 +290,11 @@ export class RunService {
         extraVars: run.extraVars ?? '',
         environment: run.environmentId
       }),
-      { label: run.label }
+      {
+        label: run.label,
+        // Riwayat workflow dari versi lama tidak menyimpan servernya; ambil dari playbook-nya.
+        ...(run.limit ? {} : { patterns: workflowHosts(playbook.content) })
+      }
     )
   }
 

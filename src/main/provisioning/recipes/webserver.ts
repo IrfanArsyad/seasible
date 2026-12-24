@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk } from '@shared/i18n'
 import { aptInstall, serviceRunning, type AnsibleTask, type Recipe } from '../recipe'
 
@@ -72,7 +73,7 @@ export const certbotRecipe: Recipe = {
     if (domains.length === 0) return tasks
 
     const email = v.text('email')
-    if (!email) throw new Error('Certbot: email wajib diisi bila domain diisi.')
+    if (!email) throw new Error(t('Certbot: email wajib diisi bila domain diisi.'))
 
     tasks.push({
       name: `Buat sertifikat untuk ${domains.join(', ')}`,

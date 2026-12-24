@@ -8,6 +8,8 @@ const TASK = /^(?:TASK|RUNNING HANDLER) \[\[([A-Za-z0-9_-]+)\]/
 const FAILED = /^(?:fatal|failed):\s/
 const DONE = /^(?:ok|changed):\s/
 const SKIPPED = /^skipping:\s/
+/** Play yang bukan untuk host ini. Mode langsung memutar semua play di tiap server. */
+const NO_HOSTS = 'skipping: no hosts matched'
 
 /**
  * Baca output Ansible baris per baris dan tentukan status tiap node workflow.
@@ -18,6 +20,7 @@ export class WorkflowRunTracker {
   private readonly parser = new AnsiParser()
   private partial = ''
   private target: string | null = null
+  private targetWas: NodeRunStatus = 'idle'
   private current: string | null = null
   private currentHadResult = false
   private currentOnlySkipped = true
@@ -64,6 +67,7 @@ export class WorkflowRunTracker {
       this.closeCurrent()
       this.closeTarget()
       this.target = match[1]
+      this.targetWas = this.statuses[this.target] ?? 'idle'
       this.set(this.target, 'running')
       return
     }
@@ -83,6 +87,13 @@ export class WorkflowRunTracker {
     if (line.startsWith('PLAY RECAP')) {
       this.closeCurrent()
       this.closeTarget()
+      return
+    }
+
+    if (line === NO_HOSTS && this.target) {
+      // Tidak ada yang dikerjakan: kembalikan statusnya, jangan dianggap sukses.
+      if (this.target in this.statuses) this.statuses[this.target] = this.targetWas
+      this.target = null
       return
     }
 

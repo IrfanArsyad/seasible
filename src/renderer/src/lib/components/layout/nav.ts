@@ -76,7 +76,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
         label: tk('Workflow'),
         icon: 'workflow',
         hue: 'mint',
-        description: tk('Canvas langkah')
+        description: tk('Urutan langkah otomatis')
       },
       {
         id: 'provisioning',

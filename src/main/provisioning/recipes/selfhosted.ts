@@ -1,3 +1,4 @@
+import { t } from '../../app/locale'
 import { tk, translate } from '@shared/i18n'
 import { ensureDocker, panelOption, paramHint, portOption, type Recipe } from '../recipe'
 import {
@@ -95,7 +96,7 @@ export const giteaRecipe: Recipe = {
     const publicPanel = v.text('panel') === 'public'
     const port = v.port('port', 3300, 'Port web')
     const sshPort = v.port('sshPort', 2222, 'Port SSH Git')
-    if (sshPort === port) throw new Error('Gitea: port web dan port SSH tidak boleh sama.')
+    if (sshPort === port) throw new Error(t('Gitea: port web dan port SSH tidak boleh sama.'))
     return [
       ...ensureDocker(),
       dockerContainer(
