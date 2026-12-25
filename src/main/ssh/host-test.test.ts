@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Server, utils } from 'ssh2'
 import type { HostInput } from '@shared/types'
 import { parseProbe, testHostInput } from './host-test'
+import { testKeyPair } from './test-key'
 
 const SH = 'C:/Program Files/Git/usr/bin/sh.exe'
 const shell = process.platform === 'win32' ? SH : '/bin/sh'
@@ -72,7 +73,7 @@ describe('testHostInput', () => {
     const allowed = utils.parseKey(readFileSync(ppkPath, 'utf8'), 'node.js')
 
     beforeAll(async () => {
-      const hostKey = utils.generateKeyPairSync('ed25519').private
+      const hostKey = testKeyPair().private
       server = new Server({ hostKeys: [hostKey] }, (client) => {
         client.on('error', () => undefined)
         client.on('authentication', (ctx) => {

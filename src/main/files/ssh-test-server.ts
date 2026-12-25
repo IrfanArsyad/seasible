@@ -3,7 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Client, Server, utils, type Connection, type ServerChannel } from 'ssh2'
+import { Client, Server, type Connection, type ServerChannel } from 'ssh2'
+import { testKeyPair } from '../ssh/test-key'
 
 /**
  * Hanya untuk test: server SSH sungguhan (ssh2) di proses test. Perintah dijalankan lewat sh
@@ -95,59 +96,56 @@ export async function startTestServer(
   }
   const open = new Set<Connection>()
   let accepted = 0
-  const server = new Server(
-    { hostKeys: [utils.generateKeyPairSync('ed25519').private] },
-    (client) => {
-      accepted++
-      open.add(client)
-      client.on('error', () => undefined)
-      client.on('close', () => open.delete(client))
-      client.on('authentication', (ctx) =>
-        ctx.method === 'password' && ctx.password === 'benar' ? ctx.accept() : ctx.reject()
-      )
-      client.on('ready', () => {
-        let sessions = 0
-        client.on('session', (accept, reject) => {
-          if (sessions >= maxSessions) return void reject()
-          sessions++
-          const session = accept()
-          session.on('close', () => sessions--)
-          session.on('exec', (acceptExec, _reject, info) => {
-            const stream = acceptExec()
-            // PATH dipasang di dalam sh, supaya sudo.exe milik Windows tidak ikut terpakai.
-            const child = spawn(
-              testShell,
-              ['-c', `PATH='${path.join(':')}'; export PATH; ${info.command}`],
-              {
-                env: {
-                  ...process.env,
-                  MSYS: 'winsymlinks:sys',
-                  ...(home ? { HOME: posixPath(home) } : {})
-                }
+  const server = new Server({ hostKeys: [testKeyPair().private] }, (client) => {
+    accepted++
+    open.add(client)
+    client.on('error', () => undefined)
+    client.on('close', () => open.delete(client))
+    client.on('authentication', (ctx) =>
+      ctx.method === 'password' && ctx.password === 'benar' ? ctx.accept() : ctx.reject()
+    )
+    client.on('ready', () => {
+      let sessions = 0
+      client.on('session', (accept, reject) => {
+        if (sessions >= maxSessions) return void reject()
+        sessions++
+        const session = accept()
+        session.on('close', () => sessions--)
+        session.on('exec', (acceptExec, _reject, info) => {
+          const stream = acceptExec()
+          // PATH dipasang di dalam sh, supaya sudo.exe milik Windows tidak ikut terpakai.
+          const child = spawn(
+            testShell,
+            ['-c', `PATH='${path.join(':')}'; export PATH; ${info.command}`],
+            {
+              env: {
+                ...process.env,
+                MSYS: 'winsymlinks:sys',
+                ...(home ? { HOME: posixPath(home) } : {})
               }
+            }
+          )
+          child.stdin.on('error', () => undefined)
+          stream.on('error', () => undefined)
+          stream.pipe(child.stdin)
+          forgetSentChunk(stream)
+          child.stdout.pipe(stream, { end: false })
+          const stderr: Buffer[] = []
+          child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+          // stderr menunggu stdout habis: ssh2 membuang stderr yang datang saat stdout masih antre,
+          // sedangkan sshd asli mengirim keduanya sampai tuntas.
+          child.on('close', (code) =>
+            stream.write('', () =>
+              stream.stderr.end(Buffer.concat(stderr), () => {
+                stream.exit(code ?? 0)
+                stream.end()
+              })
             )
-            child.stdin.on('error', () => undefined)
-            stream.on('error', () => undefined)
-            stream.pipe(child.stdin)
-            forgetSentChunk(stream)
-            child.stdout.pipe(stream, { end: false })
-            const stderr: Buffer[] = []
-            child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
-            // stderr menunggu stdout habis: ssh2 membuang stderr yang datang saat stdout masih antre,
-            // sedangkan sshd asli mengirim keduanya sampai tuntas.
-            child.on('close', (code) =>
-              stream.write('', () =>
-                stream.stderr.end(Buffer.concat(stderr), () => {
-                  stream.exit(code ?? 0)
-                  stream.end()
-                })
-              )
-            )
-          })
+          )
         })
       })
-    }
-  )
+    })
+  })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = (server.address() as AddressInfo).port
   return {

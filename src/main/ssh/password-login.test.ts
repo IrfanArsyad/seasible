@@ -6,6 +6,7 @@ import { Server, utils, type Connection } from 'ssh2'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Host } from '@shared/types'
 import { issueOf } from './issue'
+import { testKeyPair } from './test-key'
 
 // Tidak ada ssh-agent di tes: login hanya lewat key yang diberikan atau password.
 vi.mock('./connect', async (original) => ({
@@ -18,8 +19,8 @@ const { connectSsh, hostConnectConfig } = await import('./connect')
 type Method = 'password' | 'keyboard-interactive' | 'publickey'
 
 const PASSWORD = 'rahasia-123'
-const clientKey = utils.generateKeyPairSync('ed25519')
-const hostKey = utils.generateKeyPairSync('ed25519')
+const clientKey = testKeyPair()
+const hostKey = testKeyPair()
 const parsedKey = utils.parseKey(clientKey.public)
 if (parsedKey instanceof Error || Array.isArray(parsedKey)) throw new Error('Key uji tidak valid.')
 const allowedKey = parsedKey

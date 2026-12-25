@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { utils } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usableAgent } from './connect'
+import { testKeyPair } from './test-key'
 
 /** Jawaban SSH_AGENT_IDENTITIES_ANSWER (12) berisi key publik yang diberikan. */
 function answer(keys: Buffer[]): Buffer {
@@ -49,7 +50,7 @@ describe.skipIf(process.platform === 'win32')('usableAgent', () => {
   })
 
   it('agent yang memegang key dipakai', async () => {
-    const key = utils.parseKey(utils.generateKeyPairSync('ed25519').public)
+    const key = utils.parseKey(testKeyPair().public)
     if (key instanceof Error) throw key
     const path = await listen([key.getPublicSSH()])
     expect(await usableAgent()).toBe(path)
